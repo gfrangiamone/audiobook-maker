@@ -4,7 +4,7 @@ Aggiornare __version__ ad ogni rilascio.
 """
 from datetime import datetime
 
-__version__ = "3.209.0"
+__version__ = "3.210.0"
 
 # Data dell'ultimo aggiornamento (AAAA-MM) - si aggiorna automaticamente
 __updated_date__ = datetime.now().strftime("%Y-%m")

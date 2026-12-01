@@ -96,7 +96,9 @@ def _api_voice(vid, lang_locale, gender, rank=None, tags=(), model="simba-3.5", 
 def test_build_catalog_regole():
     raw = [_api_voice(f"f{i}", "it-IT", "female") for i in range(8)]
     raw += [_api_voice(f"m{i}", "it-IT", "male") for i in range(3)]
-    raw[7]["staff_pick_rank"] = 1                       # la scelta dello staff passa davanti
+    raw[5]["tags"] = ["timbre:soft", "style:gentle"]    # prima le voci descritte (timbro e stile)
+    raw[4]["tags"] = ["timbre:bright"]                  # poi quelle con uno dei due
+    raw[7]["staff_pick_rank"] = 1                       # poi la scelta dello staff
     raw[6]["tags"] = ["use-case:audiobook-long-form"]   # poi le voci da audiolibro
     raw += [_api_voice("solo", "hu-HU", "female"), _api_voice("a", "hu-HU", "male"),
             _api_voice("b", "hu-HU", "male")]           # 1F/2M: lingua esclusa
@@ -108,9 +110,36 @@ def test_build_catalog_regole():
     cat = speechify_tts.build_catalog(raw, generated="2026-12-01")
     assert cat["model"] == "simba-3.5" and cat["generated"] == "2026-12-01"
     ids = [v["id"] for v in cat["voices"]]
-    assert ids == ["f7", "f6", "f0", "f1", "f2", "f3", "m0", "m1", "m2"]
+    assert ids == ["f5", "f4", "f7", "f6", "f0", "f1", "m0", "m1", "m2"]
     assert {v["lang"] for v in cat["voices"]} == {"it"}
-    assert cat["voices"][0] == {"id": "f7", "name": "F7", "locale": "it-IT", "lang": "it", "gender": "Female"}
+    assert cat["voices"][2] == {"id": "f7", "name": "F7", "locale": "it-IT", "lang": "it", "gender": "Female"}
+
+
+def test_build_catalog_tratti_stile_poi_timbro_al_massimo_due():
+    raw = [_api_voice(f"{g}{i}", "it-IT", g) for g in ("female", "male") for i in range(2)]
+    raw[0]["tags"] = ["timbre:soft", "use-case:podcast", "style:gentle", "timbre:bright", "style:Bad Value"]
+    raw[1]["tags"] = ["timbre:warm"]
+    recs = {v["id"]: v for v in speechify_tts.build_catalog(raw)["voices"]}
+    assert recs["female0"]["traits"] == ["gentle", "bright"]   # stile prima, poi timbri in ordine
+    assert recs["female1"]["traits"] == ["warm"]
+    assert "traits" not in recs["male0"]                          # niente tag: niente campo
+
+
+def test_tratti_nel_catalogo_tracciato_e_in_get_voices():
+    it = {e["id"].rsplit(":", 1)[-1]: e for e in speechify_tts.get_voices()["it"]}
+    assert it["benedetta-agent"]["traits"] == ["sophisticated", "crisp"]
+    assert all(isinstance(e["traits"], list) for e in it.values())
+    assert sum(1 for v in speechify_tts.voices() if v.get("traits")) >= 200
+
+
+def test_record_con_tratti_non_validi_scartato(tmp_path, monkeypatch):
+    path = tmp_path / "voices.json"
+    base = {"name": "X", "locale": "it-IT", "lang": "it", "gender": "Female"}
+    recs = [dict(base, id="ok", traits=["warm"]), dict(base, id="html", traits=["<b>"]),
+            dict(base, id="troppi", traits=["a", "b", "c"]), dict(base, id="tipo", traits="warm")]
+    path.write_text(json.dumps({"voices": recs}), encoding="utf-8")
+    monkeypatch.setattr(speechify_tts, "catalog_path", lambda: str(path))
+    assert [v["id"] for v in speechify_tts.voices()] == ["ok"]
 
 
 def test_build_catalog_codici_abm_per_norvegese_e_tagalog():

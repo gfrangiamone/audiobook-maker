@@ -1537,6 +1537,21 @@ function _fillPremiumAccents(voci,prev,onPick){
   return acc.value;
 }
 
+// Tratti di una voce Simba (stile e timbro, chiavi inglesi dal catalogo)
+// nella lingua dell'interfaccia. Le chiavi trait_* sono concordate con
+// «voce» (femminile); per le voci maschili vince trait_*_m dove la lingua la
+// declina (it, fr, es). Ultimo ripiego la chiave stessa, cosi' un tratto
+// nuovo compare comunque senza rilascio.
+function _speechifyTraitsLabel(v){
+  const tratti=(v&&Array.isArray(v.traits))?v.traits:[];
+  const maschile=!!(v&&v.gender==='Male');
+  return tratti.map(k=>{
+    const chiave='trait_'+String(k).replace(/-/g,'_');
+    const base=_tOr(chiave,String(k));
+    return maschile?_tOr(chiave+'_m',base):base;
+  }).join(', ');
+}
+
 function _populateSpeechifyAccents(){
   _speechifyAccentSel=_fillPremiumAccents(_speechifyVoicesForLang(),_speechifyAccentSel,
                                           v=>{_speechifyAccentSel=v;});
@@ -1826,7 +1841,11 @@ function updVoicesPremium(){
     for(const v of spx){
       if(v.gender!==lg){const g=document.createElement('optgroup');g.label=v.gender==='Female'?'♀':'♂';sel.appendChild(g);lg=v.gender;}
       const o=document.createElement('option');o.value=v.id;
-      o.textContent=(v.gender_icon?v.gender_icon+' ':'')+(v.name||v.id.split(':').pop());
+      // Stile e timbro accanto al nome, come il carattere delle voci VoxCPM:
+      // e' cio' che distingue due voci dello stesso genere.
+      const tratti=_speechifyTraitsLabel(v);
+      o.textContent=(v.gender_icon?v.gender_icon+' ':'')+(v.name||v.id.split(':').pop())
+                    +(tratti?' · '+tratti:'');
       sel.lastElementChild.appendChild(o);
     }
     // Ripristina la voce se ancora presente nel locale corrente; altrimenti resta

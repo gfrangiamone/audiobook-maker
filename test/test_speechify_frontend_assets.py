@@ -62,6 +62,30 @@ def test_appjs_accenti_simba_dalle_voci():
     assert "_speechifyVoicesForLang()" in ramo and "voices['en']" not in ramo
 
 
+def test_tratti_simba_tradotti_in_tutte_le_lingue_e_mostrati():
+    """Ogni tratto (stile/timbro) del catalogo tracciato ha la sua chiave
+    trait_* in tutte e sette le lingue della SPA, e la combo voce Simba li
+    mostra accanto al nome."""
+    import json
+    voci = json.loads((ROOT / "speechify_voices.json").read_text(encoding="utf-8"))["voices"]
+    tratti = {t for v in voci for t in v.get("traits", [])}
+    assert tratti, "catalogo senza tratti"
+    js = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
+    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
+        riga = next(r for r in js.splitlines()
+                    if r.startswith("Object.assign(L.%s,{trait_" % lang))
+        mancanti = [t for t in tratti if "trait_%s:" % t.replace("-", "_") not in riga]
+        assert not mancanti, (lang, mancanti)
+    app = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+    ramo = _estrai_funzione(app, "updVoicesPremium")
+    ramo = ramo[ramo.index("_isSpeechifyModelSelected()"):]
+    assert "_speechifyTraitsLabel(v)" in ramo
+    corpo = _estrai_funzione(app, "_speechifyTraitsLabel")
+    assert "'trait_'" in corpo and "_tOr(chiave" in corpo
+    # Voci maschili: forma `_m` con ripiego sulla femminile.
+    assert "_tOr(chiave+'_m',base)" in corpo
+
+
 def test_appjs_toggle_and_payload_senza_emozione():
     js = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
     assert "_onPremiumModelChanged" in js

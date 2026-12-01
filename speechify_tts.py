@@ -102,13 +102,40 @@ def catalog_path():
     return _CATALOG_FILE
 
 
+# Gruppi di tag che descrivono il carattere della voce (timbre:soft,
+# style:gentle, ...): sono le indicazioni che aiutano l'utente a scegliere.
+# Lo stile, piu' raro e piu' parlante, viene prima del timbro.
+_DESCRIPTOR_TAGS = ("timbre:", "style:")
+# Al massimo due tratti accanto al nome della voce (es. «Léa · elegante,
+# morbida»): oltre diventa una riga illeggibile nella combo.
+CATALOG_MAX_TRAITS = 2
+_TRAIT_RE = re.compile(r"^[a-z][a-z-]{0,31}$")
+
+
+def _traits(voice):
+    """Tratti della voce dai tag API: stili poi timbri, in ordine alfabetico
+    dentro il gruppo (il catalogo rigenerato non cambia per l'ordine dei tag),
+    al massimo `CATALOG_MAX_TRAITS`."""
+    tags = voice.get("tags") or []
+    out = []
+    for prefix in ("style:", "timbre:"):
+        for value in sorted(t[len(prefix):] for t in tags
+                            if isinstance(t, str) and t.startswith(prefix)):
+            if _TRAIT_RE.match(value) and value not in out:
+                out.append(value)
+    return out[:CATALOG_MAX_TRAITS]
+
+
 def _rank(voice):
-    """Ordine di scelta dentro un genere: la scelta dello staff Speechify
-    per il locale, poi le voci etichettate per audiolibri, poi l'id."""
+    """Ordine di scelta dentro un genere: prima le voci descritte (timbro e
+    stile, poi uno dei due; decisione 01/12/2026), poi la scelta dello staff
+    Speechify per il locale, poi le voci etichettate per audiolibri, poi
+    l'id."""
     tags = set(voice.get("tags") or [])
+    descr_rank = 2 - sum(1 for p in _DESCRIPTOR_TAGS if any(t.startswith(p) for t in tags))
     tag_rank = (0 if "use-case:audiobook-long-form" in tags
                 else 1 if "use-case:audiobook" in tags else 2)
-    return (voice.get("staff_pick_rank") or 999, tag_rank, voice.get("id") or "")
+    return (descr_rank, voice.get("staff_pick_rank") or 999, tag_rank, voice.get("id") or "")
 
 
 def _name_from_id(voice_id):
@@ -139,16 +166,23 @@ def build_catalog(raw_voices, generated=""):
             continue
         for gender in _GENDERS.values():
             for v in sorted(groups[gender], key=_rank)[:CATALOG_MAX_PER_GENDER]:
-                out.append({"id": v["id"],
-                            "name": (v.get("display_name") or "").strip() or _name_from_id(v["id"]),
-                            "locale": v["locale"], "lang": lang, "gender": gender})
+                rec = {"id": v["id"],
+                       "name": (v.get("display_name") or "").strip() or _name_from_id(v["id"]),
+                       "locale": v["locale"], "lang": lang, "gender": gender}
+                traits = _traits(v)
+                if traits:
+                    rec["traits"] = traits
+                out.append(rec)
     return {"model": MODEL_ID, "generated": generated, "voices": out}
 
 
 def _valid_record(rec):
+    traits = rec.get("traits", []) if isinstance(rec, dict) else None
     return (isinstance(rec, dict) and bool(_VOICE_ID_RE.match(str(rec.get("id") or "")))
             and rec.get("gender") in _GENDERS.values() and bool(rec.get("locale"))
-            and bool(rec.get("lang")) and bool(rec.get("name")))
+            and bool(rec.get("lang")) and bool(rec.get("name"))
+            and isinstance(traits, list) and len(traits) <= CATALOG_MAX_TRAITS
+            and all(isinstance(t, str) and _TRAIT_RE.match(t) for t in traits))
 
 
 def _catalog():
@@ -169,7 +203,8 @@ def _catalog():
 
 
 def voices():
-    """Le voci del catalogo: dict con id, name, locale, lang, gender."""
+    """Le voci del catalogo: dict con id, name, locale, lang, gender e,
+    se Speechify li dichiara, traits (stile e timbro)."""
     return _catalog()[0]
 
 
@@ -334,6 +369,9 @@ def get_voices(ui_lang="en"):
             "model_label": MODEL_LABEL,
             "gender": v["gender"],
             "gender_icon": _gender_icon(v["gender"]),
+            # Chiavi inglesi (soft, gentle, ...): la SPA le traduce con
+            # `trait_<chiave>` e ripiega sulla chiave stessa.
+            "traits": list(v.get("traits") or []),
         })
     return out
 
