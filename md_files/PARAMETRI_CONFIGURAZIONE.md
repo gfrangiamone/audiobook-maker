@@ -1078,11 +1078,11 @@ Ogni modello PREMIUM ha un proprio interruttore `ABM_<MODELLO>_ENABLE`. **Defaul
 |-----------|---------|---------|-------------|
 | `ABM_FLASH31_ENABLE` | *(abilitato)* | `flash31` (Gemini 3.1 Flash TTS) | A `false` il modello sparisce dal catalogo `/api/voices` e dal selettore PREMIUM, e gli ingressi HTTP che lo nominano rispondono `400 {"error_code": "voice_model_disabled"}`. File: `voice_utils.py:premium_model_enabled`, `gemini_tts.py:enabled_model_keys`. |
 | `ABM_FLASH38_ENABLE` | *(disabilitato — semantica invertita)* | `flash38` (Gemini 3.8, "PREMIUM+") | Deve valere `1`/`true`/`yes`/`on` perché il modello compaia. Senza questa env (o con un valore diverso da quelli veri) il modello resta nascosto anche se `ABM_GEMINI_API_KEY` e `ABM_GEMINI_BACKEND_FLASH38=apikey` sono già configurate — permette di predisporre l'infrastruttura in produzione senza esporla agli utenti. File: `voice_utils.py:_MODEL_DEFAULT_OFF`, `premium_model_enabled` (75-86). |
-| `ABM_SIMBA32_ENABLE` | *(abilitato)* | `simba-3.2` (Speechify) | A `false` `speechify_tts.get_voices()` restituisce `{}`. Non tocca `ABM_SPEECHIFY_API_KEY` né la contabilità. |
+| `ABM_SIMBA35_ENABLE` | *(abilitato)* | `simba-3.5` (Speechify) | A `false` `speechify_tts.get_voices()` restituisce `{}`. Non tocca `ABM_SPEECHIFY_API_KEY` né la contabilità. Il motore resta comunque spento finche' `ABM_SIMBA35_RATE_EUR_PER_MCHAR` vale 0 (§8.1). |
 
-`ABM_FLASH25_ENABLE` rimossa con `flash25` (27/09/2026): non più letta da nessun modulo.
+`ABM_FLASH25_ENABLE` rimossa con `flash25` (27/09/2026): non più letta da nessun modulo. `ABM_SIMBA32_ENABLE` non piu' letta dal 01/12/2026 (modello sostituito da `simba-3.5`).
 
-Il nome della variabile si ricava dal `model_key` togliendo i caratteri non alfanumerici e maiuscolando: `simba-3.2` → `ABM_SIMBA32_ENABLE` (`voice_utils.premium_model_env_name`).
+Il nome della variabile si ricava dal `model_key` togliendo i caratteri non alfanumerici e maiuscolando: `simba-3.5` → `ABM_SIMBA35_ENABLE` (`voice_utils.premium_model_env_name`).
 
 **Perimetro del gate** — copre esattamente due superfici:
 
@@ -1139,34 +1139,42 @@ Dal 05/11/2026 (v3.175.0). In produzione il catalogo sta nel bucket R2 **privato
 | `DEFAULT_DAYS` | `30` | Periodo di default di `/admin/audit-catalog`. | `catalog_stats.py` | 21 |
 | `MAX_DAYS` | `400` | Periodo massimo di una richiesta di statistiche. | `catalog_stats.py` | 22 |
 
-## 8. Speechify TTS (Simba-3.2, voci PREMIUM inglese) (`speechify_tts.py`)
+## 8. Speechify TTS (Simba 3.5, voci PREMIUM multilingue) (`speechify_tts.py`)
 
-Engine TTS PREMIUM aggiuntivo, disponibile **solo per lingua inglese**. Modello fisso `simba-3.2` (costante interna `MODEL_ID`, `speechify_tts.py:88`), etichetta UI "Simba (English)" — nessun nome provider esposto nella UI utente. Audio nativo PCM 48000 Hz mono 16-bit. Il pagamento premium vive nella stessa "tasca" di Gemini (`job["payment"]`) e si rimborsa via `_refund_gemini_payment` / `_refund_payment_on_orphan`.
+Engine TTS PREMIUM a listino per carattere. Dal 01/12/2026 modello fisso `simba-3.5` (`MODEL_ID`, `speechify_tts.py:73`; il 3.2 solo inglese non e' piu' offerto), 48 lingue supportate dall'API (`SUPPORTED_LANGS`). Nessun nome provider esposto nella UI utente. Audio nativo PCM 48000 Hz mono 16-bit. Pagamento come gli altri motori a caratteri (`tts_engines.MULTILINGUAL_CHAR_PRICED`): stesso ramo combinato di `/api/optimize`, stessa "tasca" `job["payment"]`.
+
+**Prezzo scollegato dal costo** (come VoxCPM): `prezzo = caratteri × ABM_SIMBA35_RATE_EUR_PER_MCHAR / 1e6`, **senza fattore lingua** (decisione 01/12/2026): un'ora di cinese (~4,9 car/s) costa all'utente ~1/4 di un'ora d'italiano (~18 car/s), come il costo Speechify, quindi il margine e' uguale in tutte le lingue. Formula comune `pricing_common.char_rate_price`.
+
+**Catalogo voci**: file tracciato `speechify_voices.json` (radice repo), generato da `scripts/speechify_probe.py --catalog` con `speechify_tts.build_catalog`: per lingua al massimo `CATALOG_MAX_PER_GENDER = 6` voci per genere (ordine: `staff_pick_rank`, tag audiolibro, id) e solo lingue con almeno `CATALOG_MIN_PER_GENDER = 2` voci per genere. Al 01/12/2026: 347 voci in 42 lingue (escluse hu 1F/2M; et e yue non documentate). Riletto a caldo se cambia l'mtime.
 
 ### 8.1 Configurazione (env)
 
 | Variabile | Descrizione | Default | Sorgente |
 |-----------|-------------|---------|----------|
-| `ABM_SIMBA32_ENABLE` | Interruttore del modello Simba-3.2 (default abilitato: serve `false`/`0`/`no`/`off` esplicito per spegnerlo). A `false` le voci Simba spariscono dal catalogo e gli ingressi HTTP che le nominano rispondono `400 voice_model_disabled`. Vedi §7.11. | *(abilitato)* | `voice_utils.py` `premium_model_enabled()`, `speechify_tts.py` `model_enabled()` |
-| `ABM_SPEECHIFY_API_KEY` | API key Speechify. Se vuota l'engine è disabilitato (`is_available()` → False: voci Simba assenti dal catalogo, stime/pagamenti Premium rispondono 503). Solo variabile d'ambiente, mai esposta in UI o log. | *(vuoto)* | `speechify_tts.py` `api_key()` (139) |
-| `ABM_SPEECHIFY_MAX_CONCURRENCY` | Concorrenza API **globale** (limite abbonamento): numero massimo di chiamate simultanee verso l'API Speechify su **tutti** i job del processo. Floor a 1. | `3` | `speechify_tts.py` `max_concurrency()` (149) |
-| `ABM_SPEECHIFY_PER_JOB_CONCURRENCY` | Chiamate API simultanee per **singolo** job. Floor a 1. Se il gate globale è saturo, il job attende in modo trasparente ("in attesa") senza fallire. | `1` | `speechify_tts.py` `per_job_concurrency()` (154) |
-| `ABM_SPEECHIFY_COST_USD_PER_MCHAR` | Costo USD per 1M caratteri (listino provider). Accetta virgola decimale. | `11.18` | `speechify_tts.py` `cost_usd_per_mchar()` (158) |
-| `ABM_SPEECHIFY_MARGIN_PERCENT` | Ricarico % (margine netto operatore) applicato sul costo per determinare il prezzo utente. Accetta virgola decimale. | `60` | `speechify_tts.py` `margin_percent()` (162) |
-| `ABM_SPEECHIFY_FREE_THRESHOLD_EUR` | Soglia gratuità: sotto questo prezzo la voce PREMIUM è offerta senza pagamento. | `0.50` | `speechify_tts.py` `free_threshold_eur()` (166) |
+| `ABM_SIMBA35_RATE_EUR_PER_MCHAR` | Listino utente in EUR per milione di caratteri. **A `0` il motore non si offre** (`is_available()` → False): va impostata nell'unit systemd per accenderlo. Negativi → 0. | `0` | `speechify_tts.py` `rate_eur_per_mchar()` (216) |
+| `ABM_SIMBA35_COST_USD_PER_MCHAR` | Costo provider USD per milione di caratteri (listino Speechify dal 22/11/2026: 15/12/10 $ Starter/Pro/Scale). Solo contabilita' (`cost_usd`), non tocca il prezzo. | `15` | `speechify_tts.py` `cost_usd_per_mchar()` (223) |
+| `ABM_SIMBA35_ENABLE` | Interruttore del modello (default abilitato: serve `false`/`0`/`no`/`off` esplicito per spegnerlo). A `false` le voci spariscono dal catalogo e gli ingressi HTTP che le nominano rispondono `400 voice_model_disabled`. Vedi §7.11. `ABM_SIMBA32_ENABLE` non ha piu' effetto. | *(abilitato)* | `voice_utils.py` `premium_model_enabled()`, `speechify_tts.py` `model_enabled()` |
+| `ABM_SPEECHIFY_API_KEY` | API key Speechify. Se vuota l'engine è disabilitato (`is_available()` → False: voci assenti dal catalogo, stime/pagamenti Premium rispondono 503). Solo variabile d'ambiente, mai esposta in UI o log. | *(vuoto)* | `speechify_tts.py` `api_key()` (212) |
+| `ABM_SPEECHIFY_MAX_CONCURRENCY` | Concorrenza API **globale** (limite abbonamento): numero massimo di chiamate simultanee verso l'API Speechify su **tutti** i job del processo. Floor a 1. | `3` | `speechify_tts.py` `max_concurrency()` (235) |
+| `ABM_SPEECHIFY_PER_JOB_CONCURRENCY` | Chiamate API simultanee per **singolo** job. Floor a 1. Se il gate globale è saturo, il job attende in modo trasparente ("in attesa") senza fallire. | `1` | `speechify_tts.py` `per_job_concurrency()` (240) |
+| `ABM_SPEECHIFY_FREE_THRESHOLD_EUR` | Soglia gratuità: sotto questo prezzo la voce PREMIUM è offerta senza pagamento. | `0.50` | `speechify_tts.py` `free_threshold_eur()` (245) |
 | `ABM_MAX_SPEECHIFY_TEXT_CHARS` | Cap caratteri testo per job con voce Speechify. Default = `ABM_MAX_GEMINI_TEXT_CHARS` (`800000`). Selezione via `_max_text_chars_for_voice(voice)` quando `voice` inizia per `speechify:`. | `800000` | `audiobook_app.py` `MAX_SPEECHIFY_TEXT_CHARS` (430) |
-| `ABM_SPEECHIFY_CHUNK_CHARS` | Cap caratteri **testo** per chunk TTS. Clampato a `[200, 1850]` (`SAFE_MAX_CHUNK_CHARS`): il tetto garantisce che l'`input` SSML (testo + tag `build_ssml`) resti sotto il limite hard `2000` char dell'endpoint (oltre → HTTP 400 → chunk silenziato). Valori non validi → default. Usato da `tts_split._pick_chunk_max_chars` per le voci Speechify. | `1800` | `speechify_tts.py` `chunk_max_chars()` |
+| `ABM_SPEECHIFY_CHUNK_CHARS` | Cap caratteri **testo** per chunk TTS nelle lingue senza tetto proprio. Clampato a `[200, 1850]` (`SAFE_MAX_CHUNK_CHARS`): l'`input` SSML (testo + tag `build_ssml`) resta sotto il limite hard `2000` caratteri parlati dell'endpoint. Valori non validi → default. Non scavalca i tetti per lingua. | `1800` | `speechify_tts.py` `chunk_max_chars()` (260) |
+| `ABM_SPEECHIFY_CHUNK_CHARS_<LANG>` | Cap per lingua (codice ABM maiuscolo: `ZH`, `JA`, `KO`, `IT`…), precedenza su tutto. Stesso clamp. Tetti di codice `_CHUNK_CHARS_BY_LANG`: `zh` 500, `ja` 650, `ko` 700 (prova 01/12/2026: un chunk cinese da 1900 caratteri = 6 min di audio e 31 s di risposta). La lingua e' quella della **voce** (catalogo), in mancanza quella del libro. | *(tabella)* | `speechify_tts.py` `chunk_max_chars()` (260) |
+
+Rimosse il 01/12/2026: `ABM_SPEECHIFY_COST_USD_PER_MCHAR`, `ABM_SPEECHIFY_MARGIN_PERCENT` (prezzo = costo + margine + fee PayPal del 3.2).
 | `ABM_SPEECHIFY_USE_STREAM` | Sceglie l'endpoint API: `false` = non-streaming `/v1/audio/speech` (JSON con `audio_data` base64); `true` = streaming `/v1/audio/stream` (corpo audio grezzo). Booleano: `1/true/yes/on`. In streaming `billable_characters_count` non è disponibile → fallback a `len(text)` per il reconcile (il costo è comunque riservato sui caratteri di input). | `false` | `speechify_tts.py` `use_stream_api()` |
 
-**Costanti condivise con Gemini** (stesse env per non divergere sui prezzi): tasso USD→EUR `ABM_GEMINI_USD_EUR_RATE` (`0.86`) e fee PayPal `ABM_GEMINI_PAYPAL_FIXED_FEE_EUR` (`0.34`) + `ABM_GEMINI_PAYPAL_PERCENT_FEE` (`3.4`). Vedi §7.2 e §7.4. Definite in `speechify_tts.py:170-179`.
+**Tasso USD→EUR condiviso con Gemini** (`ABM_GEMINI_USD_EUR_RATE`, `0.86`, alias `speechify_tts.usd_eur_rate`): serve solo alla contabilita' dei costi. Vedi §7.2.
 
 ### 8.2 Note operative
 
-- Voice ID formato: `speechify:simba-3.2:<voiceId>` (es. `speechify:simba-3.2:harper_32`). 8 voci `_32`: 4 en-US (dominic/geffen/harper/wyatt) + 4 en-GB (beatrice/edmund/hugh/imogen). `speechify_tts.py:104`.
-- 13 emozioni (`EMOTIONS`, `speechify_tts.py:98`): `angry, cheerful, sad, terrified, relaxed, fearful, surprised, calm, assertive, energetic, warm, direct, bright`. Nell'UI PREMIUM la combo "Emozione" sostituisce "Istruzioni di stile" quando il modello selezionato è Simba.
-- Accento di lettura (en-US / en-GB) posizionato **sopra** la selezione voce; filtra le voci per locale.
-- Su lingua inglese il modello PREMIUM di default è Simba-3.2 (preselezionato in `updModelsPremium()`, `static/js/app.js`).
-- Chunk max: default `CHUNK_MAX_CHARS = 1800` (`speechify_tts.py`), sotto il limite ~2000 char/richiesta dell'endpoint. Override via `ABM_SPEECHIFY_CHUNK_CHARS` (clampato a `[200, 1850]` per non superare mai il limite hard dell'endpoint con l'overhead SSML).
+- Voice ID formato: `speechify:simba-3.5:<voiceId>` (es. `speechify:simba-3.5:harper_32`, `speechify:simba-3.5:benedetta-agent`). Valido solo se l'id e' nel catalogo (`parse_voice_id`). Nome mostrato = `name` del catalogo (`display_name`).
+- Ogni voce Simba 3.5 legge tutte le lingue ma con l'accento della propria: l'UI propone le voci della lingua del libro.
+- Misure della prova 01/12/2026 (`billable_characters_count` = codepoint): car/s en 17,6, it 18,2, fr 21,2, de 17,9, ru 14,5, ar 10,8, hi 13,7, zh 4,86, ja 6,7, ko 7,1; a 15 $/Mchar ~0,97 $/ora di audio latino, 0,26 $/ora cinese.
+- 13 emozioni (`EMOTIONS`): accettate dall'API ma senza effetto udibile sul 3.5 (prova 01/12/2026). La combo e' stata tolta dall'UI; il backend accetta ancora `speechify_emotion` dai client vecchi.
+- Frontend: `audio_cascade.modelliPer` offre `simba-3.5` in ogni lingua per cui `/api/voices` porta voci `speechify:simba-3.5:`; l'accento (riga visibile solo con piu' locali, es. en-US/en-GB) si ricava dai locali delle voci con `_fillPremiumAccents` di `app.js`, lo stesso popolatore di VoxCPM. Etichetta `lbl_model_simba` = «Simba 3.5»; nello storico account `simba-3.2` resta «Simba 3.2» (`model_simba`), `simba-3.5` usa `model_simba35`.
+- Chunk max: default `CHUNK_MAX_CHARS = 1800` (`speechify_tts.py`), tetti CJK e override in §8.1.
 - Endpoint API selezionabile via `ABM_SPEECHIFY_USE_STREAM` (default `false` = `/v1/audio/speech`; `true` = `/v1/audio/stream`). In streaming il corpo della risposta è audio WAV grezzo (`audio_format=wav`) e il download viene consumato dentro lo slot del gate per rispettare l'invariante di concorrenza.
 - **Invariante concorrenza:** chiamate simultanee verso l'API ≤ `ABM_SPEECHIFY_MAX_CONCURRENCY` su tutti i job del processo; ogni job usa al più `ABM_SPEECHIFY_PER_JOB_CONCURRENCY` slot del gate globale.
 - **Retry per chunk** (`speechify_tts.synthesize`, `max_attempts=3`, backoff `2^n` s con cap 30 s, `Retry-After` onorato): un solo livello di retry, dentro `synthesize`, per errori di rete (`Read timed out`, `ConnectionError`, `requests.RequestException`) e 429/5xx. Il wrapper `premium_chunk.generate_chunk_pcm_speechify` (F1d, prima in `tts_split`) fa un solo giro (`max_retries=1`; prima del 2026-10-09 ne faceva 3, cioe' fino a 9 chiamate HTTP per chunk). Un 4xx fatale (`SpeechifyFatalError`, es. SSML invalido) **non** viene ritentato. Solo dopo il fallimento dei 3 tentativi il chunk diventa 1 s di silenzio (a 48 kHz). Timeout HTTP per chiamata: `120` s.

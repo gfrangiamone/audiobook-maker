@@ -197,8 +197,8 @@ def _recovery_generate_gate(job_id, rec, info):
                 raise _RecoveryRejected(f"voce campione non usabile: {_err}")
         est = tts_engines.estimate("voxcpm", chs, language=lang, **paren)
     else:
-        # Speechify (solo inglese) e Pocket: listino a caratteri.
-        est = tts_engines.estimate(eng.name, chs, language=eng.only_language or lang, **paren)
+        # Speechify e Pocket: listino a caratteri.
+        est = tts_engines.estimate(eng.name, chs, language=lang, **paren)
     key = eng.estimate_key
     if not _assert_priced_on_real_text(job_id, chs, est.get("chars_total", 0)):
         raise _RecoveryRejected("stima ex-ante su testo vuoto")

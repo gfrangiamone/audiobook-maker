@@ -30,6 +30,11 @@ LIVE_SERVICE_ENV = (
 )
 for _k in LIVE_SERVICE_ENV:
     os.environ.pop(_k, None)
+# Simba 3.5 compare solo con una tariffa di listino (default 0 = motore
+# nascosto): i test che accendono la chiave finta trovano il motore offerto.
+# Chi prova la tariffa spenta la toglie da se'.
+os.environ["ABM_SIMBA35_RATE_EUR_PER_MCHAR"] = "20"
+os.environ.pop("ABM_SIMBA35_COST_USD_PER_MCHAR", None)
 
 import routes_admin_logs  # noqa: E402  (dopo la pulizia: payment legge l'env all'import)
 

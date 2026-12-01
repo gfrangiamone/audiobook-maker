@@ -60,7 +60,7 @@ def test_synthesize_writes_pcm(monkeypatch, tmp_path):
                        "billable_characters_count": 5})
     sess = _Session([resp])
     out = tmp_path / "chunk.pcm"
-    res = speechify_tts.synthesize("Hello", "speechify:simba-3.2:harper_32",
+    res = speechify_tts.synthesize("Hello", "speechify:simba-3.5:harper_32",
                                    str(out), emotion="calm", session=sess)
     assert res["success"] is True
     assert res["sample_rate"] == 48000
@@ -93,7 +93,7 @@ def test_synthesize_uses_speech_endpoint_by_default(monkeypatch, tmp_path):
                        "billable_characters_count": 5})
     sess = _Session([resp])
     out = tmp_path / "chunk.pcm"
-    res = speechify_tts.synthesize("Hello", "speechify:simba-3.2:harper_32",
+    res = speechify_tts.synthesize("Hello", "speechify:simba-3.5:harper_32",
                                    str(out), session=sess)
     assert res["success"] is True
     assert sess.calls[0]["url"].endswith(speechify_tts.SPEECH_ENDPOINT)
@@ -110,7 +110,7 @@ def test_synthesize_uses_stream_endpoint_when_enabled(monkeypatch, tmp_path):
     resp = _Resp(200, content=wav)
     sess = _Session([resp])
     out = tmp_path / "chunk.pcm"
-    res = speechify_tts.synthesize("Hello world", "speechify:simba-3.2:harper_32",
+    res = speechify_tts.synthesize("Hello world", "speechify:simba-3.5:harper_32",
                                    str(out), session=sess)
     assert res["success"] is True
     assert res["sample_rate"] == 48000
@@ -132,7 +132,7 @@ def test_synthesize_retries_on_429(monkeypatch, tmp_path):
                      "billable_characters_count": 1})
     sess = _Session([_Resp(429, headers={"Retry-After": "0"}), ok])
     out = tmp_path / "c.pcm"
-    res = speechify_tts.synthesize("Hi", "speechify:simba-3.2:dominic_32",
+    res = speechify_tts.synthesize("Hi", "speechify:simba-3.5:dominic_32",
                                    str(out), session=sess, max_attempts=3)
     assert res["success"] is True
     assert len(sess.calls) == 2
@@ -144,7 +144,7 @@ def test_synthesize_fatal_on_400(monkeypatch, tmp_path):
     sess = _Session([_Resp(400)])
     out = tmp_path / "c.pcm"
     with pytest.raises(RuntimeError):
-        speechify_tts.synthesize("Hi", "speechify:simba-3.2:dominic_32",
+        speechify_tts.synthesize("Hi", "speechify:simba-3.5:dominic_32",
                                  str(out), session=sess, max_attempts=3)
     assert len(sess.calls) == 1  # nessun retry su 4xx
     assert speechify_tts.active_slots() == 0
@@ -153,7 +153,7 @@ def test_synthesize_fatal_on_400(monkeypatch, tmp_path):
 def test_synthesize_unavailable_without_key(monkeypatch, tmp_path):
     monkeypatch.delenv("ABM_SPEECHIFY_API_KEY", raising=False)
     with pytest.raises(speechify_tts.SpeechifyUnavailable):
-        speechify_tts.synthesize("Hi", "speechify:simba-3.2:dominic_32",
+        speechify_tts.synthesize("Hi", "speechify:simba-3.5:dominic_32",
                                  str(tmp_path / "c.pcm"))
 
 
@@ -175,7 +175,7 @@ def test_generate_chunk_speechify_success(monkeypatch, tmp_path):
     monkeypatch.setattr("speechify_tts.synthesize", _fake_synth)
     out = tmp_path / "c.pcm"
     res = premium_chunk.generate_chunk_pcm_speechify(
-        "Hello world", "speechify:simba-3.2:harper_32", str(out), emotion="warm")
+        "Hello world", "speechify:simba-3.5:harper_32", str(out), emotion="warm")
     assert res["success"] is True
     assert calls["emotion"] == "warm"
     assert out.exists()
@@ -190,12 +190,12 @@ def test_generate_chunk_speechify_reraises_unavailable(monkeypatch, tmp_path):
     monkeypatch.setattr("speechify_tts.synthesize", _boom)
     with pytest.raises(speechify_tts.SpeechifyUnavailable):
         premium_chunk.generate_chunk_pcm_speechify(
-            "Hi", "speechify:simba-3.2:harper_32", str(tmp_path / "c.pcm"))
+            "Hi", "speechify:simba-3.5:harper_32", str(tmp_path / "c.pcm"))
 
 
 def test_generate_chunk_speechify_empty_text_silence(monkeypatch, tmp_path):
     out = tmp_path / "c.pcm"
     res = premium_chunk.generate_chunk_pcm_speechify(
-        "   ", "speechify:simba-3.2:harper_32", str(out))
+        "   ", "speechify:simba-3.5:harper_32", str(out))
     assert res is False
     assert out.exists()  # silenzio PCM scritto

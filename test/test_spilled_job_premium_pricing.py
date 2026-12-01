@@ -30,7 +30,7 @@ from epub_to_tts import BookInfo, Chapter
 
 CID = "cid_spill_pricing_test"
 GEMINI_VOICE = "gemini:flash31:Zephyr"
-SPEECHIFY_VOICE = "speechify:simba-3.2:harper_32"
+SPEECHIFY_VOICE = "speechify:simba-3.5:harper_32"
 VOXCPM_VOICE = "voxcpm:v2:it-IT/Stefano"
 # ~50k char: listino ben sopra la soglia gratuita (0.50 €) e sopra la quota
 # mensile di test, quindi il job DEVE richiedere pagamento in ogni caso.
@@ -203,7 +203,7 @@ def opt_env(env, monkeypatch):
                         lambda job_id, chapters: env["run_calls"].append((job_id, "optimize")))
     monkeypatch.setattr(speechify_tts, "is_available", lambda: True)
     monkeypatch.setattr(voxcpm_tts, "is_available", lambda: True)
-    monkeypatch.setenv("ABM_SPEECHIFY_COST_USD_PER_MCHAR", "11.18")
+    monkeypatch.setenv("ABM_SIMBA35_RATE_EUR_PER_MCHAR", "20")
     monkeypatch.setenv("ABM_SPEECHIFY_FREE_THRESHOLD_EUR", "0.50")
     monkeypatch.setenv("ABM_VOXCPM_RATE_EUR_PER_MCHAR", "60")
     monkeypatch.setenv("ABM_VOXCPM_FREE_THRESHOLD_EUR", "0.50")

@@ -168,7 +168,7 @@ def test_il_tab_spento_si_vede_che_e_spento():
 NOMI_MODELLI = {
     "lbl_model_flash31": "Gemini 3.1 TTS",
     "lbl_model_flash38": "Gemini 3.8 (PREMIUM+)",
-    "lbl_model_simba": "Simba 3.2",
+    "lbl_model_simba": "Simba 3.5",   # dal 01/12/2026 (Simba 3.5 multilingue)
     "lbl_model_voxcpm": "ABM TTS (fast)",
     # Decisione dell'utente del 13/11/2026: il modello Pocket si chiama cosi'.
     "lbl_model_pocket": "ABM TTS (batch)",
@@ -570,17 +570,19 @@ def test_l_accento_voxcpm_sparisce_quando_non_c_e_niente_da_scegliere():
     """Gli altri modelli premium nascondono la riga accento quando la lingua
     ha una sola variante; VOXCPM2 la teneva accesa sempre, mostrando una
     tendina con dentro una voce sola."""
-    corpo = _codice(_corpo("_populateVoxcpmAccents"))
+    # Dal 01/12/2026 il popolatore e' comune a VoxCPM e Simba 3.5.
+    corpo = _codice(_corpo("_fillPremiumAccents"))
     assert "row.hidden=locali.length<2" in corpo, (
-        "_populateVoxcpmAccents non lega piu' la visibilita' della riga "
+        "_fillPremiumAccents non lega piu' la visibilita' della riga "
         "accento al numero di locali disponibili"
     )
+    for popolatore in ("_populateVoxcpmAccents", "_populateSpeechifyAccents"):
+        assert "_fillPremiumAccents(" in _codice(_corpo(popolatore)), popolatore
     chiamante = _codice(_corpo("_onPremiumModelChanged"))
-    assert "_populateVoxcpmAccents();if(accentRow)accentRow.hidden=false" \
-        not in chiamante, (
-            "il ramo VOXCPM2 riaccende la riga accento subito dopo averla "
-            "fatta decidere a _populateVoxcpmAccents()"
-        )
+    assert "accentRow.hidden=false" not in chiamante, (
+        "un ramo riaccende la riga accento subito dopo averla fatta decidere "
+        "al popolatore"
+    )
 
 
 # ── M4: 'forced' e' una provenienza accertata quanto le altre due ──

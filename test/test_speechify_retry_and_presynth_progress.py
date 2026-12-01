@@ -76,7 +76,7 @@ def test_generate_chunk_speechify_retries_on_network_error(monkeypatch, tmp_path
     out = tmp_path / "c.pcm"
     fi = {}
     res = premium_chunk.generate_chunk_pcm_speechify(
-        "Hello world", "speechify:simba-3.2:wyatt_32", str(out), failure_info=fi)
+        "Hello world", "speechify:simba-3.5:wyatt_32", str(out), failure_info=fi)
     assert len(sess.calls) == 3 and len(wrapper_calls) == 1
     assert res["success"] is True and res["billable_chars"] == 11
     assert fi == {}
@@ -94,7 +94,7 @@ def test_generate_chunk_speechify_silence_after_all_retries(monkeypatch, tmp_pat
     out = tmp_path / "c.pcm"
     fi = {}
     res = premium_chunk.generate_chunk_pcm_speechify(
-        "Hello world", "speechify:simba-3.2:wyatt_32", str(out), failure_info=fi)
+        "Hello world", "speechify:simba-3.5:wyatt_32", str(out), failure_info=fi)
     assert res is False
     assert len(sess.calls) == 3 and len(wrapper_calls) == 1
     assert fi["reason"] == "synthesize_failed" and "Read timed out" in fi["detail"]
@@ -115,7 +115,7 @@ def test_generate_chunk_speechify_no_retry_on_fatal(monkeypatch, tmp_path):
     out = tmp_path / "c.pcm"
     fi = {}
     res = premium_chunk.generate_chunk_pcm_speechify(
-        "Hello world", "speechify:simba-3.2:wyatt_32", str(out), failure_info=fi)
+        "Hello world", "speechify:simba-3.5:wyatt_32", str(out), failure_info=fi)
     assert res is False
     assert len(calls) == 1
     assert fi["reason"] == "synthesize_failed"
@@ -127,7 +127,7 @@ def test_synthesize_fatal_raises_dedicated_error(monkeypatch, tmp_path):
     monkeypatch.setenv("ABM_SPEECHIFY_API_KEY", "k")
     sess = _Session([_Resp(400)])
     with pytest.raises(speechify_tts.SpeechifyFatalError):
-        speechify_tts.synthesize("hi", "speechify:simba-3.2:wyatt_32",
+        speechify_tts.synthesize("hi", "speechify:simba-3.5:wyatt_32",
                                  str(tmp_path / "o.pcm"), session=sess)
     assert len(sess.calls) == 1
 
@@ -149,7 +149,7 @@ def test_presynth_updates_progress_per_chunk(monkeypatch, tmp_path):
     monkeypatch.setattr(speechify_tts, "max_concurrency", lambda: 3)
 
     out = generation_engine._direct_presynth(
-        job, "speechify", plan, tmp_path, "speechify:simba-3.2:wyatt_32",
+        job, "speechify", plan, tmp_path, "speechify:simba-3.5:wyatt_32",
         emotion=None, rate="-10%", check_cancelled=lambda: False,
         start_time=0.0)
 
@@ -172,5 +172,5 @@ def test_presynth_propagates_cancel(monkeypatch, tmp_path):
     monkeypatch.setattr(speechify_tts, "max_concurrency", lambda: 3)
     with pytest.raises(generation_engine._CancelledError):
         generation_engine._direct_presynth(
-            job, "speechify", plan, tmp_path, "speechify:simba-3.2:wyatt_32",
+            job, "speechify", plan, tmp_path, "speechify:simba-3.5:wyatt_32",
             emotion=None, rate="+0%", check_cancelled=lambda: True, start_time=0.0)

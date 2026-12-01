@@ -162,7 +162,7 @@ def test_il_dovuto_si_ricalcola_dai_caratteri_reali(audit_isolato):
 
 def test_una_voce_di_un_altro_motore_non_scrive_nulla(audit_isolato):
     generation_engine._write_voxcpm_audit("job-1", job_finito(),
-                                          "speechify:simba-3.2:harper_32",
+                                          "speechify:simba-3.5:harper_32",
                                           "en", "completed")
     assert leggi(audit_isolato) == []
 

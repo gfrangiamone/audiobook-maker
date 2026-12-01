@@ -74,7 +74,7 @@ def is_premium_voice(voice):
 # Ogni modello premium ha una propria env `ABM_<MODELLO>_ENABLE`:
 #   flash31    -> ABM_FLASH31_ENABLE
 #   flash38    -> ABM_FLASH38_ENABLE
-#   simba-3.2  -> ABM_SIMBA32_ENABLE
+#   simba-3.5  -> ABM_SIMBA35_ENABLE
 # Default ABILITATO: serve un valore esplicitamente falso ("0", "false",
 # "no", "off") per togliere il modello dal catalogo voci e rifiutarlo sugli
 # ingressi HTTP (anteprima, stima, ordine PayPal, generazione).
@@ -92,7 +92,7 @@ def premium_model_env_name(model_key):
     """Nome della env che governa il modello premium (es. 'ABM_FLASH31_ENABLE').
 
     Il model_key viene normalizzato togliendo ogni carattere non alfanumerico:
-    'simba-3.2' -> 'SIMBA32'.
+    'simba-3.5' -> 'SIMBA35'.
     """
     slug = "".join(c for c in str(model_key or "") if c.isalnum()).upper()
     return "ABM_%s_ENABLE" % slug

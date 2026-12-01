@@ -27,7 +27,7 @@ from epub_to_tts import BookInfo, Chapter
 
 CID = "cid_quota_generate_test"
 GEMINI_VOICE = "gemini:flash31:Zephyr"
-SPEECHIFY_VOICE = "speechify:simba-3.2:harper_32"
+SPEECHIFY_VOICE = "speechify:simba-3.5:harper_32"
 
 
 class _SyncThread:
@@ -177,6 +177,7 @@ def test_speechify_above_free_threshold_uses_generic_payment_required(client, en
     casi solo se il backend non li confonde."""
     monkeypatch.setenv("ABM_FREE_QUOTA_EUR_PER_MONTH", "2.00")
     monkeypatch.setenv("ABM_SPEECHIFY_FREE_THRESHOLD_EUR", "0.10")
+    monkeypatch.setenv("ABM_SIMBA35_RATE_EUR_PER_MCHAR", "40")   # 5000 car. = 0,20 € > soglia
     _mk_job("fq-spx-paid", 5000)
 
     r = _post_generate(client, "fq-spx-paid", SPEECHIFY_VOICE)
@@ -536,7 +537,7 @@ def test_speechify_voce_diversa_stesso_job_consuma_di_nuovo(client, env, monkeyp
     assert r1.status_code == 200, r1.get_data(as_text=True)
     with audiobook_app._jobs_lock:
         audiobook_app.jobs["fq-voice"]["status"] = "analyzed"
-    r2 = _post_generate(client, "fq-voice", "speechify:simba-3.2:george_32")
+    r2 = _post_generate(client, "fq-voice", "speechify:simba-3.5:hugh_32")
     assert r2.status_code == 200, r2.get_data(as_text=True)
     assert free_quota.used_eur(CID) == pytest.approx(round(2 * list_price, 2))
 

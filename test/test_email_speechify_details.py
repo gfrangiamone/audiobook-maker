@@ -6,20 +6,20 @@ Causa: is_premium = _is_gemini_voice(voice) escludeva Speechify, quindi la voce
 veniva trattata come Standard e _friendly_voice_name faceva split su '-' di
 'simba-3.2' restituendo '3.2:harper_32'; nessuna riga modello/PREMIUM.
 
-Atteso: tipo voci "PREMIUM", voce "Harper", modello "Simba (English)", e nessun
+Atteso: tipo voci "PREMIUM", voce "Harper", modello "Simba 3.5", e nessun
 frammento grezzo dell'id.
 """
 import generation_engine as ge
 
 
 def test_friendly_voice_name_speechify():
-    assert ge._friendly_voice_name("speechify:simba-3.2:harper_32") == "Harper"
-    assert ge._friendly_voice_name("speechify:simba-3.2:hugh_32") == "Hugh"
+    assert ge._friendly_voice_name("speechify:simba-3.5:harper_32") == "Harper"
+    assert ge._friendly_voice_name("speechify:simba-3.5:hugh_32") == "Hugh"
 
 
 def test_email_details_speechify_is_premium_with_friendly_voice_and_model():
     job = {
-        "voice": "speechify:simba-3.2:harper_32",
+        "voice": "speechify:simba-3.5:harper_32",
         "rate": "+0%",
         "gen_lang": "en",
         "ai_optimized": True,
@@ -28,7 +28,7 @@ def test_email_details_speechify_is_premium_with_friendly_voice_and_model():
     assert "PREMIUM" in html, "voce Speechify non marcata come PREMIUM"
     assert "Harper" in html, "nome voce amichevole assente"
     # Modello accanto al tipo di voci, parentesi dell'etichetta sciolte.
-    assert "PREMIUM Voices (Simba English)" in html, "label modello assente"
+    assert "PREMIUM Voices (Simba 3.5)" in html, "label modello assente"
     assert "3.2:harper_32" not in html, "frammento grezzo dell'id ancora presente"
     assert "harper_32" not in html, "id voce grezzo ancora presente"
 

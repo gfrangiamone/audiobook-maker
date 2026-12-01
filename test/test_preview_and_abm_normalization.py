@@ -95,7 +95,7 @@ def test_preview_from_selected_chapters_keeps_heading_pause(app_env, monkeypatch
     _register_job(app_mod, job_id, "irrilevante: vince la selezione")
     try:
         text = _preview(app_mod, monkeypatch, job_id, {
-            "voice": "speechify:simba-3.2:harper_32", "rate": "+0%",
+            "voice": "speechify:simba-3.5:harper_32", "rate": "+0%",
             "selected_chapters": "1"})
     finally:
         with app_mod._jobs_lock:
@@ -121,7 +121,7 @@ def test_preview_from_analyze_fallback_keeps_heading_pause(app_env, monkeypatch)
         preview_text = app_mod.jobs[job_id].get("preview_text", "")
         assert ATTESO in preview_text, repr(preview_text)
         text = _preview(app_mod, monkeypatch, job_id, {
-            "voice": "speechify:simba-3.2:harper_32", "rate": "+0%"})
+            "voice": "speechify:simba-3.5:harper_32", "rate": "+0%"})
         assert ATTESO in text
         assert "L'AMORE" not in text
     finally:

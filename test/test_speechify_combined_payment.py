@@ -9,9 +9,9 @@ bypassando il preflight pagamento di /api/generate; senza un enforcement in
 LLM cadeva sotto soglia -> margine economico negativo (costo provider non
 incassato).
 
-Fix: ramo `_is_combined_speechify` speculare a quello Gemini, che calcola la
-quota Simba (speechify_tts.estimate_book_cost) e impone il 402 payment_required
-se manca un token che copra LLM + TTS.
+Fix: il ramo dei motori a caratteri (MULTILINGUAL_CHAR_PRICED, dal 01/12/2026
+anche Speechify) calcola la quota Simba e impone il 402 payment_required se
+manca un token che copra LLM + TTS.
 """
 import pytest
 
@@ -43,8 +43,7 @@ def _setup(monkeypatch, audiobook_app, job_id, chars, tmp_path):
     # DOPO il pagamento andato a buon fine; qui ci fermiamo sul 402).
     monkeypatch.setattr(audiobook_app, "run_optimization", lambda *a, **k: None)
     monkeypatch.setenv("ABM_SPEECHIFY_FREE_THRESHOLD_EUR", "0.50")
-    monkeypatch.setenv("ABM_SPEECHIFY_COST_USD_PER_MCHAR", "11.18")
-    monkeypatch.setenv("ABM_SPEECHIFY_MARGIN_PERCENT", "60")
+    monkeypatch.setenv("ABM_SIMBA35_RATE_EUR_PER_MCHAR", "20")
     # Isola la quota gratuita cumulativa (Task 6) dal file reale di
     # ABM_DATA_DIR: senza questo i test leggerebbero/scriverebbero
     # _free_quota.json nell'ambiente dev reale, con stato residuo tra run.
@@ -55,7 +54,7 @@ def test_speechify_autogen_requires_payment_when_llm_below_threshold(monkeypatch
     import audiobook_app
     if not hasattr(audiobook_app, "jobs"):
         pytest.skip("audiobook_app.jobs non trovato")
-    # 40k caratteri: quota Simba ~1.4€ (> 0.50), quota LLM << 0.50 (free).
+    # 40k caratteri: quota Simba 0,80 € (> 0.50), quota LLM << 0.50 (free).
     _setup(monkeypatch, audiobook_app, "SPX1", 40_000, tmp_path)
 
     # Sanity: la quota Simba supera la soglia, la quota LLM no.
@@ -66,7 +65,7 @@ def test_speechify_autogen_requires_payment_when_llm_below_threshold(monkeypatch
     client = audiobook_app.app.test_client()
     resp = client.post("/api/optimize", json={
         "job_id": "SPX1",
-        "voice": "speechify:simba-3.2:harper_32",
+        "voice": "speechify:simba-3.5:harper_32",
         "auto_generate": True,
         "batch": False,
         "lang": "en",
@@ -91,7 +90,7 @@ def test_speechify_autogen_bad_token_rejected(monkeypatch, tmp_path):
     client = audiobook_app.app.test_client()
     resp = client.post("/api/optimize", json={
         "job_id": "SPX2",
-        "voice": "speechify:simba-3.2:harper_32",
+        "voice": "speechify:simba-3.5:harper_32",
         "auto_generate": True,
         "batch": False,
         "lang": "en",
@@ -114,7 +113,7 @@ def test_speechify_autogen_free_when_below_threshold(monkeypatch, tmp_path):
     client = audiobook_app.app.test_client()
     resp = client.post("/api/optimize", json={
         "job_id": "SPX3",
-        "voice": "speechify:simba-3.2:harper_32",
+        "voice": "speechify:simba-3.5:harper_32",
         "auto_generate": True,
         "batch": False,
         "lang": "en",

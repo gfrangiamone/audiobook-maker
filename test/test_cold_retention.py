@@ -66,7 +66,7 @@ def test_voxcpm_speechify_same_retention_as_gemini(fresh_app, tmp_path):
     aa = _reload_app(fresh_app, tmp_path)
     import generation_engine, storage_tiering
     M = aa.GEMINI_NO_DOWNLOAD_RETENTION_MULTIPLIER
-    for v in ("voxcpm:v2:en-US/Madeline", "voxcpm:mine:abc123", "speechify:simba-3.2:george"):
+    for v in ("voxcpm:v2:en-US/Madeline", "voxcpm:mine:abc123", "speechify:simba-3.5:george"):
         assert aa._retention_for_job({"voice": v}) == aa.GEMINI_FILE_RETENTION_SEC
         assert aa._retention_for_job({"opt_voice": v}) == aa.GEMINI_FILE_RETENTION_SEC
         assert aa._effective_retention_for_job({"voice": v}) == aa.GEMINI_FILE_RETENTION_SEC * M

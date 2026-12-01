@@ -114,7 +114,7 @@ def test_decision_below_threshold_over_quota_charges_floor(fq):
 
 
 def test_decision_uses_speechify_threshold_for_speechify_voice(fq):
-    voice = "speechify:simba-3.2:harper_32"
+    voice = "speechify:simba-3.5:harper_32"
     assert fq.decision("cid1", voice, 0.25)["is_free"] is True      # 0.25 <= 0.30
     assert fq.decision("cid1", "gemini:flash31:X", 0.25)["is_free"] is False  # 0.25 > 0.20
 

@@ -1,25 +1,34 @@
-"""Speechify Simba-3.2 TTS — engine PREMIUM inglese.
+"""Speechify Simba 3.5 TTS — engine PREMIUM multilingua.
 
-Modello unico `simba-3.2` (flagship English-only). Speculare a gemini_tts.py:
-config via env `ABM_SPEECHIFY_*`, catalogo voci/emozioni, pricing riusando la
-pipeline premium, gate di concorrenza globale (limite abbonamento).
+Modello unico `simba-3.5` (dal 01/12/2026; prima `simba-3.2`, solo inglese).
+Config via env: `ABM_SPEECHIFY_*` per il servizio (chiave, concorrenza,
+chunk, soglia), `ABM_SIMBA35_*` per il modello (interruttore, tariffa, costo).
+Catalogo voci da `speechify_voices.json` (`build_catalog` lo ricava dalla
+`GET /v1/voices`), listino a tariffa per carattere come VoxCPM, gate di
+concorrenza globale (limite abbonamento).
 
-Anti-import-circolare: nessun import di audiobook_app. Le costanti condivise
-(USD->EUR, fee PayPal) sono lette dalle STESSE env var di Gemini per coerenza.
+Anti-import-circolare: nessun import di audiobook_app.
 """
 
 import base64
 import io
+import os
+import re
+import threading
+import wave
+
 from env_utils import env_bool as _b, env_float as _f, env_int as _i, env_str
+import fileio
+from i18n import norm_lang as _norm_lang
 import pricing_common as _pricing
 import retry_util as _retry
 from slot_gate import SlotGate
-import wave
 
-# Interruttore per modello (ABM_SIMBA32_ENABLE, default abilitato).
+# Interruttore per modello (ABM_SIMBA35_ENABLE, default abilitato).
 # voice_utils e' modulo foglia: nessun rischio di import circolare.
 from voice_utils import premium_model_enabled as _premium_model_enabled
-from voice_utils import is_speechify_voice as _is_speechify_voice, parse_rate_pct as _parse_rate_pct
+from voice_utils import (SPEECHIFY_VOICE_PREFIX, is_speechify_voice as _is_speechify_voice,
+                         parse_rate_pct as _parse_rate_pct)
 
 # === Gate di concorrenza globale (limite abbonamento) =======================
 # Un permesso per chiamata API. Ogni synthesize acquisisce/rilascia uno slot;
@@ -61,47 +70,130 @@ def slot(timeout=None):
     return _gate.slot(timeout=timeout, what="Speechify concurrency slot")
 
 
-MODEL_ID = "simba-3.2"
-MODEL_LABEL = "Simba (English)"
+MODEL_ID = "simba-3.5"
+MODEL_LABEL = "Simba 3.5"
 
-# (code, descrizione leggibile). Il primo e' il default.
-ACCENTS = [
-    ("en-US", "American English"),
-    ("en-GB", "British English"),
-]
-
-# Tutte accettate (HTTP 200) da simba-3.2. Set di prodotto, non vincolo API.
+# Accettate (HTTP 200) dall'API ma senza effetto da Simba 3: la prova del
+# 01/12/2026 ha dato audio identico byte per byte con e senza il tag.
 EMOTIONS = [
     "angry", "cheerful", "sad", "terrified", "relaxed", "fearful",
     "surprised", "calm", "assertive", "energetic", "warm", "direct", "bright",
 ]
 
-# 8 voci `_32`. gender: "Female"/"Male".
-VOICES = [
-    {"id": "dominic_32",  "gender": "Male",   "locale": "en-US"},
-    {"id": "geffen_32",   "gender": "Male",   "locale": "en-US"},
-    {"id": "harper_32",   "gender": "Female", "locale": "en-US"},
-    {"id": "wyatt_32",    "gender": "Male",   "locale": "en-US"},
-    {"id": "beatrice_32", "gender": "Female", "locale": "en-GB"},
-    {"id": "edmund_32",   "gender": "Male",   "locale": "en-GB"},
-    {"id": "hugh_32",     "gender": "Male",   "locale": "en-GB"},
-    {"id": "imogen_32",   "gender": "Female", "locale": "en-GB"},
-]
+# === Catalogo voci ===========================================================
+# Le 48 lingue di simba-3.5, con i codici di `i18n.norm_lang` dei locali delle
+# voci Speechify ('nb' per il norvegese, 'fil' per il tagalog).
+SUPPORTED_LANGS = frozenset((
+    "ar be bn bs my ca zh hr cs da nl en fi fr ka de el gu he hi hu id it ja "
+    "kk ko la ms mr nb fa pl pt ro ru sr sk sl es sv fil ta te th tr uk ur vi").split())
+# Una lingua entra nel catalogo solo con almeno 2 voci femminili e 2 maschili,
+# e ne espone al massimo 6 per genere (decisione 01/12/2026).
+CATALOG_MIN_PER_GENDER = 2
+CATALOG_MAX_PER_GENDER = 6
+_GENDERS = {"female": "Female", "male": "Male"}
+# L'id finisce dentro `speechify:<modello>:<id>`: niente ':' ne' spazi.
+_VOICE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_CATALOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "speechify_voices.json")
+_catalog_lock = threading.Lock()
+_catalog_cache = (None, None, (), {})  # path, mtime, voci, indice per id
 
-_VOICE_LOCALE = {v["id"]: v["locale"] for v in VOICES}
-_VOICE_GENDER = {v["id"]: v["gender"] for v in VOICES}
-_VALID_VOICE_NAMES = set(_VOICE_LOCALE.keys())
+
+def catalog_path():
+    return _CATALOG_FILE
+
+
+def _rank(voice):
+    """Ordine di scelta dentro un genere: la scelta dello staff Speechify
+    per il locale, poi le voci etichettate per audiolibri, poi l'id."""
+    tags = set(voice.get("tags") or [])
+    tag_rank = (0 if "use-case:audiobook-long-form" in tags
+                else 1 if "use-case:audiobook" in tags else 2)
+    return (voice.get("staff_pick_rank") or 999, tag_rank, voice.get("id") or "")
+
+
+def _name_from_id(voice_id):
+    """'harper_32' -> 'Harper', 'benedetta-agent' -> 'Benedetta'."""
+    base = re.sub(r"(_\d+|-agent)$", "", voice_id or "")
+    return base.replace("_", " ").replace("-", " ").strip().title()
+
+
+def build_catalog(raw_voices, generated=""):
+    """Catalogo da `GET /v1/voices` (lista di voci dell'API): solo voci
+    condivise su `MODEL_ID`, lingue di `SUPPORTED_LANGS` con almeno
+    `CATALOG_MIN_PER_GENDER` voci per genere, al massimo
+    `CATALOG_MAX_PER_GENDER` per genere scelte con `_rank`."""
+    by_lang = {}
+    for v in raw_voices or []:
+        if not isinstance(v, dict) or v.get("type") == "personal":
+            continue
+        if not any(isinstance(m, dict) and m.get("name") == MODEL_ID for m in v.get("models") or []):
+            continue
+        gender = _GENDERS.get(str(v.get("gender") or "").lower())
+        lang = _norm_lang(v.get("locale") or "")
+        if gender and lang in SUPPORTED_LANGS and _VOICE_ID_RE.match(str(v.get("id") or "")):
+            by_lang.setdefault(lang, {}).setdefault(gender, []).append(v)
+    out = []
+    for lang in sorted(by_lang):
+        groups = by_lang[lang]
+        if any(len(groups.get(g, ())) < CATALOG_MIN_PER_GENDER for g in _GENDERS.values()):
+            continue
+        for gender in _GENDERS.values():
+            for v in sorted(groups[gender], key=_rank)[:CATALOG_MAX_PER_GENDER]:
+                out.append({"id": v["id"],
+                            "name": (v.get("display_name") or "").strip() or _name_from_id(v["id"]),
+                            "locale": v["locale"], "lang": lang, "gender": gender})
+    return {"model": MODEL_ID, "generated": generated, "voices": out}
+
+
+def _valid_record(rec):
+    return (isinstance(rec, dict) and bool(_VOICE_ID_RE.match(str(rec.get("id") or "")))
+            and rec.get("gender") in _GENDERS.values() and bool(rec.get("locale"))
+            and bool(rec.get("lang")) and bool(rec.get("name")))
+
+
+def _catalog():
+    """(voci, indice per id) da `catalog_path()`, riletti se il file cambia."""
+    global _catalog_cache
+    path = catalog_path()
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        mtime = None
+    with _catalog_lock:
+        if _catalog_cache[:2] != (path, mtime):
+            data = fileio.load_json(path, {}, on_error=lambda e: print(
+                f"[speechify_tts] catalogo voci non leggibile ({path}): {e}"))
+            recs = tuple(r for r in data.get("voices") or [] if _valid_record(r))
+            _catalog_cache = (path, mtime, recs, {r["id"]: r for r in recs})
+        return _catalog_cache[2], _catalog_cache[3]
+
+
+def voices():
+    """Le voci del catalogo: dict con id, name, locale, lang, gender."""
+    return _catalog()[0]
+
+
+def _voice_name(voice):
+    """Id Speechify da un voice id ABM ('speechify:simba-3.5:harper_32') o
+    gia' nudo ('harper_32')."""
+    return str(voice or "").rsplit(":", 1)[-1]
+
+
+def _record(voice):
+    return _catalog()[1].get(_voice_name(voice))
+
 
 API_BASE = "https://api.speechify.ai"
 SPEECH_ENDPOINT = "/v1/audio/speech"   # non-streaming: JSON con audio_data base64
 STREAM_ENDPOINT = "/v1/audio/stream"   # streaming: corpo audio grezzo (no JSON)
 
-# Limite hard dell'endpoint: l'`input` SSML (testo + tag) non puo' superare
-# 2000 char, altrimenti HTTP 400 validation_failed.
+# Limite hard dell'endpoint: 2000 caratteri parlati per richiesta, altrimenti
+# HTTP 400 validation_failed (prova 01/12/2026: 400 a 2100 caratteri cinesi).
+# Dal 09/10/2026 i tag SSML non contano piu'.
 ENDPOINT_MAX_INPUT_CHARS = 2000
-# Riserva per l'overhead dei tag SSML aggiunti da build_ssml nel caso peggiore
-# (<speak> + <prosody rate="..."> + <speechify:style emotion="...">, ~102 char)
-# piu' margine. Il testo del chunk non deve mai eccedere ENDPOINT - riserva.
+# Riserva nata quando i tag di build_ssml contavano (<speak> + <prosody
+# rate="..."> + <speechify:style emotion="...">, ~102 char): resta come
+# margine. Il testo del chunk non deve mai eccedere ENDPOINT - riserva.
 _SSML_OVERHEAD_RESERVE = 150
 # Cap massimo di sicurezza sul testo: garantisce input SSML < 2000 anche con i
 # tag peggiori. E' anche il tetto a cui viene clampato l'override via env.
@@ -109,15 +201,35 @@ SAFE_MAX_CHUNK_CHARS = ENDPOINT_MAX_INPUT_CHARS - _SSML_OVERHEAD_RESERVE  # 1850
 # Default del cap testo/chunk (override via ABM_SPEECHIFY_CHUNK_CHARS).
 CHUNK_MAX_CHARS = 1800  # cap sotto il limite ~2000 char/richiesta dell'endpoint
 _CHUNK_MIN_CHARS = 200  # floor: sotto questo il TTS perde contesto/qualita'
+# Tetto per lingua: il limite dell'endpoint e' in caratteri, ma un ideogramma
+# dura molto piu' di una lettera latina (prova 01/12/2026: zh 4,9 car/s, ja
+# 6,7, ko 7,1, latine ~18). A 1800 caratteri un chunk cinese era 6 minuti di
+# audio, 34 MB di WAV e 31 s di risposta; questi tetti lo riportano ai ~95 s
+# di un chunk latino. Override: ABM_SPEECHIFY_CHUNK_CHARS_<LANG>.
+_CHUNK_CHARS_BY_LANG = {"zh": 500, "ja": 650, "ko": 700}
 
 
 def api_key():
     return env_str("ABM_SPEECHIFY_API_KEY")
 
 
+def rate_eur_per_mchar():
+    """Tariffa di listino all'utente, EUR per milione di caratteri: decisione
+    commerciale scollegata dal costo, come per VoxCPM. 0 = non configurata,
+    e il motore non compare (`is_available`)."""
+    return max(0.0, _f("ABM_SIMBA35_RATE_EUR_PER_MCHAR", 0.0))
+
+
+def cost_usd_per_mchar():
+    """Costo Speechify per milione di caratteri fatturati: listino Starter di
+    simba-3.5 dal 22/11/2026. Alimenta solo audit e margine, mai il prezzo."""
+    return max(0.0, _f("ABM_SIMBA35_COST_USD_PER_MCHAR", 15.0))
+
+
 def is_available():
-    """True sse la API key Speechify e' configurata."""
-    return bool(api_key())
+    """True sse chiave API, tariffa di listino e catalogo voci ci sono tutti:
+    un libro a prezzo non deciso e' peggio di un motore non offerto."""
+    return bool(api_key()) and rate_eur_per_mchar() > 0 and bool(voices())
 
 
 def max_concurrency():
@@ -128,14 +240,6 @@ def max_concurrency():
 def per_job_concurrency():
     """Chiamate API simultanee per singolo job. Floor a 1."""
     return max(1, _i("ABM_SPEECHIFY_PER_JOB_CONCURRENCY", 1))
-
-
-def cost_usd_per_mchar():
-    return _f("ABM_SPEECHIFY_COST_USD_PER_MCHAR", 11.18)
-
-
-def margin_percent():
-    return _f("ABM_SPEECHIFY_MARGIN_PERCENT", 60.0)
 
 
 def free_threshold_eur():
@@ -153,45 +257,53 @@ def use_stream_api():
     return _b("ABM_SPEECHIFY_USE_STREAM", False)
 
 
-def chunk_max_chars():
-    """Cap caratteri/chunk sul testo (override via ABM_SPEECHIFY_CHUNK_CHARS).
+def chunk_max_chars(language=None, voice_id=None):
+    """Cap caratteri/chunk sul testo per la lingua letta: quella della voce
+    se `voice_id` e' nel catalogo, altrimenti `language` (del libro).
 
-    Clampato a [_CHUNK_MIN_CHARS, SAFE_MAX_CHUNK_CHARS]: il tetto garantisce che
-    l'`input` SSML (testo + tag di build_ssml) resti sotto il limite hard di
-    ENDPOINT_MAX_INPUT_CHARS (2000) dell'endpoint, evitando l'HTTP 400 che
-    silenzierebbe il chunk. Valori non validi ricadono sul default
-    CHUNK_MAX_CHARS.
+    Precedenza: ABM_SPEECHIFY_CHUNK_CHARS_<LANG>, poi `_CHUNK_CHARS_BY_LANG`,
+    poi ABM_SPEECHIFY_CHUNK_CHARS, poi CHUNK_MAX_CHARS. Clampato a
+    [_CHUNK_MIN_CHARS, SAFE_MAX_CHUNK_CHARS]: il tetto tiene il testo sotto il
+    limite hard di ENDPOINT_MAX_INPUT_CHARS (2000) dell'endpoint, evitando
+    l'HTTP 400 che silenzierebbe il chunk.
     """
-    val = _i("ABM_SPEECHIFY_CHUNK_CHARS", CHUNK_MAX_CHARS)
+    lang = voice_language(voice_id) or _norm_lang(language)
+    val = _i(f"ABM_SPEECHIFY_CHUNK_CHARS_{lang.upper()}", 0) if lang else 0
+    if val <= 0:
+        val = _CHUNK_CHARS_BY_LANG.get(lang) or _i("ABM_SPEECHIFY_CHUNK_CHARS", CHUNK_MAX_CHARS)
     return max(_CHUNK_MIN_CHARS, min(SAFE_MAX_CHUNK_CHARS, val))
 
 
-# Costanti condivise con Gemini (stesse env per non divergere sui prezzi).
+# Cambio condiviso con Gemini (stessa env per non divergere sui prezzi).
 usd_eur_rate = _pricing.usd_eur_rate
-paypal_fixed_fee_eur = _pricing.paypal_fixed_fee_eur
-paypal_percent_fee = _pricing.paypal_percent_fee
 
 
-def voice_locale(voice_name):
-    """Locale (en-US/en-GB) della voce, o None se sconosciuta."""
-    return _VOICE_LOCALE.get(voice_name)
+def voice_locale(voice):
+    """Locale della voce ('it-IT'), da id ABM o nudo; None se ignota."""
+    rec = _record(voice)
+    return rec["locale"] if rec else None
+
+
+def voice_language(voice):
+    """Lingua a due lettere della voce ('it'), "" se ignota."""
+    rec = _record(voice)
+    return rec["lang"] if rec else ""
 
 
 def _gender_icon(gender):
     return "♀" if gender == "Female" else "♂"  # ♀ / ♂
 
 
-def _display_name(voice_name):
-    """Nome amichevole per l'UI: 'harper_32' -> 'Harper'. Rimuove il suffisso
-    locale `_NN` e normalizza il case. Il modello e' gia' indicato dal selettore
-    Modello, quindi il nome voce non lo ripete."""
-    import re as _re
-    base = _re.sub(r"_\d+$", "", voice_name or "")
-    return base.replace("_", " ").strip().title()
+def display_name(voice):
+    """Nome per l'UI dal catalogo ('Benedetta' per benedetta-agent); per una
+    voce uscita dal catalogo, ricavato dall'id. Il modello e' gia' indicato
+    dal selettore Modello, quindi il nome voce non lo ripete."""
+    rec = _record(voice)
+    return rec["name"] if rec else _name_from_id(_voice_name(voice))
 
 
 def model_enabled():
-    """True se il modello Speechify e' abilitato (ABM_SIMBA32_ENABLE).
+    """True se il modello Speechify e' abilitato (ABM_SIMBA35_ENABLE).
 
     Default abilitato: serve un valore esplicitamente falso per spegnerlo.
     Il gate vale su catalogo e ingressi HTTP; la sintesi dei job gia' avviati
@@ -201,23 +313,21 @@ def model_enabled():
 
 
 def get_voices(ui_lang="en"):
-    """Catalogo voci per l'UI. Solo inglese (chiave 'en').
+    """Catalogo voci per l'UI, per lingua del catalogo.
 
-    Returns: {"en": [voice_entry, ...]} — Female prima, poi Male (coerente col
-    combo Edge). Ogni entry porta id `speechify:simba-3.2:<voiceId>`.
-    Vuoto ({}) se il modello e' spento via ABM_SIMBA32_ENABLE=false.
+    Returns: {"it": [voice_entry, ...], ...} — Female prima, poi Male
+    (coerente col combo Edge). Ogni entry porta id
+    `speechify:simba-3.5:<voiceId>` e la locale della voce (l'accento).
+    Vuoto ({}) se il modello e' spento via ABM_SIMBA35_ENABLE=false.
     """
     if not model_enabled():
         return {}
-    sorted_voices = sorted(
-        VOICES,
-        key=lambda v: (0 if v["gender"] == "Female" else 1, v["id"]),
-    )
-    entries = []
-    for v in sorted_voices:
-        entries.append({
-            "id": f"speechify:{MODEL_ID}:{v['id']}",
-            "name": _display_name(v["id"]),
+    out = {}
+    for v in sorted(voices(), key=lambda r: (r["lang"], 0 if r["gender"] == "Female" else 1,
+                                             r["name"].lower(), r["id"])):
+        out.setdefault(v["lang"], []).append({
+            "id": f"{SPEECHIFY_VOICE_PREFIX}{MODEL_ID}:{v['id']}",
+            "name": v["name"],
             "locale": v["locale"],
             "engine": "speechify",
             "model_key": MODEL_ID,
@@ -225,13 +335,14 @@ def get_voices(ui_lang="en"):
             "gender": v["gender"],
             "gender_icon": _gender_icon(v["gender"]),
         })
-    return {"en": entries}
+    return out
 
 
 def parse_voice_id(voice_id):
-    """Estrae (model_key, voice_name, locale) da 'speechify:simba-3.2:harper_32'.
+    """Estrae (model_key, voice_name, locale) da 'speechify:simba-3.5:harper_32'.
 
-    Raises ValueError se formato non valido, modello != simba-3.2 o voce ignota.
+    Raises ValueError se formato non valido, modello != simba-3.5 o voce
+    fuori dal catalogo.
     """
     if not _is_speechify_voice(voice_id):
         raise ValueError(f"Invalid Speechify voice ID: {voice_id!r}")
@@ -241,34 +352,23 @@ def parse_voice_id(voice_id):
     _, model_key, voice_name = parts
     if model_key != MODEL_ID:
         raise ValueError(f"Unknown Speechify model: {model_key!r} (only {MODEL_ID!r})")
-    if voice_name not in _VALID_VOICE_NAMES:
+    rec = _record(voice_name)
+    if rec is None:
         raise ValueError(f"Unknown Speechify voice: {voice_name!r}")
-    return model_key, voice_name, _VOICE_LOCALE[voice_name]
+    return model_key, voice_name, rec["locale"]
 
 
-def compute_user_price_eur(chars):
-    """Prezzo finale utente per `chars` caratteri.
+def compute_user_price_eur(chars, language=None):
+    """Prezzo di listino per `chars` caratteri: tariffa diretta EUR/Mchar.
 
-    Formula (allineata a gemini_tts.compute_user_price_eur):
-        cost_usd = chars/1e6 * COST_USD_PER_MCHAR
-        base_eur = cost_usd * USD_EUR_RATE * (1 + margin/100)
-        gross    = (base_eur + PAYPAL_FIXED_FEE) / (1 - PAYPAL_PERCENT/100)
-        user     = round(gross, 2); is_free se < FREE_THRESHOLD.
+    Nessun fattore lingua, a differenza di VoxCPM: Speechify fattura un
+    carattere per codepoint in ogni lingua, e il prezzo segue il costo, per
+    cui un'ora di audio cinese (4,9 car/s) costa circa un quarto di un'ora
+    italiana (~18 car/s). Decisione 01/12/2026. `language` resta per la
+    firma comune dei motori a caratteri.
     """
-    if chars is None or chars < 0:
-        chars = 0
-    cost_usd = chars / 1_000_000.0 * cost_usd_per_mchar()
-    margin = margin_percent()
-    base_eur = cost_usd * usd_eur_rate() * (1.0 + margin / 100.0)
-    gross = _pricing.paypal_gross_up(base_eur, fixed_fee_eur=paypal_fixed_fee_eur(),
-                                     percent_fee=paypal_percent_fee())
-    return {
-        "chars": chars,
-        "cost_usd": round(cost_usd, 6),
-        "base_price_eur": round(base_eur, 4),
-        "margin_percent": margin,
-        **_pricing.free_result(gross, free_threshold_eur()),
-    }
+    return _pricing.char_rate_price(chars, rate_eur_per_mchar(), cost_usd_per_mchar(),
+                                    free_threshold_eur())
 
 
 def _is_retryable(status_code):
@@ -345,7 +445,7 @@ except ImportError:  # pragma: no cover
 
 def synthesize(text, voice_id, output_path, emotion=None, rate="+0%",
                max_attempts=3, session=None):
-    """Sintetizza `text` in PCM raw 16-bit mono via Speechify Simba-3.2.
+    """Sintetizza `text` in PCM raw 16-bit mono via Speechify Simba 3.5.
 
     Scrive PCM in output_path. Ogni chiamata HTTP passa dal gate globale
     (invariante concorrenza). Ritorna dict con success/bytes_written/
@@ -437,14 +537,15 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%",
             e.__cause__ if e.resp is None else None)
 
 
-def estimate_book_cost(chapters, language="en", strip_round=True, strip_square=True):
+def estimate_book_cost(chapters, language="", strip_round=True, strip_square=True):
     """Stima costo end-to-end sui caratteri letti (corpo + titolo parlato
     di ogni capitolo, `pricing_common.billable_text`: dal 2026-10-09 come
     VoxCPM; prima i titoli non erano fatturati).
 
     Args:
         chapters: lista di oggetti con attributo `.text` (e `.title`).
-        language: ISO 639-1 (solo 'en' supportato; parametro per simmetria).
+        language: lingua del libro, riportata nella stima (il prezzo non ne
+            dipende, vedi `compute_user_price_eur`).
         strip_round, strip_square: testo tra parentesi tolto dal piano, e
             quindi dal prezzo (`text_reflow.paren_strip_flags`).
     """
@@ -452,7 +553,7 @@ def estimate_book_cost(chapters, language="en", strip_round=True, strip_square=T
 
     chars_per_chapter, chars_total, _ = _pricing.billable_chars(
         chapters, spoken_title_prefix, strip_round=strip_round, strip_square=strip_square)
-    price = compute_user_price_eur(chars_total)
+    price = compute_user_price_eur(chars_total, language)
     return {
         "chars_total": chars_total,
         "chars_per_chapter": chars_per_chapter,
@@ -460,7 +561,6 @@ def estimate_book_cost(chapters, language="en", strip_round=True, strip_square=T
         "user_price_eur": price["user_price_eur"],
         "list_price_eur": price["list_price_eur"],
         "is_free": price["is_free"],
-        "margin_percent": price["margin_percent"],
         "language": language,
         "model_key": MODEL_ID,
         "model_label": MODEL_LABEL,

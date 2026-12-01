@@ -42,7 +42,7 @@ def _generate_silence_pcm(output_path, duration_sec=1, sample_rate=None):
     """Scrive N secondi di silenzio PCM mono 16-bit (zero bytes).
 
     sample_rate=None usa il default Gemini (24kHz). I chiamanti PCM a rate
-    diverso (es. Speechify Simba-3.2, 48kHz nativo) passano il rate reale.
+    diverso (es. Speechify Simba 3.5, 48kHz nativo) passano il rate reale.
     """
     ffmpeg_tools.write_pcm_silence(output_path, duration_sec, sample_rate or _PCM_SAMPLE_RATE,
                                    _PCM_CHANNELS, _PCM_SAMPLE_WIDTH)
@@ -665,7 +665,7 @@ def generate_chunk_pcm_direct(engine, text, voice_id, output_path, emotion=None,
 
 def generate_chunk_pcm_speechify(text, voice_id, output_path, emotion=None,
                                  rate="+0%", max_retries=1, failure_info=None):
-    """Chunk Speechify Simba-3.2 (`generate_chunk_pcm_direct`)."""
+    """Chunk Speechify Simba 3.5 (`generate_chunk_pcm_direct`)."""
     return generate_chunk_pcm_direct("speechify", text, voice_id, output_path, emotion=emotion,
                                      rate=rate, max_retries=max_retries, failure_info=failure_info)
 

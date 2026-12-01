@@ -49,7 +49,7 @@ def test_combined_estimate_uses_speechify_threshold_for_speechify_voice(monkeypa
     client = audiobook_app.app.test_client()
     resp = client.post("/api/combined_estimate", json={
         "job_id": job_id,
-        "voice_id": "speechify:simba-3.2:harper_32",
+        "voice_id": "speechify:simba-3.5:harper_32",
         "lang": "en",
     })
     assert resp.status_code == 200

@@ -48,7 +48,7 @@ def test_voices_include_speechify_when_available(client):
     data = r.get_json()
     en_voices = data["en"]["voices"]
     ids = [v["id"] for v in en_voices]
-    assert any(i.startswith("speechify:simba-3.2:") for i in ids)
+    assert any(i.startswith("speechify:simba-3.5:") for i in ids)
 
 
 def test_voices_exclude_speechify_without_key(fresh_app):
@@ -72,7 +72,7 @@ def test_combined_estimate_speechify(client, spx_job):
 
     r = client.post("/api/combined_estimate", json={
         "job_id": spx_job,
-        "voice_id": "speechify:simba-3.2:harper_32",
+        "voice_id": "speechify:simba-3.5:harper_32",
         "selected_chapters": [0],
     })
     assert r.status_code == 200, r.get_data(as_text=True)
@@ -127,7 +127,7 @@ def test_generate_passes_speechify_emotion(client, monkeypatch):
     try:
         r = client.post("/api/generate", json={
             "job_id": job_id,
-            "voice": "speechify:simba-3.2:harper_32",
+            "voice": "speechify:simba-3.5:harper_32",
             "rate": "+0%",
             "output_format": "mp3",
             "speechify_emotion": "cheerful",
@@ -136,7 +136,7 @@ def test_generate_passes_speechify_emotion(client, monkeypatch):
         assert r.status_code in (200, 202), r.get_data(as_text=True)
         assert audiobook_app.jobs[job_id].get("speechify_emotion") == "cheerful"
         assert captured.get("speechify_emotion") == "cheerful"
-        assert captured.get("voice") == "speechify:simba-3.2:harper_32"
+        assert captured.get("voice") == "speechify:simba-3.5:harper_32"
     finally:
         with audiobook_app._jobs_lock:
             audiobook_app.jobs.pop(job_id, None)
@@ -168,7 +168,7 @@ def test_preview_audio_speechify(client, monkeypatch):
                                       "preview_text": "Hello world. " * 40}
     try:
         r = client.get(f"/api/preview_audio/{job_id}",
-                       query_string={"voice": "speechify:simba-3.2:harper_32",
+                       query_string={"voice": "speechify:simba-3.5:harper_32",
                                      "rate": "+0%", "speechify_emotion": "calm"})
         assert r.status_code == 200, r.get_data(as_text=True)
         assert r.mimetype in ("audio/mpeg", "audio/mp3")
@@ -198,7 +198,7 @@ def test_generate_speechify_unconfigured_returns_400(client, monkeypatch):
     try:
         r = client.post("/api/generate", json={
             "job_id": job_id,
-            "voice": "speechify:simba-3.2:harper_32",
+            "voice": "speechify:simba-3.5:harper_32",
             "rate": "+0%",
             "output_format": "mp3",
             "lang": "en",

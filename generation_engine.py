@@ -1580,7 +1580,7 @@ def _generate_optimized_abm(job_id):
 _EMAIL_MODEL_LABELS = {
     "flash31": "Gemini 3.1 Flash TTS",
     "flash38": "Gemini 3.8 (PREMIUM+)",
-    "simba-3.2": "Simba (English)",
+    "simba-3.5": "Simba 3.5",
 }
 
 _email_details_i18n = {
@@ -1665,11 +1665,8 @@ def _friendly_voice_name(voice):
     if not v:
         return ""
     if _is_speechify_voice(v):
-        # 'speechify:simba-3.2:harper_32' -> 'Harper' (rimuove il suffisso locale
-        # _NN e normalizza il case).
-        name = v.split(":")[-1]
-        name = re.sub(r"_\d+$", "", name)
-        return name.replace("_", " ").strip().title()
+        # 'speechify:simba-3.5:benedetta-agent' -> 'Benedetta' (nome del catalogo).
+        return speechify_tts.display_name(v)
     if _is_voxcpm_voice(v) or _is_pocket_voice(v):
         # 'voxcpm:v2:it-IT/Stefano', 'pocket:v1:it-IT/Chiara' -> 'Stefano',
         # 'Chiara'. Il locale serve a distinguere le voci dentro il catalogo,
@@ -4103,7 +4100,7 @@ def _engine_for_voice(voice):
 
     Prefissi:
       - "voxcpm:..."    -> VoxCPM2 su RunPod (PCM native, job per capitolo)
-      - "speechify:..." -> Speechify Simba-3.2 (PCM native)
+      - "speechify:..." -> Speechify Simba 3.5 (PCM native)
       - "gemini:..."  -> Gemini TTS (PCM native)
       - altrimenti    -> Microsoft Edge TTS (MP3, default)
     """
@@ -4990,8 +4987,7 @@ def _generation_tags(job, info, voice, rate, style_instruction=None, emotion=Non
         elif engine == "speechify":
             try:
                 _mk, _vn, _loc = speechify_tts.parse_voice_id(voice_id)
-                _disp = getattr(speechify_tts, "_display_name", None)
-                voice_name = (_disp(_vn) if callable(_disp) else _vn) or voice_id
+                voice_name = speechify_tts.display_name(voice_id) or voice_id
                 model_label = getattr(speechify_tts, "MODEL_LABEL", "") or _mk
                 # Per Simba l'accento non e' un parametro a se': e' la locale
                 # della voce scelta (il dropdown accento filtra le voci).

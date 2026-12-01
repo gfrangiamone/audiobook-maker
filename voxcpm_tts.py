@@ -329,26 +329,8 @@ def compute_user_price_eur(chars, language=None):
     Chiavi di ritorno allineate a `speechify_tts.compute_user_price_eur`,
     cosi' i chiamanti a valle non distinguono i due motori.
     """
-    try:
-        chars = int(chars or 0)
-    except (TypeError, ValueError):
-        chars = 0
-    if chars < 0:
-        chars = 0
-    factor = lang_price_factor(language)
-    mchars = chars * factor / 1_000_000.0
-    list_price = round(mchars * rate_eur_per_mchar(), 2)
-    threshold = free_threshold_eur()
-    is_free = list_price < threshold
-    return {
-        "chars": chars,
-        "lang_factor": factor,
-        "cost_usd": round(mchars * cost_usd_per_mchar(), 6),
-        "list_price_eur": list_price,
-        "user_price_eur": 0.0 if is_free else list_price,
-        "is_free": is_free,
-        "free_threshold_eur": threshold,
-    }
+    return pricing_common.char_rate_price(chars, rate_eur_per_mchar(), cost_usd_per_mchar(),
+                                          free_threshold_eur(), factor=lang_price_factor(language))
 
 
 def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=True):

@@ -103,6 +103,7 @@ def test_lo_stesso_capture_finanziato_viene_accettato(client, env):
 def test_tutti_i_claim_sotto_lock_controllano_pending_unfunded():
     src = inspect.getsource(audiobook_app)
     claims = re.findall(r'not (\w+)\.get\("used"\)([^\n]*)', src)
-    assert len(claims) == 5, claims
+    # 01/12/2026: il claim del ramo combinato Speechify confluito in quello a caratteri.
+    assert len(claims) == 4, claims
     for var, rest in claims:
         assert f'not {var}.get("pending_unfunded")' in rest, (var, rest)

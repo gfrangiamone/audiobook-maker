@@ -120,16 +120,19 @@ def test_i_caratteri_arrivano_dal_catalogo():
     # letterale array di stringhe-carattere/locale (la forma di un catalogo
     # cablato, es. ["warm-young", "grave-narrator", ...] o ["en-US","en-GB"]).
     i_blocco = JS.find("function _isVoxcpmVoiceId")
-    j_blocco = JS.find("function _populateSpeechifyEmotions", i_blocco)
+    j_blocco = JS.find("function updVoicesPremium", i_blocco)
     assert i_blocco != -1 and j_blocco != -1 and i_blocco < j_blocco
     blocco = JS[i_blocco:j_blocco]
     array_cablato = re.search(r"\[\s*['\"][a-zA-Z][\w]*-[\w-]+['\"]\s*,", blocco)
     assert array_cablato is None, f"array cablato nel blocco VoxCPM: {array_cablato}"
-    # Positiva: il popolatore degli accenti legge .locale dalle voci del
-    # catalogo (l'unica fonte ammessa), non da una tabella locale.
-    i_acc = JS.find("function _populateVoxcpmAccents")
+    # Positiva: il popolatore degli accenti (comune a VoxCPM e Simba) legge
+    # .locale dalle voci del catalogo (l'unica fonte ammessa), non da una
+    # tabella locale.
+    i_acc = JS.find("function _fillPremiumAccents")
     assert i_acc != -1
     assert "v.locale" in JS[i_acc:i_acc + 900]
+    i_vox = JS.find("function _populateVoxcpmAccents")
+    assert "_fillPremiumAccents(_voxcpmVoicesForLang()" in JS[i_vox:i_vox + 300]
 
 
 def test_i_locali_voxcpm_arrivano_dal_catalogo():

@@ -11,9 +11,9 @@
  * legge quando forza la lingua.
  *
  * CONFINE — L'ACCENTO DEL TAB PREMIUM RESTA FUORI DA QUI.
- * Lo producono tre popolatori per motore dentro app.js
- * (`_populateVoxcpmAccents()`, `_populateSpeechifyAccents()`,
- * `_updateAccentDropdown()`), ciascuno con il proprio catalogo: la cascata non
+ * Lo producono i popolatori dentro app.js (`_populateVoxcpmAccents()` e
+ * `_populateSpeechifyAccents()`, che ricavano i locali dalle voci, e
+ * `_updateAccentDropdown()` per Gemini): la cascata non
  * lo calcola, non lo preserva e non lo segnala in `changes`. Calcolarlo qui
  * senza che nessuno lo riversi nel DOM produrrebbe due verita' che sembrano
  * una sola — e la piu' testata sarebbe quella che non gira. Della cascata
@@ -57,7 +57,9 @@ function modelliPer(catalog, lang) {
   if (voxAttivo && _haPrefisso(voci, 'voxcpm:')) out.push('voxcpm');
   var pocketAttivo = !!(catalog && catalog._pocket && catalog._pocket.available);
   if (pocketAttivo && _haPrefisso(voci, 'pocket:')) out.push('pocket');
-  if (lang === 'en' && _haPrefisso(voci, 'speechify:simba-3.2:')) out.push('simba-3.2');
+  /* Simba 3.5 e' multilingue: compare in ogni lingua per cui il catalogo
+     del server porta voci (lingue con almeno 2 voci per genere). */
+  if (_haPrefisso(voci, 'speechify:simba-3.5:')) out.push('simba-3.5');
   /* Un modello Gemini per volta: il server puo' spegnerne uno (interruttore
      ABM_<MODELLO>_ENABLE o canale non disponibile) e allora le sue voci non
      arrivano nel catalogo. */
@@ -154,7 +156,7 @@ function localiStandard(catalog, lang) {
 function vociPremium(catalog, lang, model) {
   var prefisso = model === 'voxcpm' ? 'voxcpm:'
                : model === 'pocket' ? 'pocket:'
-               : model === 'simba-3.2' ? 'speechify:simba-3.2:'
+               : model === 'simba-3.5' ? 'speechify:simba-3.5:'
                : 'gemini:' + model + ':';
   var out = [];
   var voci = _voci(catalog, lang);

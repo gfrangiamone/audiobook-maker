@@ -61,7 +61,7 @@ def test_voice_for_log_hides_only_cloned_token():
 
 def test_engine_for_voice():
     assert vu.engine_for_voice("gemini:flash31:Zephyr") == "gemini"
-    assert vu.engine_for_voice("speechify:simba-3.2:x") == "speechify"
+    assert vu.engine_for_voice("speechify:simba-3.5:x") == "speechify"
     assert vu.engine_for_voice("voxcpm:v2:it-IT/Marco") == "voxcpm"
     assert vu.engine_for_voice("voxcpm:mine:" + "a" * 32) == "voxcpm"
     assert vu.engine_for_voice("it-IT-ElsaNeural") == "edge"

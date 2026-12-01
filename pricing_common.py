@@ -12,6 +12,8 @@ che prendeva il cambio da `speechify_tts`.
 - `free_result(gross_eur, threshold_eur)`: le quattro chiavi comuni dei
   dict prezzo (`user_price_eur`, `list_price_eur`, `is_free`,
   `free_threshold_eur`).
+- `char_rate_price(...)`: listino a tariffa EUR per milione di caratteri
+  (VoxCPM, Simba 3.5), costo stimato a parte.
 - `CHARS_PER_TOKEN_BY_LANG`: caratteri per token
   per lingua (stima token del TTS Gemini); `TRANSLATION_TOKEN_WEIGHT`,
   `token_weight(language)`: peso di un carattere non latino rispetto al
@@ -115,6 +117,26 @@ def free_result(gross_eur, threshold_eur):
         "list_price_eur": user_price,
         "is_free": is_free,
         "free_threshold_eur": threshold_eur,
+    }
+
+
+def char_rate_price(chars, rate_eur_per_mchar, cost_usd_per_mchar, threshold_eur, factor=1.0):
+    """Listino a tariffa diretta per milione di caratteri (VoxCPM, Simba 3.5).
+
+    Il prezzo e' una decisione commerciale scollegata dal costo: niente
+    margine ne' gross-up PayPal, le fee sono dentro la tariffa. `factor`
+    moltiplica i caratteri (lingua) sia nel prezzo sia nel costo stimato.
+    Chiavi: `chars`, `lang_factor`, `cost_usd` e quelle di `free_result`."""
+    try:
+        chars = max(0, int(chars or 0))
+    except (TypeError, ValueError):
+        chars = 0
+    mchars = chars * factor / 1_000_000.0
+    return {
+        "chars": chars,
+        "lang_factor": factor,
+        "cost_usd": round(mchars * cost_usd_per_mchar, 6),
+        **free_result(mchars * rate_eur_per_mchar, threshold_eur),
     }
 
 

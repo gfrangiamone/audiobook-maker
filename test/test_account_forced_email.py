@@ -199,7 +199,8 @@ def test_voice_public_label_voxcpm_mine_hides_token():
 
 def test_voice_public_label_speechify():
     f = audiobook_app._voice_public_label
-    assert f("speechify:simba-3.2:harper_32") == "harper_32"
+    assert f("speechify:simba-3.5:harper_32") == "Harper"     # nome dal catalogo
+    assert f("speechify:simba-3.5:benedetta-agent") == "Benedetta"
 
 
 def test_voice_public_label_empty_and_unknown():

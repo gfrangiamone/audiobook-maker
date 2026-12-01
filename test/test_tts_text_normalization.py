@@ -304,7 +304,7 @@ def test_preview_audio_gets_same_normalization_as_generation(preview_client,
     try:
         r = preview_client.get(
             f"/api/preview_audio/{job_id}",
-            query_string={"voice": "speechify:simba-3.2:harper_32",
+            query_string={"voice": "speechify:simba-3.5:harper_32",
                           "rate": "+0%"})
         assert r.status_code == 200, r.get_data(as_text=True)
     finally:

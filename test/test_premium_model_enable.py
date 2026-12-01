@@ -16,7 +16,7 @@ from epub_to_tts import BookInfo, Chapter
 
 def test_env_name_normalizza_il_model_key():
     assert voice_utils.premium_model_env_name("flash31") == "ABM_FLASH31_ENABLE"
-    assert voice_utils.premium_model_env_name("simba-3.2") == "ABM_SIMBA32_ENABLE"
+    assert voice_utils.premium_model_env_name("simba-3.5") == "ABM_SIMBA35_ENABLE"
 
 
 def test_default_abilitato_senza_env(monkeypatch):
@@ -38,7 +38,7 @@ def test_altri_valori_lasciano_abilitato(monkeypatch, val):
 
 def test_voice_model_key():
     assert voice_utils.voice_model_key("gemini:flash31:Zephyr") == "flash31"
-    assert voice_utils.voice_model_key("speechify:simba-3.2:harper_32") == "simba-3.2"
+    assert voice_utils.voice_model_key("speechify:simba-3.5:harper_32") == "simba-3.5"
     assert voice_utils.voice_model_key("it-IT-IsabellaNeural") == ""
     assert voice_utils.voice_model_key("gemini:flash31") == ""
     assert voice_utils.voice_model_key(None) == ""
@@ -88,10 +88,10 @@ def test_catalogo_gemini_vuoto_con_tutti_i_modelli_spenti(monkeypatch):
 
 
 def test_catalogo_speechify_gated(monkeypatch):
-    monkeypatch.setenv("ABM_SIMBA32_ENABLE", "false")
+    monkeypatch.setenv("ABM_SIMBA35_ENABLE", "false")
     assert speechify_tts.model_enabled() is False
     assert speechify_tts.get_voices() == {}
-    monkeypatch.setenv("ABM_SIMBA32_ENABLE", "true")
+    monkeypatch.setenv("ABM_SIMBA35_ENABLE", "true")
     assert speechify_tts.get_voices().get("en")
 
 
@@ -102,7 +102,7 @@ def test_sintesi_non_gated_dal_flag(monkeypatch):
     # parse_voice_id resta valido: accounting, audit e ripresa job lo usano.
     assert gemini_tts.parse_voice_id("gemini:flash31:Zephyr")[0] == "flash31"
     assert speechify_tts.parse_voice_id(
-        "speechify:simba-3.2:harper_32")[0] == "simba-3.2"
+        "speechify:simba-3.5:harper_32")[0] == "simba-3.5"
 
 
 # --- ingressi HTTP --------------------------------------------------------
@@ -188,10 +188,10 @@ def test_paypal_order_gemini_rifiuta_modello_spento(client, job_with_text, monke
 
 
 def test_generate_rifiuta_modello_spento(client, monkeypatch):
-    monkeypatch.setenv("ABM_SIMBA32_ENABLE", "false")
+    monkeypatch.setenv("ABM_SIMBA35_ENABLE", "false")
     r = client.post("/api/generate", json={
         "job_id": "pmjob-inesistente",
-        "voice": "speechify:simba-3.2:harper_32",
+        "voice": "speechify:simba-3.5:harper_32",
     })
     # Il gate scatta prima della lookup del job: 400 voice_model_disabled,
     # non "Session expired".

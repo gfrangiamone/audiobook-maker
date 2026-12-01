@@ -6,7 +6,7 @@ import generation_engine
 
 
 def test_engine_for_speechify_voice():
-    assert generation_engine._engine_for_voice("speechify:simba-3.2:harper_32") == "speechify"
+    assert generation_engine._engine_for_voice("speechify:simba-3.5:harper_32") == "speechify"
 
 
 def test_engine_for_gemini_still_gemini():
@@ -78,7 +78,7 @@ def test_run_generation_speechify_smoke(monkeypatch, tmp_path):
     # Job minimale + info a 1 capitolo.
     job_id, info = _make_speechify_job(ge, tmp_path, monkeypatch,
                                        text="Hello world. Second sentence.")
-    ge.run_generation(job_id, info, "speechify:simba-3.2:harper_32", "+0%",
+    ge.run_generation(job_id, info, "speechify:simba-3.5:harper_32", "+0%",
                       single_file=True, output_format="mp3",
                       speechify_emotion="cheerful")
 
@@ -120,7 +120,7 @@ def test_run_generation_speechify_all_failed_refunds_premium_pocket(monkeypatch,
     # Job pagato: tasca premium popolata come farebbe Task 12 (== Gemini).
     ge._jobs[job_id]["payment"] = {"token": "tok_x", "total_eur": 2.0,
                                    "method": "voucher"}
-    ge.run_generation(job_id, info, "speechify:simba-3.2:harper_32", "+0%",
+    ge.run_generation(job_id, info, "speechify:simba-3.5:harper_32", "+0%",
                       single_file=True, output_format="mp3",
                       speechify_emotion="cheerful")
 

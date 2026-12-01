@@ -29,7 +29,7 @@ from epub_to_tts import BookInfo, Chapter
 
 CID = "cid_quota_optimize_test"
 GEMINI_VOICE = "gemini:flash31:Zephyr"
-SPEECHIFY_VOICE = "speechify:simba-3.2:harper_32"
+SPEECHIFY_VOICE = "speechify:simba-3.5:harper_32"
 
 
 @pytest.fixture

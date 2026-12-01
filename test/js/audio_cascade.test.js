@@ -22,7 +22,7 @@ const CATALOGO = {
     {id: 'gemini:flash38:Puck', name: 'Puck', gender: 'Male', locale: 'en-US', engine: 'gemini', model_key: 'flash38'},
     {id: 'gemini:flash31:Puck', name: 'Puck', gender: 'Male', locale: 'en-US', engine: 'gemini', model_key: 'flash31'},
     {id: 'voxcpm:v2:en-US/Grace', name: 'Grace', gender: 'Female', locale: 'en-US', engine: 'voxcpm'},
-    {id: 'speechify:simba-3.2:beatrice_32', name: 'Beatrice', gender: 'Female', locale: 'en-GB', engine: 'speechify'},
+    {id: 'speechify:simba-3.5:beatrice_32', name: 'Beatrice', gender: 'Female', locale: 'en-GB', engine: 'speechify'},
   ]},
   fr: {name: 'French', voices: [
     {id: 'fr-FR-DeniseNeural', name: 'Denise', gender: 'Female', locale: 'fr-FR', engine: 'edge'},
@@ -90,7 +90,7 @@ test('inglese: quattro modelli, nell ordine mostrato', () => {
      predefinito. */
   const r = resolveAudioSelection({lang: 'en', catalog: CATALOGO, current: {}});
   assert.deepStrictEqual(r.premium.models,
-    ['voxcpm', 'simba-3.2', 'flash31', 'flash38']);
+    ['voxcpm', 'simba-3.5', 'flash31', 'flash38']);
 });
 
 test('inglese senza VoxCPM: il predefinito e Simba, non Gemini', () => {
@@ -99,8 +99,8 @@ test('inglese senza VoxCPM: il predefinito e Simba, non Gemini', () => {
   const senzaVox = JSON.parse(JSON.stringify(CATALOGO));
   senzaVox._voxcpm = {available: false, model_label: '', personas: []};
   const r = resolveAudioSelection({lang: 'en', catalog: senzaVox, current: {}});
-  assert.deepStrictEqual(r.premium.models, ['simba-3.2', 'flash31', 'flash38']);
-  assert.strictEqual(r.premium.model, 'simba-3.2');
+  assert.deepStrictEqual(r.premium.models, ['simba-3.5', 'flash31', 'flash38']);
+  assert.strictEqual(r.premium.model, 'simba-3.5');
 });
 
 test('i due modelli Gemini non condividono le voci', () => {
@@ -133,12 +133,28 @@ test('spagnolo: tre locali, riga accento visibile in Standard', () => {
     ['es-AR', 'es-ES', 'es-MX']);
 });
 
+test('Simba 3.5 e` multilingue: compare dove il catalogo ha le sue voci', () => {
+  /* Fino al 3.2 il modello era legato all inglese; ora decide il catalogo
+     del server (lingue con almeno 2 voci per genere). */
+  const conSimbaFr = JSON.parse(JSON.stringify(CATALOGO));
+  conSimbaFr.fr.voices.push(
+    {id: 'speechify:simba-3.5:raphael', name: 'Raphael', gender: 'Male', locale: 'fr-FR', engine: 'speechify'});
+  const fr = resolveAudioSelection({lang: 'fr', catalog: conSimbaFr,
+    current: {tab: 'premium', model: 'simba-3.5'}});
+  assert.deepStrictEqual(fr.premium.models, ['simba-3.5', 'flash31', 'flash38']);
+  assert.strictEqual(fr.premium.model, 'simba-3.5');
+  assert.deepStrictEqual(fr.premium.voices.map(v => v.id), ['speechify:simba-3.5:raphael']);
+  /* Senza voci Simba nella lingua il modello non c e`. */
+  const it = resolveAudioSelection({lang: 'it', catalog: conSimbaFr, current: {}});
+  assert.ok(!it.premium.models.includes('simba-3.5'));
+});
+
 test('catalogo senza Speechify: Simba assente anche in inglese', () => {
   const senzaSimba = JSON.parse(JSON.stringify(CATALOGO));
   senzaSimba.en.voices = senzaSimba.en.voices.filter(
     v => !v.id.startsWith('speechify:'));
   const r = resolveAudioSelection({lang: 'en', catalog: senzaSimba, current: {}});
-  assert.ok(!r.premium.models.includes('simba-3.2'));
+  assert.ok(!r.premium.models.includes('simba-3.5'));
 });
 
 test('catalogo senza VoxCPM: il modello non compare', () => {
@@ -167,10 +183,10 @@ test('it -> fr con Avanzato attivo: il modello si preserva', () => {
     'un modello preservato non deve comparire fra i cambiamenti');
 });
 
-test('en -> it con Simba attivo: il modello non e` preservabile', () => {
+test('en -> it con Simba attivo: senza voci Simba nella lingua il modello non e` preservabile', () => {
   const r = resolveAudioSelection({
     lang: 'it', catalog: CATALOGO,
-    current: {tab: 'premium', model: 'simba-3.2'}});
+    current: {tab: 'premium', model: 'simba-3.5'}});
   assert.strictEqual(r.premium.model, 'voxcpm');
   assert.ok(r.changes.some(c => c.what === 'model'));
 });

@@ -33,13 +33,14 @@ def _pick_chunk_max_chars(voice_id, language):
 
     Gemini: `gemini_tts.get_max_chunk_chars(lang)` (default 700 per stabilita'
     acustica; override `ABM_GEMINI_CHUNK_CHARS` o per lingua). Speechify:
-    `speechify_tts.chunk_max_chars()` (default 1800: l'endpoint rifiuta un
-    SSML > 2000 caratteri, tag compresi). VoxCPM: `voxcpm_tts.chunk_max_chars()`
+    `speechify_tts.chunk_max_chars(lingua, voce)` (default 1800, l'endpoint
+    rifiuta oltre 2000 caratteri parlati; 500-700 per cinese, giapponese e
+    coreano, dove un carattere dura di piu'). VoxCPM: `voxcpm_tts.chunk_max_chars()`
     (default 280, limite di qualita': il timbro deriva sui chunk lunghi; il
     tetto vero e' allargato da `_pick_sentence_slack`). Edge: `CHUNK_MAX_CHARS`.
     """
     eng = _engines.premium_for_voice(voice_id)
-    return eng.chunk_max_chars(language) if eng else CHUNK_MAX_CHARS
+    return eng.chunk_max_chars(language, voice_id) if eng else CHUNK_MAX_CHARS
 
 
 def _pick_chunk_max_bytes(voice_id):

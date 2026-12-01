@@ -1186,7 +1186,7 @@ function _modelLabel(m){
   if(m==='pocket')return _tOr('lbl_model_pocket','ABM TTS (batch)');
   if(m==='flash31')return _tOr('lbl_model_flash31','Gemini 3.1 TTS');
   if(m==='flash38')return _tOr('lbl_model_flash38','Gemini 3.8 (PREMIUM+)');
-  if(m==='simba-3.2')return _tOr('lbl_model_simba','Simba 3.2');
+  if(m==='simba-3.5')return _tOr('lbl_model_simba','Simba 3.5');
   return m;
 }
 
@@ -1348,22 +1348,19 @@ function restoreBookLang(){
 function _isGeminiVoice(id){return id&&id.startsWith('gemini:')}
 // ═══════════════════ PREMIUM (Gemini) VOICE TAB ═══════════════════
 
-// Accenti Speechify Simba: locale che filtrano le 8 voci _32 e valorizzano
-// il campo language inviato all'API.
-const _SPEECHIFY_ACCENTS=[['en-US','American English'],['en-GB','British English']];
-
 // Selezione Speechify persistita fuori dal DOM: il dropdown `geminiAccent` è
 // CONDIVISO con Gemini e viene ripopolato da _updateAccentDropdown() con codici
-// accento Gemini; leggere `prev` dal solo DOM fa perdere la scelta dell'utente
-// (accento -> reset en-US, voce -> reset alla prima = harper_32). Queste due
-// variabili sono la fonte di verità per accento e voce Speechify, aggiornate
-// solo dagli onchange utente e usate per ripristinare dopo ogni rebuild.
+// accento Gemini; leggere `prev` dal solo DOM fa perdere la scelta dell'utente.
+// Queste due variabili sono la fonte di verità per accento (locale della voce)
+// e voce Speechify, aggiornate solo dagli onchange utente e usate per
+// ripristinare dopo ogni rebuild.
 let _speechifyAccentSel='';
 let _speechifyVoiceSel='';
+const _SIMBA_MODEL='simba-3.5';
 
 function _isSpeechifyModelSelected(){
   const vm=document.getElementById('vmPremium');
-  return !!(vm&&vm.value==='simba-3.2');
+  return !!(vm&&vm.value===_SIMBA_MODEL);
 }
 
 function _isVoxcpmVoiceId(id){return typeof id==='string'&&id.indexOf('voxcpm:')===0;}
@@ -1448,18 +1445,15 @@ function _applyCatalogVoice(){
 }
 
 // Mostra/nasconde i controlli in base al modello premium selezionato e
-// (ri)popola voci/emozioni/accento coerentemente.
+// (ri)popola voci/accento coerentemente.
 function _onPremiumModelChanged(){
   const styleRow=document.getElementById('geminiStyleRow');
-  const emoRow=document.getElementById('speechifyEmotionRow');
-  const accentRow=document.getElementById('geminiAccentRow');
   const sampleRow=document.getElementById('voxcpmSampleRow');
   const simba=_isSpeechifyModelSelected();
   const vox=_isVoxcpmModelSelected();
-  // Istruzioni di stile: solo Gemini. Emozione: solo Simba. Ascolto:
-  // solo VoxCPM.
+  // Istruzioni di stile: solo Gemini. Ascolto: solo VoxCPM. Le emozioni di
+  // Simba sono sparite col 3.5, che le accetta ma non le applica.
   if(styleRow)styleRow.hidden=simba||vox;
-  if(emoRow)emoRow.hidden=!simba;
   // Velocita' su tutti i modelli: il batch la applica ABM al PCM dei chunk
   // (pocket_tts.synthesize), il worker legge al passo della voce.
   const speedRow=document.getElementById('speedRow');
@@ -1483,8 +1477,6 @@ function _onPremiumModelChanged(){
     // non deve continuare a suonare invisibile dietro di essa.
     _pauseVoxcpmSample();
     _populateSpeechifyAccents();
-    _populateSpeechifyEmotions();
-    if(accentRow)accentRow.hidden=false;   // accento (locale) sempre visibile per Simba
   }else{
     // Si lascia VoxCPM (verso Gemini), stessa ragione del ramo Simba sopra.
     _pauseVoxcpmSample();
@@ -1496,47 +1488,35 @@ function _onPremiumModelChanged(){
   if(typeof vcSyncButton==='function')vcSyncButton();
 }
 
-function _populateSpeechifyAccents(){
-  const acc=document.getElementById('geminiAccent');
-  if(!acc)return;
-  // Fonte di verità: la selezione Speechify persistita, NON acc.value (che può
-  // contenere un codice accento Gemini se il dropdown condiviso è stato appena
-  // ripopolato da _updateAccentDropdown()). Fallback ad acc.value solo se non
-  // c'è ancora una scelta Speechify registrata.
-  const prev=(_speechifyAccentSel&&_SPEECHIFY_ACCENTS.some(a=>a[0]===_speechifyAccentSel))?_speechifyAccentSel:acc.value;
-  acc.innerHTML='';
-  for(const [code,label] of _SPEECHIFY_ACCENTS){
-    const o=document.createElement('option');o.value=code;o.textContent=label;acc.appendChild(o);
-  }
-  acc.value=(_SPEECHIFY_ACCENTS.some(a=>a[0]===prev))?prev:'en-US';
-  _speechifyAccentSel=acc.value;
-  acc.onchange=()=>{_speechifyAccentSel=acc.value;updVoicesPremium();if(typeof _onPreviewParamsChanged==='function')_onPreviewParamsChanged();};
-}
-
-// Le voci VoxCPM della lingua corrente, comunque filtrate. Sorgente unica
-// dei dropdown: cosi' un accento compare se e solo se esiste una voce che
-// lo porta.
-function _voxcpmVoicesForLang(){
+// Le voci premium della lingua del libro con un dato prefisso di id.
+// Sorgente unica dei dropdown accento e voce: cosi' un accento compare se e
+// solo se esiste una voce che lo porta.
+function _premiumVoicesForLang(pref){
   const lang=bookLangState.code||'it';
   const d=voices&&voices[lang];
   const arr=(d&&Array.isArray(d.voices))?d.voices:[];
-  const pref=_catalogPrefix();
   return arr.filter(v=>v&&typeof v.id==='string'&&v.id.indexOf(pref)===0);
 }
+function _voxcpmVoicesForLang(){return _premiumVoicesForLang(_catalogPrefix());}
+function _speechifyVoicesForLang(){return _premiumVoicesForLang('speechify:'+_SIMBA_MODEL+':');}
 
-function _populateVoxcpmAccents(){
+// Dropdown accento del tab Premium per i motori con voci di catalogo
+// (VoxCPM, batch, Simba). I locali si ricavano dalle voci, non da una
+// tabella: il catalogo e' una variabile (D10) e una lingua puo' guadagnare
+// varianti senza rilascio. `prev` e' la scelta persistita del motore, NON
+// acc.value, che puo' contenere un codice accento Gemini (dropdown
+// condiviso). Restituisce il locale scelto; `onPick` registra le scelte
+// dell'utente.
+function _fillPremiumAccents(voci,prev,onPick){
   const acc=document.getElementById('geminiAccent');
-  if(!acc)return;
-  // I locali si ricavano dalle voci, non da una tabella: il catalogo e' una
-  // variabile (D10) e una lingua puo' guadagnare varianti senza rilascio.
+  if(!acc)return prev;
   const grezzi=[];
-  for(const v of _voxcpmVoicesForLang()){
+  for(const v of voci){
     if(v.locale&&grezzi.indexOf(v.locale)<0)grezzi.push(v.locale);
   }
   // Ordine per diffusione, non alfabetico: la tabella dei locali sta in
   // audio_cascade.js ed e' la stessa che ordina gli accenti del tab Standard.
   const locali=(typeof ordinaLocali==='function')?ordinaLocali(grezzi):grezzi.sort();
-  const prev=(locali.indexOf(_voxcpmAccentSel)>=0)?_voxcpmAccentSel:'';
   acc.innerHTML='';
   for(const loc of locali){
     const o=document.createElement('option');
@@ -1544,17 +1524,27 @@ function _populateVoxcpmAccents(){
     o.textContent=_voxcpmLocaleLabel(loc);
     acc.appendChild(o);
   }
-  acc.value=prev||(locali.length?locali[0]:'');
-  _voxcpmAccentSel=acc.value;
+  acc.value=(locali.indexOf(prev)>=0)?prev:(locali.length?locali[0]:'');
   // Un dropdown con un'unica voce non e' una scelta. Il valore resta
   // impostato anche a riga nascosta: e' lui a filtrare le voci.
   const row=document.getElementById('geminiAccentRow');
   if(row)row.hidden=locali.length<2;
   acc.onchange=()=>{
-    _voxcpmAccentSel=acc.value;
+    onPick(acc.value);
     updVoicesPremium();
     if(typeof _onPreviewParamsChanged==='function')_onPreviewParamsChanged();
   };
+  return acc.value;
+}
+
+function _populateSpeechifyAccents(){
+  _speechifyAccentSel=_fillPremiumAccents(_speechifyVoicesForLang(),_speechifyAccentSel,
+                                          v=>{_speechifyAccentSel=v;});
+}
+
+function _populateVoxcpmAccents(){
+  _voxcpmAccentSel=_fillPremiumAccents(_voxcpmVoicesForLang(),_voxcpmAccentSel,
+                                       v=>{_voxcpmAccentSel=v;});
 }
 
 // Etichetta leggibile di un carattere, in tre gradini (§5.2).
@@ -1758,20 +1748,6 @@ function _pauseVoxcpmSample(){
   _syncVoxcpmClipIcons();
 }
 
-function _populateSpeechifyEmotions(){
-  const sel=document.getElementById('speechifyEmotion');
-  if(!sel)return;
-  const emotions=['angry','cheerful','sad','terrified','relaxed','fearful','surprised','calm','assertive','energetic','warm','direct','bright'];
-  const prev=sel.value;
-  sel.innerHTML='';
-  const none=document.createElement('option');none.value='';none.textContent=t('emotion_none')||'None (neutral)';sel.appendChild(none);
-  for(const e of emotions){
-    const o=document.createElement('option');o.value=e;o.textContent=(t('emotion_'+e)||e);sel.appendChild(o);
-  }
-  sel.value=prev||'';
-  sel.onchange=()=>{if(typeof _onPreviewParamsChanged==='function')_onPreviewParamsChanged();};
-}
-
 function updVoicesPremium(){
   const vmEl=document.getElementById('vmPremium');
   const sel=document.getElementById('vvPremium');
@@ -1836,13 +1812,11 @@ function updVoicesPremium(){
     if(typeof vcSyncButton==='function')vcSyncButton();
     return;
   }
-  // --- Ramo Speechify Simba-3.2: voci filtrate per accento (locale), non per lingua ---
-  if(vmEl&&vmEl.value==='simba-3.2'){
-    const accEl=document.getElementById('geminiAccent');
-    const locale=(accEl&&accEl.value)||'en-US';
-    const en=voices&&voices['en'];
-    const arr=en&&Array.isArray(en.voices)?en.voices:[];
-    const spx=arr.filter(v=>v&&typeof v.id==='string'&&v.id.startsWith('speechify:simba-3.2:')&&v.locale===locale);
+  // --- Ramo Speechify Simba 3.5: voci della lingua del libro, filtrate per
+  // accento (locale della voce) quando la lingua ne ha piu' d'uno ---
+  if(_isSpeechifyModelSelected()){
+    const loc=_speechifyAccentSel;
+    const spx=_speechifyVoicesForLang().filter(v=>!loc||v.locale===loc);
     // Preserva la voce scelta dall'utente attraverso il rebuild: senza questo,
     // ogni ricostruzione (cambio tab/modello/re-analyze) azzera la selezione
     // alla prima voce del locale corrente. Fonte di verità = _speechifyVoiceSel.
@@ -2184,7 +2158,7 @@ function getParenFlags(){
     read_square_brackets:!!document.getElementById('readSquareBrackets')?.checked,
   };
 }
-// Opzioni della voce scelta (stile e accento Gemini, emozione Speechify):
+// Opzioni della voce scelta (stile e accento Gemini):
 // valgono per /api/generate e per /api/optimize con auto_generate.
 function getVoiceOptions(){
   const v=getCurrentVoiceId(),o={};
@@ -2193,10 +2167,6 @@ function getVoiceOptions(){
     if(gs)o.gemini_style_instruction=gs;
     const ga=_getAccentVariant();
     if(ga)o.gemini_accent=ga;
-  }
-  if(_isSpeechifyVoiceId(v)){
-    const emo=(document.getElementById('speechifyEmotion')?.value||'');
-    if(emo)o.speechify_emotion=emo;
   }
   return o;
 }
@@ -3123,8 +3093,7 @@ function _getPreviewSig(){
     ? ((document.getElementById('geminiStyle')?.value||'').trim().slice(0,200))
     : '';
   const accent=_isGeminiVoiceId(voice)?_getAccentVariant():'';
-  const emo=_isSpeechifyVoiceId(voice)?(document.getElementById('speechifyEmotion')?.value||''):'';
-  return voice+'|'+rate+'|'+style+'|'+accent+'|'+emo+'|'+_getSelectedChaptersKey();
+  return voice+'|'+rate+'|'+style+'|'+accent+'|'+_getSelectedChaptersKey();
 }
 
 function _buildPreviewUrl(){
@@ -3144,10 +3113,6 @@ function _buildPreviewUrl(){
   if(_selLang)u+='&lang='+encodeURIComponent(_selLang);
   const accent=_isGeminiVoiceId(voice)?_getAccentVariant():'';
   if(accent)u+='&accent='+encodeURIComponent(accent);
-  if(_isSpeechifyVoiceId(voice)){
-    const _emo=(document.getElementById('speechifyEmotion')?.value||'');
-    if(_emo)u+='&speechify_emotion='+encodeURIComponent(_emo);
-  }
   const _pf=getParenFlags();
   if(_pf.read_round_parens)u+='&read_round_parens=1';
   if(_pf.read_square_brackets)u+='&read_square_brackets=1';

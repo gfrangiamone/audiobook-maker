@@ -55,7 +55,12 @@ class Engine:
     sample_rate_default: int
     sample_rate_job_key: str = ""    # Speechify: valore vero dal primo chunk
     sentence_slack: float = 0.0      # frazione di sforamento di una frase intera
-    only_language: str = ""          # Speechify: solo inglese
+    # Cap del chunk per lingua letta: `mod.chunk_max_chars(language, voice)`
+    # (Speechify: un ideogramma dura ~3,7 lettere latine).
+    chunk_by_language: bool = False
+    # Anteprima audio di pochi secondi su /api/preview_audio. VoxCPM e Pocket
+    # no: accensione del worker o coda del libro per pochi secondi di audio.
+    preview: bool = True
     # Motore a chunk diretto (Speechify, Pocket): una chiamata HTTP per chunk,
     # pre-sintesi parallela in `generation_engine._direct_presynth`, wrapper
     # di chunk `chunk_fn` di premium_chunk, errore non ritentabile `fatal_exc`.
@@ -72,11 +77,15 @@ class Engine:
     def mod(self):
         return importlib.import_module(self.module)
 
-    def chunk_max_chars(self, language=None):
-        """Cap caratteri per chunk (Gemini per lingua, gli altri globali)."""
+    def chunk_max_chars(self, language=None, voice=None):
+        """Cap caratteri per chunk: Gemini per lingua del libro, i motori
+        `chunk_by_language` per lingua della voce (o del libro), gli altri
+        globali."""
         try:
             if self.name == "gemini":
                 return self.mod().get_max_chunk_chars((language or "").lower().split("-")[0])
+            if self.chunk_by_language:
+                return self.mod().chunk_max_chars(language, voice)
             return self.mod().chunk_max_chars()
         except Exception:
             return self.chunk_fallback
@@ -117,15 +126,13 @@ class Engine:
 
     def estimate(self, chapters, voice=None, language=None, rate_pct=0, strip_round=True, strip_square=True):
         """`estimate_book_cost` del motore con la sua firma: Gemini vuole la
-        voce e il rate, Speechify legge solo inglese, VoxCPM la lingua. Il
-        testo tra parentesi segue le scelte dell'utente per tutti e tre
-        (`**text_reflow.paren_strip_flags(job)`): si fattura cio' che si legge."""
+        voce e il rate, gli altri la lingua. Il testo tra parentesi segue le
+        scelte dell'utente per tutti (`**text_reflow.paren_strip_flags(job)`):
+        si fattura cio' che si legge."""
         m = self.mod()
         paren = {"strip_round": strip_round, "strip_square": strip_square}
         if self.name == "gemini":
             return m.estimate_book_cost(chapters, voice, language=language or "it", rate_pct=rate_pct, **paren)
-        if self.only_language:
-            return m.estimate_book_cost(chapters, language=self.only_language, **paren)
         return m.estimate_book_cost(chapters, language=language or "it", **paren)
 
     def consumed_list_price_eur(self, job, voice=None, language=None):
@@ -160,7 +167,7 @@ ENGINES = {
     "speechify": Engine("speechify", "speechify_tts", is_speechify_voice, "speechify_estimate",
                         "_write_speechify_audit", "SpeechifyUnavailable", chunk_fallback=1800,
                         sample_rate_default=48000, sample_rate_job_key="speechify_sample_rate",
-                        only_language="en", direct=True,
+                        chunk_by_language=True, direct=True,
                         chunk_fn="generate_chunk_pcm_speechify", fatal_exc="SpeechifyFatalError",
                         admin_label="Speechify"),
     # Il cap VoxCPM e' di qualita' (il timbro deriva sui chunk lunghi) e il
@@ -168,19 +175,21 @@ ENGINES = {
     # vedi il commento in tts_split._pick_sentence_slack.
     "voxcpm": Engine("voxcpm", "voxcpm_tts", is_voxcpm_voice, "voxcpm_estimate", "_write_voxcpm_audit",
                      "VoxcpmUnavailable", chunk_fallback=300, sample_rate_default=48000,
-                     sentence_slack=0.15, admin_label="VoxCPM"),
+                     sentence_slack=0.15, preview=False, admin_label="VoxCPM"),
     # Worker su VPS a canone fisso, un libro alla volta: vedi pocket_tts.
     "pocket": Engine("pocket", "pocket_tts", is_pocket_voice, "pocket_estimate", "_write_pocket_audit",
                      "PocketUnavailable", chunk_fallback=280, sample_rate_default=24000,
                      direct=True, chunk_fn="generate_chunk_pcm_pocket", fatal_exc="PocketFatalError",
-                     book_queue=True, admin_label="Pocket TTS"),
+                     book_queue=True, preview=False, admin_label="Pocket TTS"),
 }
 PREMIUM = tuple(ENGINES)
 DIRECT = tuple(name for name, eng in ENGINES.items() if eng.direct)
+NO_PREVIEW = tuple(name for name, eng in ENGINES.items() if not eng.preview)
 # Listino a caratteri in piu' lingue: stima, quota e pagamento nello stesso
-# ramo delle route di prezzo (Speechify ha il suo, solo inglese; Gemini il suo,
-# con budget e RPD).
-MULTILINGUAL_CHAR_PRICED = ("voxcpm", "pocket")
+# ramo delle route di prezzo (Gemini ha il suo, con budget e RPD). Speechify
+# c'e' dal passaggio a Simba 3.5 (01/12/2026); prima aveva un ramo suo, solo
+# inglese.
+MULTILINGUAL_CHAR_PRICED = ("voxcpm", "pocket", "speechify")
 
 
 # `engine_for_voice(voice)` -> "gemini" / "speechify" / "voxcpm" / "pocket" / "edge" e'

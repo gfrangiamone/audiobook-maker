@@ -34,7 +34,7 @@ def test_floor_voxcpm_e_il_suo(quota_pulita, monkeypatch):
     assert free_quota._premium_floor_eur(VOCE) == 1.20
     # Gli altri due motori restano sulla costante di prima: nulla cambia.
     assert free_quota._premium_floor_eur("gemini:flash31:Zephyr") == 0.50
-    assert free_quota._premium_floor_eur("speechify:simba-3.2:harper_32") == 0.50
+    assert free_quota._premium_floor_eur("speechify:simba-3.5:harper_32") == 0.50
 
 
 def test_sopra_soglia_si_paga_e_la_quota_non_entra(quota_pulita):
@@ -86,7 +86,7 @@ def test_cap_libro_voxcpm_default_100k(quota_pulita, monkeypatch):
     assert free_quota._premium_free_max_chars(VOCE) == 100000
     # Gli altri motori non hanno cap: 0.
     assert free_quota._premium_free_max_chars("gemini:flash31:Zephyr") == 0
-    assert free_quota._premium_free_max_chars("speechify:simba-3.2:harper_32") == 0
+    assert free_quota._premium_free_max_chars("speechify:simba-3.5:harper_32") == 0
 
 
 def test_libro_grande_non_e_mai_gratis_anche_con_selezione_piccola(quota_pulita):

@@ -30,17 +30,17 @@ def test_speechify_synthesize_three_http_attempts_and_retry_after(monkeypatch, t
     posts = []
     session = types.SimpleNamespace(post=lambda *a, **k: posts.append(k) or _Resp(503, {"Retry-After": "0.5"}))
     with pytest.raises(RuntimeError, match="after 3 attempts: HTTP 503"):
-        spx.synthesize("ciao", "speechify:simba-3.2:harper_32", str(tmp_path / "o.pcm"), session=session)
+        spx.synthesize("ciao", "speechify:simba-3.5:harper_32", str(tmp_path / "o.pcm"), session=session)
     assert len(posts) == 3 and waits == [0.5, 0.5]
     posts.clear(); waits.clear()
     session = types.SimpleNamespace(post=lambda *a, **k: posts.append(k) or _Resp(500))
     with pytest.raises(RuntimeError):
-        spx.synthesize("ciao", "speechify:simba-3.2:harper_32", str(tmp_path / "o.pcm"), session=session)
+        spx.synthesize("ciao", "speechify:simba-3.5:harper_32", str(tmp_path / "o.pcm"), session=session)
     assert len(posts) == 3 and waits == [1.0, 2.0]                 # backoff 2**n, cap 30
     posts.clear()
     session = types.SimpleNamespace(post=lambda *a, **k: posts.append(k) or _Resp(400, text="bad ssml"))
     with pytest.raises(spx.SpeechifyFatalError):
-        spx.synthesize("ciao", "speechify:simba-3.2:harper_32", str(tmp_path / "o.pcm"), session=session)
+        spx.synthesize("ciao", "speechify:simba-3.5:harper_32", str(tmp_path / "o.pcm"), session=session)
     assert len(posts) == 1                                          # 4xx: nessun retry
 
 
@@ -61,7 +61,7 @@ def test_speechify_synthesize_retries_network_errors_too(monkeypatch, tmp_path):
 
     session = types.SimpleNamespace(post=timed_out)
     with pytest.raises(RuntimeError, match="after 3 attempts: ConnectionError: Read timed out") as ei:
-        spx.synthesize("ciao", "speechify:simba-3.2:harper_32", str(tmp_path / "o.pcm"), session=session)
+        spx.synthesize("ciao", "speechify:simba-3.5:harper_32", str(tmp_path / "o.pcm"), session=session)
     assert len(posts) == 3 and waits == [1.0, 2.0]
     assert isinstance(ei.value.__cause__, ConnectionError)
     posts.clear(); waits.clear()
@@ -80,7 +80,7 @@ def test_speechify_synthesize_retries_network_errors_too(monkeypatch, tmp_path):
 
     session = types.SimpleNamespace(post=flaky)
     try:
-        spx.synthesize("ciao", "speechify:simba-3.2:harper_32", str(tmp_path / "o.pcm"), session=session)
+        spx.synthesize("ciao", "speechify:simba-3.5:harper_32", str(tmp_path / "o.pcm"), session=session)
     except Exception as e:                      # il corpo finto puo' non decodificarsi: conta il numero di POST
         assert "after 3 attempts" not in str(e)
     assert len(posts) == 3 and waits == [1.0, 0.5]
@@ -110,11 +110,11 @@ def test_speechify_chunk_wrapper_single_pass_over_synthesize(monkeypatch, tmp_pa
     monkeypatch.setattr(spx, "synthesize", boom)
     monkeypatch.setattr(premium_chunk._retry, "retry_call",
                         lambda fn, **kw: _retry_recording(fn, kw, []))
-    out = premium_chunk.generate_chunk_pcm_speechify("Testo abbastanza lungo.", "speechify:simba-3.2:harper_32",
+    out = premium_chunk.generate_chunk_pcm_speechify("Testo abbastanza lungo.", "speechify:simba-3.5:harper_32",
                                                  str(tmp_path / "c.pcm"))
     assert len(calls) == 1 and not (isinstance(out, dict) and out.get("success"))
     calls.clear()
-    out = premium_chunk.generate_chunk_pcm_speechify("Testo abbastanza lungo.", "speechify:simba-3.2:harper_32",
+    out = premium_chunk.generate_chunk_pcm_speechify("Testo abbastanza lungo.", "speechify:simba-3.5:harper_32",
                                                  str(tmp_path / "c.pcm"), max_retries=3)
     assert len(calls) == 3                                                           # esplicito: come prima
     calls.clear()
@@ -124,7 +124,7 @@ def test_speechify_chunk_wrapper_single_pass_over_synthesize(monkeypatch, tmp_pa
         raise spx.SpeechifyFatalError("ssml")
 
     monkeypatch.setattr(spx, "synthesize", fatal)
-    out = premium_chunk.generate_chunk_pcm_speechify("Testo abbastanza lungo.", "speechify:simba-3.2:harper_32",
+    out = premium_chunk.generate_chunk_pcm_speechify("Testo abbastanza lungo.", "speechify:simba-3.5:harper_32",
                                                  str(tmp_path / "c.pcm"))
     assert len(calls) == 1 and not (isinstance(out, dict) and out.get("success"))   # fatale: niente retry
 

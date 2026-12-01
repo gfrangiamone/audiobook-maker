@@ -14,13 +14,15 @@ import gemini_tts, pocket_tts, speechify_tts, voxcpm_tts
 
 def test_engine_for_voice_and_registry_shape():
     assert tts_engines.engine_for_voice("gemini:flash31:Zephyr") == "gemini"
-    assert tts_engines.engine_for_voice("speechify:simba-3.2:harper_32") == "speechify"
+    assert tts_engines.engine_for_voice("speechify:simba-3.5:harper_32") == "speechify"
     assert tts_engines.engine_for_voice("voxcpm:it:anna") == "voxcpm"
     assert tts_engines.engine_for_voice("pocket:v1:it-IT/Chiara") == "pocket"
     assert tts_engines.engine_for_voice("it-IT-ElsaNeural") == "edge" and tts_engines.engine_for_voice("") == "edge"
     assert tts_engines.premium_for_voice("it-IT-ElsaNeural") is None
     assert set(tts_engines.ENGINES) == set(tts_engines.PREMIUM) == {"gemini", "speechify", "voxcpm", "pocket"}
     assert tts_engines.DIRECT == ("speechify", "pocket")
+    assert tts_engines.NO_PREVIEW == ("voxcpm", "pocket")
+    assert tts_engines.MULTILINGUAL_CHAR_PRICED == ("voxcpm", "pocket", "speechify")
     for name, eng in tts_engines.ENGINES.items():
         assert eng.name == name and eng.mod().__name__ == eng.module
         assert eng.estimate_key == f"{name}_estimate" and eng.audit_writer == f"_write_{name}_audit"
@@ -41,14 +43,16 @@ def test_chunk_caps_pre_split_and_slack_match_the_modules(monkeypatch):
     assert tts_split._pick_chunk_max_chars("gemini:flash31:Zephyr", "en") == gemini_tts.get_max_chunk_chars("en")
     assert tts_split._pick_chunk_max_chars("it-IT-ElsaNeural", "it") == tts_split.CHUNK_MAX_CHARS
     assert tts_split._pick_chunk_max_bytes("it-IT-ElsaNeural") is None
-    assert tts_split._pick_pre_split("speechify:simba-3.2:harper_32") is None
+    assert tts_split._pick_pre_split("speechify:simba-3.5:harper_32") is None
     assert tts_split._pick_sentence_slack("voxcpm:it:anna") == 0.15 and tts_split._pick_sentence_slack("x") == 0.0
     # Un modulo che non risponde: fallback storici
     monkeypatch.setattr(voxcpm_tts, "chunk_max_chars", lambda: (_ for _ in ()).throw(RuntimeError("x")))
     assert E["voxcpm"].chunk_max_chars() == 300
     # Le sostituzioni sul modulo motore sono viste dal registro (import tardivo)
-    monkeypatch.setattr(speechify_tts, "chunk_max_chars", lambda: 123)
-    assert tts_split._pick_chunk_max_chars("speechify:simba-3.2:harper_32", "en") == 123
+    seen = []
+    monkeypatch.setattr(speechify_tts, "chunk_max_chars", lambda *a: seen.append(a) or 123)
+    assert tts_split._pick_chunk_max_chars("speechify:simba-3.5:harper_32", "en") == 123
+    assert seen == [("en", "speechify:simba-3.5:harper_32")]    # cap per lingua della voce
 
 
 def test_sample_rate_from_registry():
@@ -67,13 +71,13 @@ def test_estimate_dispatch_passes_each_engine_its_signature(monkeypatch):
     monkeypatch.setattr(voxcpm_tts, "estimate_book_cost", lambda *a, **k: calls.append(("v", a, k)) or {"v": 1})
     chs = [types.SimpleNamespace(text="x")]
     assert tts_engines.estimate("gemini", chs, "gemini:flash31:Zephyr", language="fr", rate_pct="+10%") == {"g": 1}
-    assert tts_engines.estimate("speechify", chs, language="it") == {"s": 1}      # solo inglese
+    assert tts_engines.estimate("speechify", chs, language="it") == {"s": 1}      # multilingue dal 3.5
     assert tts_engines.estimate("voxcpm", chs, language="de") == {"v": 1}
     assert tts_engines.estimate("voxcpm", chs) == {"v": 1}
     assert tts_engines.estimate("voxcpm", chs, language="it", strip_round=False) == {"v": 1}
     strip = {"strip_round": True, "strip_square": True}            # default: parentesi non lette
     assert calls == [("g", (chs, "gemini:flash31:Zephyr"), {"language": "fr", "rate_pct": "+10%", **strip}),
-                     ("s", (chs,), {"language": "en", **strip}),
+                     ("s", (chs,), {"language": "it", **strip}),
                      ("v", (chs,), {"language": "de", **strip}),
                      ("v", (chs,), {"language": "it", **strip}),
                      ("v", (chs,), {"language": "it", "strip_round": False, "strip_square": True})]
@@ -89,7 +93,7 @@ def test_no_direct_estimate_dispatch_left_in_app_and_engine():
     # i rami combinati di /api/optimize passano dal dispatcher via _combined_tts_estimate;
     # i motori a listino per carattere (VoxCPM, batch) col nome dal registro
     calls = re.findall(r'tts_engines\.estimate\(|_combined_tts_estimate\(["_]', src)
-    assert len(calls) >= 14
+    assert len(calls) >= 13    # 01/12/2026: il ramo combinato Speechify confluito in quello a caratteri
     assert inspect.getsource(ge).count('_tts_engines.estimate(') == 3         # auto-gen: stima mancante
 
 

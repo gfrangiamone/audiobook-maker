@@ -9,7 +9,7 @@ import audiobook_app
 import routes_admin_audit
 
 
-VOICE = "speechify:simba-3.2:harper_32"
+VOICE = "speechify:simba-3.5:harper_32"
 
 
 class _Info:
@@ -51,7 +51,7 @@ def test_write_speechify_audit_completed(tmp_path, monkeypatch):
     metered = 120_000
     job = {
         "speechify_actual": {"chars": 118_000, "billable_chars": metered,
-                             "audio_seconds": 640.0, "model_key": "simba-3.2"},
+                             "audio_seconds": 640.0, "model_key": "simba-3.5"},
         "payment": {"total_eur": 2.0, "method": "paypal", "token": "ORDER-123456789"},
         "rate": "+0%",
     }
@@ -61,7 +61,7 @@ def test_write_speechify_audit_completed(tmp_path, monkeypatch):
     recs = list(gemini_cost_audit.iter_records(outcome="completed"))
     rec = next(r for r in recs if r.get("job_id") == "Jspe")
     assert rec["provider"] == "speechify"
-    assert rec["model_key"] == "simba-3.2"
+    assert rec["model_key"] == "simba-3.5"
     assert rec["billable_chars"] == metered
     assert rec["user_price_eur_charged"] == 2.0
     # costo provider = cost_usd * usd_eur_rate, > 0 per 120k char
@@ -71,9 +71,9 @@ def test_write_speechify_audit_completed(tmp_path, monkeypatch):
     assert rec["user_price_eur_should_have_been"] == round(price["user_price_eur"], 2)
     # token mascherato, mai in chiaro
     assert rec["payment_token_short"] == "ORDER-12..."
-    # filtro per modello simba-3.2 lo intercetta
+    # filtro per modello simba-3.5 lo intercetta
     assert any(r.get("job_id") == "Jspe"
-               for r in gemini_cost_audit.iter_records(model="simba-3.2"))
+               for r in gemini_cost_audit.iter_records(model="simba-3.5"))
 
 
 def test_write_speechify_audit_cost_est_from_estimate(tmp_path, monkeypatch):
@@ -85,7 +85,7 @@ def test_write_speechify_audit_cost_est_from_estimate(tmp_path, monkeypatch):
         [type("C", (), {"text": "a" * 121_000})()], language="en")
     job = {
         "speechify_actual": {"chars": 118_000, "billable_chars": metered,
-                             "audio_seconds": 640.0, "model_key": "simba-3.2"},
+                             "audio_seconds": 640.0, "model_key": "simba-3.5"},
         "payment": {"total_eur": 2.0, "method": "paypal", "token": "ORDER-123456789"},
         "speechify_estimate": est,
         "rate": "+0%",
@@ -103,7 +103,7 @@ def test_write_speechify_audit_cost_est_zero_without_estimate(tmp_path, monkeypa
     monkeypatch.setattr(gemini_cost_audit, "_DATA_DIR", tmp_path)
     job = {
         "speechify_actual": {"chars": 5000, "billable_chars": 5000,
-                             "audio_seconds": 30.0, "model_key": "simba-3.2"},
+                             "audio_seconds": 30.0, "model_key": "simba-3.5"},
         "payment": {"total_eur": 1.5, "method": "voucher", "token": "V-ABCDEF"},
         "rate": "+0%",
     }
@@ -116,7 +116,7 @@ def test_write_speechify_audit_cost_est_zero_without_estimate(tmp_path, monkeypa
 def test_write_speechify_audit_skips_non_speechify_voice(tmp_path, monkeypatch):
     monkeypatch.setattr(gemini_cost_audit, "_DATA_DIR", tmp_path)
     job = {"speechify_actual": {"chars": 10, "billable_chars": 10,
-                                "audio_seconds": 1.0, "model_key": "simba-3.2"}}
+                                "audio_seconds": 1.0, "model_key": "simba-3.5"}}
     generation_engine._write_speechify_audit(
         "Jgem", job, "gemini:flash31:Zephyr", "en", "completed")
     assert list(gemini_cost_audit.iter_records()) == []
@@ -126,7 +126,7 @@ def test_write_speechify_audit_refunded_outcome(tmp_path, monkeypatch):
     monkeypatch.setattr(gemini_cost_audit, "_DATA_DIR", tmp_path)
     job = {
         "speechify_actual": {"chars": 5000, "billable_chars": 5000,
-                             "audio_seconds": 30.0, "model_key": "simba-3.2"},
+                             "audio_seconds": 30.0, "model_key": "simba-3.5"},
         "payment": {"total_eur": 1.5, "method": "voucher", "token": "V-ABCDEF"},
         "rate": "+0%",
     }
@@ -158,7 +158,7 @@ def test_running_speechify_job_appears_in_live_records(monkeypatch):
         "voice": VOICE,
         "info": _Info(),
         "speechify_actual": {"chars": 40_000, "billable_chars": 40_000,
-                             "audio_seconds": 200.0, "model_key": "simba-3.2"},
+                             "audio_seconds": 200.0, "model_key": "simba-3.5"},
         "payment": {"total_eur": 0.9, "method": "paypal"},
         "rate": "+0%",
     }
@@ -166,7 +166,7 @@ def test_running_speechify_job_appears_in_live_records(monkeypatch):
     try:
         rows = routes_admin_audit._synth_running_gemini_audit_records()
         row = next(r for r in rows if r.get("job_id") == jid)
-        assert row["model_key"] == "simba-3.2"
+        assert row["model_key"] == "simba-3.5"
         assert row["outcome"] == "running"
         assert row["chars_total"] == 40_000
         assert row["user_price_eur_charged"] == 0.9

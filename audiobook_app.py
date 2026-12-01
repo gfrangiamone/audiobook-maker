@@ -89,7 +89,7 @@ except ImportError:
     gemini_tts = None
     print("[startup] gemini_tts module not available (google-genai not installed)")
 
-#  -  -  Speechify Simba-3.2 (PREMIUM, solo inglese)  -  opzionale  -  -
+#  -  -  Speechify Simba 3.5 (PREMIUM, multilingua)  -  opzionale  -  -
 import speechify_tts
 
 #  -  -  VoxCPM2 (voci inventate via RunPod, catalogo importato)  -  opzionale  -  -
@@ -659,7 +659,7 @@ ABM_SHARE_UPLOAD_TTL_SEC = env_int("ABM_SHARE_UPLOAD_TTL_SEC", 3600)
 #   le voci Gemini hanno cost-per-char piu' alto e RPM/RPD piu' restrittive.
 MAX_TEXT_CHARS = env_int("ABM_MAX_TEXT_CHARS", 1500000)
 MAX_GEMINI_TEXT_CHARS = env_int("ABM_MAX_GEMINI_TEXT_CHARS", 800000)
-# Voci Speechify (PREMIUM, solo inglese): stesso cap di Gemini per default,
+# Voci Speechify (PREMIUM): stesso cap di Gemini per default,
 # override indipendente disponibile.
 MAX_SPEECHIFY_TEXT_CHARS = env_int("ABM_MAX_SPEECHIFY_TEXT_CHARS", MAX_GEMINI_TEXT_CHARS)
 # Cap caratteri VoxCPM. Allineato a quello Speechify: il limite non e' del
@@ -765,10 +765,10 @@ def _max_text_chars_for_voice(voice):
     MAX_VOXCPM_TEXT_CHARS, altrimenti MAX_TEXT_CHARS."""
     if _is_gemini_voice(voice):
         return MAX_GEMINI_TEXT_CHARS
-    if tts_engines.engine_for_voice(voice) in tts_engines.MULTILINGUAL_CHAR_PRICED:
-        return MAX_VOXCPM_TEXT_CHARS
     if _is_speechify_voice(voice):
         return MAX_SPEECHIFY_TEXT_CHARS
+    if tts_engines.engine_for_voice(voice) in tts_engines.MULTILINGUAL_CHAR_PRICED:
+        return MAX_VOXCPM_TEXT_CHARS
     return MAX_TEXT_CHARS
 
 
@@ -2651,10 +2651,10 @@ async def _fetch_voices():
         except Exception as e:
             print(f"Error merging Gemini voices: {e}")
 
-    # 3. Speechify Simba-3.2 (Optional, solo inglese) — gated su API key.
+    # 3. Speechify Simba 3.5 (opzionale) — gated su chiave, tariffa e catalogo.
     if speechify_tts.is_available():
         try:
-            spx_dict = speechify_tts.get_voices()  # -> {"en": [entry, ...]}
+            spx_dict = speechify_tts.get_voices()  # -> {"it": [entry, ...], ...}
             for lc_short, v_list in spx_dict.items():
                 if lc_short not in languages:
                     languages[lc_short] = {
@@ -2801,8 +2801,8 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
 def _voice_public_label(voice):
     """Nome voce presentabile all'utente (mai il nome del provider AI/TTS,
     regola UI): 'it-IT-IsabellaNeural' -> 'Isabella', 'gemini:flash31:Zephyr'
-    -> 'Zephyr', 'voxcpm:v2:it-IT/Stefano' -> 'Stefano', 'speechify:...:harper_32'
-    -> 'harper_32'. Una voce campionata (voxcpm:mine:<token>) diventa la
+    -> 'Zephyr', 'voxcpm:v2:it-IT/Stefano' -> 'Stefano', 'speechify:...:benedetta-agent'
+    -> 'Benedetta'. Una voce campionata (voxcpm:mine:<token>) diventa la
     generica 'your voice': il token e' un segreto, non un nome da mostrare.
     Usata dallo storico account (accounts.record_job/_apply_account_to_job),
     mai dal log (li' resta _voice_for_log). Non solleva mai."""
@@ -2818,10 +2818,10 @@ def _voice_public_label(voice):
                 return voice_name
             except Exception:
                 return v.rsplit(":", 1)[-1]
+        if _is_speechify_voice(v):
+            return speechify_tts.display_name(v)
         if tts_engines.engine_for_voice(v) in tts_engines.MULTILINGUAL_CHAR_PRICED:
             return v.rsplit("/", 1)[-1] if "/" in v else v.rsplit(":", 1)[-1]
-        if _is_speechify_voice(v):
-            return v.rsplit(":", 1)[-1]
         if ":" in v:
             # Provider ignoto: ultimo segmento, mai il nome del modello/provider
             # che puo' comparire in un id a 3+ segmenti (es. 'foo:model:voice').
@@ -2840,7 +2840,7 @@ def _voice_public_label(voice):
 def _voice_plan_info(voice):
     """(engine, model_key) per lo storico account: `engine` e' il piano
     ('standard' = voci gratuite, 'premium' = voci a pagamento), `model_key` e'
-    la chiave del modello premium ('flash31', 'simba-3.2',
+    la chiave del modello premium ('flash31', 'simba-3.5',
     'voxcpm'), vuota per le voci standard. E' un identificatore interno: la
     pagina account lo traduce nella stessa etichetta che il selettore voci
     mostra all'utente. Non solleva: su voce ignota torna ('', '')."""
@@ -4066,7 +4066,7 @@ def api_preview_audio(job_id):
     if not job_id:
         return jsonify({"error": "Job non trovato"}), 404
     voice = request.args.get("voice", "it-IT-IsabellaNeural")
-    if tts_engines.engine_for_voice(voice) in tts_engines.MULTILINGUAL_CHAR_PRICED:
+    if tts_engines.engine_for_voice(voice) in tts_engines.NO_PREVIEW:
         # §5.2: per VoxCPM l'anteprima e' sostituita dall'ascolto del campione
         # (/api/voice_sample). Un'anteprima costerebbe l'accensione di un
         # worker — circa tre minuti e il prezzo di un capitolo — per pochi
@@ -5193,12 +5193,10 @@ def api_generate():
                 "chars_selected": _sel_chars_pre,
                 "chars_limit": _max_chars_pre,
             }), 413
-        # VoxCPM e Pocket leggono libri in piu' lingue: stessa priorita' UI >
-        # metadata > "it" usata da /api/combined_estimate, altrimenti la stima
-        # qui e quella vista dal client divergerebbero. Speechify e' solo
-        # inglese: gen_lang="en" per coerenza con l'audit e con la stima.
-        lang_pre = (_direct_eng.only_language
-                    or _i18n.norm_lang(data.get("lang"))
+        # Motori a caratteri in piu' lingue: stessa priorita' UI > metadata >
+        # "it" usata da /api/combined_estimate, altrimenti la stima qui e
+        # quella vista dal client divergerebbero.
+        lang_pre = (_i18n.norm_lang(data.get("lang"))
                     or _i18n.norm_lang(getattr(info_pre, "language", ""))
                     or "it")
         job["gen_lang"] = lang_pre
@@ -6888,25 +6886,8 @@ def api_combined_estimate():
             "rate_step": rate_step,
         }
 
-    speechify_eur = 0.0
-    speechify_breakdown = {}
-    if _is_speechify_voice(voice_id):
-        try:
-            est_spx = tts_engines.estimate("speechify", chs, language="en", **_paren)
-        except Exception as e:
-            return jsonify({"error": f"estimate failed: {e}"}), 500
-        speechify_eur = round(est_spx["user_price_eur"], 2)
-        _premium_list_eur = round(est_spx.get("list_price_eur", 0.0), 2)
-        speechify_breakdown = {
-            "chars": est_spx["chars_total"],
-            "chars_total": est_spx["chars_total"],
-            "user_price_eur": est_spx["user_price_eur"],
-            "is_free": est_spx["is_free"],
-            "model_label": est_spx["model_label"],
-            "margin_percent": est_spx["margin_percent"],
-        }
-
-    # VoxCPM e Pocket: chiavi `<motore>_eur` e `<motore>_breakdown`.
+    # Motori a caratteri (VoxCPM, Pocket, Speechify): chiavi `<motore>_eur` e
+    # `<motore>_breakdown`.
     multi_eur = dict.fromkeys(tts_engines.MULTILINGUAL_CHAR_PRICED, 0.0)
     multi_breakdown = {name: {} for name in tts_engines.MULTILINGUAL_CHAR_PRICED}
     _multi = tts_engines.engine_for_voice(voice_id)
@@ -6965,7 +6946,7 @@ def api_combined_estimate():
             "floored": _lp["floored"],
         }
 
-    total = round(gemini_eur + speechify_eur + sum(multi_eur.values()) + llm_eur, 2)
+    total = round(gemini_eur + sum(multi_eur.values()) + llm_eur, 2)
     # Quota gratuita cumulativa per client: sul listino (TTS premium + quota LLM
     # combinata), non sul prezzo gia' azzerato sotto soglia. Sola lettura: qui
     # non si consuma nulla.
@@ -7001,15 +6982,12 @@ def api_combined_estimate():
             total,
         )
     # Soglia gratuita coerente con l'engine premium attivo: /api/generate applica
-    # ABM_SPEECHIFY_FREE_THRESHOLD_EUR sul ramo Speechify e
-    # ABM_GEMINI_FREE_THRESHOLD_EUR altrove. Se qui usassimo sempre quella Gemini,
-    # un totale Speechify compreso tra le due soglie (soglia Speechify < Gemini)
-    # risulterebbe is_free lato UI ma verrebbe respinto con 402 dal backend, con il
-    # job bloccato a 0% (nessun payment token inviato). Vedi incidente 402 Speechify.
+    # la soglia del motore (free_quota._premium_threshold_eur). Se qui usassimo
+    # sempre quella Gemini, un totale compreso tra le due soglie risulterebbe
+    # is_free lato UI ma verrebbe respinto con 402 dal backend, con il job
+    # bloccato a 0% (nessun payment token inviato). Vedi incidente 402 Speechify.
     if _multi in multi_eur:
         threshold = free_quota._premium_threshold_eur(voice_id)
-    elif _is_speechify_voice(voice_id):
-        threshold = speechify_tts.free_threshold_eur()
     elif _is_gemini_voice(voice_id):
         threshold = gemini_tts.FREE_THRESHOLD_EUR if gemini_tts is not None else 0.50
     else:
@@ -7052,9 +7030,7 @@ def api_combined_estimate():
 
     return jsonify({
         "gemini_eur": gemini_eur,
-        "speechify_eur": speechify_eur,
-        "voxcpm_eur": multi_eur["voxcpm"],
-        "pocket_eur": multi_eur["pocket"],
+        **{f"{name}_eur": eur for name, eur in multi_eur.items()},
         "llm_eur": llm_eur,
         "total_eur": total,
         "ai_opt_no_extra_cost": ai_opt_no_extra_cost,
@@ -7070,9 +7046,7 @@ def api_combined_estimate():
         "threshold_eur": threshold,
         "rate_step": rate_step,
         "gemini_breakdown": gemini_breakdown,
-        "speechify_breakdown": speechify_breakdown,
-        "voxcpm_breakdown": multi_breakdown["voxcpm"],
-        "pocket_breakdown": multi_breakdown["pocket"],
+        **{f"{name}_breakdown": bd for name, bd in multi_breakdown.items()},
         "llm_breakdown": llm_breakdown,
         "gemini_overloaded": overload_info is not None,
         "gemini_overload_info": overload_info,
@@ -7174,15 +7148,6 @@ def api_paypal_create_order_gemini():
         gemini_eur = round(est["user_price_eur"], 2)
         _premium_list_eur = round(est.get("list_price_eur", 0.0), 2)
 
-    speechify_eur = 0.0
-    if _is_speechify_voice(voice_id):
-        try:
-            est = tts_engines.estimate("speechify", chs, language="en", **_paren)
-        except Exception as e:
-            return jsonify({"error": f"estimate failed: {e}"}), 500
-        speechify_eur = round(est["user_price_eur"], 2)
-        _premium_list_eur = round(est.get("list_price_eur", 0.0), 2)
-
     voxcpm_eur = 0.0
     _multi = tts_engines.engine_for_voice(voice_id)
     if _multi in tts_engines.MULTILINGUAL_CHAR_PRICED:
@@ -7206,7 +7171,7 @@ def api_paypal_create_order_gemini():
         # server-side amount check non produce falsi mismatch.
         llm_eur = payment.llm_price_eur(chars, is_combined=_has_premium)["due_eur"]
 
-    server_total = round(gemini_eur + speechify_eur + voxcpm_eur + llm_eur, 2)
+    server_total = round(gemini_eur + voxcpm_eur + llm_eur, 2)
     # Stesso punto di decisione di /api/combined_estimate: l'ordine PayPal deve
     # valere esattamente l'importo che il client ha visto (e che /api/generate
     # pretendera'), quota gratuita inclusa.
@@ -7499,30 +7464,20 @@ def api_optimize():
     _is_combined_gemini = (auto_generate
                            and _is_gemini_voice(data.get("voice", ""))
                            and gemini_tts is not None)
-    # Idem per le voci PREMIUM Speechify (Simba): il flusso auto_generate chiama
-    # run_generation direttamente, bypassando il preflight pagamento di
-    # /api/generate (dove il TTS Simba viene addebitato). Senza un enforcement
-    # QUI, ogni audiolibro Speechify prodotto dal wizard con costo LLM sotto
-    # soglia veniva erogato SENZA incassare la quota TTS (margine negativo).
-    _is_combined_speechify = (auto_generate
-                              and _is_speechify_voice(data.get("voice", ""))
-                              and speechify_tts.is_available())
-    # Stessa ragione del ramo Speechify sopra: il flusso auto_generate chiama
-    # run_generation direttamente e salta il preflight di /api/generate. Questo
-    # flag sopprime SOLO il gate standalone-LLM qui sotto: l'addebito vero e
-    # proprio (TTS VoxCPM + LLM) avviene nel blocco "Combined payment (LLM +
-    # VoxCPM in auto_generate flow)" piu' sotto (mirror del ramo Speechify).
-    # Prima di quel blocco, `_is_combined_voxcpm=True` senza un charge a valle
-    # lasciava passare un job VoxCPM gratis (ne' LLM ne' TTS incassati) — vedi
-    # task-10-report.md "Fix round 1".
-    # Pocket passa dallo stesso blocco (`_mname`): listino a caratteri in piu' lingue.
+    # Idem per i motori a caratteri (VoxCPM, Pocket, Speechify): il flusso
+    # auto_generate chiama run_generation direttamente e salta il preflight di
+    # /api/generate, dove il TTS viene addebitato. Questo flag sopprime SOLO
+    # il gate standalone-LLM qui sotto: l'addebito vero e proprio (TTS + LLM)
+    # avviene nel blocco "Combined payment (LLM + motore a caratteri)" piu'
+    # sotto. Senza quel blocco un audiolibro del wizard con costo LLM sotto
+    # soglia veniva erogato SENZA incassare la quota TTS (margine negativo) —
+    # vedi task-10-report.md "Fix round 1".
     _mname = tts_engines.engine_for_voice(data.get("voice", ""))
     _is_combined_voxcpm = (auto_generate
                            and _mname in tts_engines.MULTILINGUAL_CHAR_PRICED
                            and tts_engines.ENGINES[_mname].is_available())
     if (estimated_cost > LLM_FREE_THRESHOLD_EUR
-            and not _is_combined_gemini and not _is_combined_speechify
-            and not _is_combined_voxcpm):
+            and not _is_combined_gemini and not _is_combined_voxcpm):
         # Importo effettivo dovuto per l'ottimizzazione standalone: floor minimo
         # parametrico (ABM_LLM_MIN_COST_EUR). `estimated_cost` resta grezzo perche'
         # il ramo combinato piu' sotto lo somma alla quota TTS senza floor.
@@ -7795,156 +7750,15 @@ def api_optimize():
                 lang=data.get("lang", "en"), email=_consumed_email,
                 pending_kind="")
 
-    # ----- Combined payment (LLM + Speechify in auto_generate flow) -----
-    # Mirror LEAN del blocco Gemini sopra per le voci PREMIUM Simba. Un unico
-    # token (PayPal order o voucher) copre LLM + TTS Simba. Enforcement SEMPRE
+    # ----- Combined payment (LLM + motore a caratteri in auto_generate flow) -----
+    # VoxCPM, Pocket e Speechify (`_mname`, MULTILINGUAL_CHAR_PRICED). Un unico
+    # token (PayPal order o voucher) copre LLM + TTS. Enforcement SEMPRE
     # (anche senza token): il flusso auto-gen chiama run_generation diretto,
     # bypassando il preflight pagamento di /api/generate. Senza questo blocco il
-    # TTS Simba veniva regalato (margine negativo) ogni volta che la sola quota
-    # LLM cadeva sotto soglia. Speechify e' solo inglese: niente rate/lang nella
-    # stima (compute su caratteri, come /api/combined_estimate).
-    if _is_combined_speechify:
-        _combined_token_spx = (data.get("payment_token_combined")
-                               or data.get("payment_token") or "").strip()
-        # Capitoli selezionati per la generazione (stessa logica frontend
-        # combined_estimate: subset se selected_chapters, altrimenti tutti).
-        _all_chs_spx = list(getattr(info, "chapters", []) or [])
-        _sel_list_spx = _parse_selected_chapters(data.get("selected_chapters"))
-        if _sel_list_spx:
-            _by_idx_spx = {ch.index: ch for ch in _all_chs_spx}
-            _chs_for_est_spx = [_by_idx_spx[i] for i in _sel_list_spx if i in _by_idx_spx]
-        else:
-            _chs_for_est_spx = _all_chs_spx
-        try:
-            _est_spx = _combined_tts_estimate("speechify", _chs_for_est_spx, language="en",
-                                              **paren_strip_flags(data))
-            _speechify_eur_quota = round(_est_spx.get("user_price_eur", 0.0), 2)
-            _speechify_list_quota = round(_est_spx.get("list_price_eur", 0.0), 2)
-        except Exception as _e_est_spx:
-            return _combined_estimate_failed("speechify", _e_est_spx)
-        # Quota gratuita cumulativa sul LISTINO combinato (TTS + LLM).
-        _voice_spx = data.get("voice", "")
-        _quota_who_spx = _premium_quota_who(job)
-        _fq_key_spx = _free_quota_key(job_id, _voice_spx, _chs_for_est_spx, _all_chs_spx)
-        _quota_dec_spx = _premium_quota_decision(
-            _quota_who_spx, _voice_spx,
-            round(_speechify_list_quota + estimated_cost, 2), _fq_key_spx,
-            book_chars=_free_quota_book_chars(info, _all_chs_spx),
-        )
-        _expected_total_spx = _quota_dec_spx["due_eur"]
-        _threshold_spx = _quota_dec_spx["threshold_eur"]
-        # Consumo immediato solo a quota attiva (vedi ramo Gemini sopra).
-        _fq_consumed_spx = False
-        if _quota_dec_spx["is_free"] and free_quota.limit_eur() > 0:
-            try:
-                free_quota.consume(_quota_who_spx,
-                                   _quota_dec_spx["list_total_eur"], _fq_key_spx)
-                job["free_quota_key"] = _fq_key_spx
-                _fq_consumed_spx = True
-            except Exception as _fq_err_spx:
-                print(f"[{job_id}] free_quota consume failed (non-fatal): {_fq_err_spx}")
-        _free_quota_log(job_id, _quota_dec_spx, charged=_fq_consumed_spx)
-        if not _quota_dec_spx["is_free"]:
-            if not _combined_token_spx:
-                if _quota_dec_spx["quota_exhausted"]:
-                    try:
-                        _log_activity(job_id, job.get("original_filename", ""),
-                                      "FREE_QUOTA_EXCEEDED",
-                                      client_id=job.get("client_id", ""),
-                                      client_ip=job.get("client_ip", ""),
-                                      voice=_voice_for_log(_voice_spx))
-                    except Exception:
-                        pass
-                _release_opt_claim()
-                return jsonify({
-                    "error": "Payment required for generation.",
-                    "error_code": ("free_quota_exhausted"
-                                   if _quota_dec_spx["quota_exhausted"] else "payment_required"),
-                    "total_eur": _expected_total_spx,
-                    "speechify_eur": _speechify_eur_quota,
-                    "llm_eur": estimated_cost,
-                    "threshold_eur": _threshold_spx,
-                    **free_quota.client_fields(_quota_dec_spx),
-                }), 402
-            # Validazione + consume del token combinato.
-            _consumed_spx = False
-            _consumed_method_spx = ""
-            _consumed_email_spx = ""
-            if payment.payment_info(_combined_token_spx) is not None:
-                with payment._payments_lock:
-                    _pay_spx = payment._payments.get(_combined_token_spx)
-                    if (_pay_spx and not _pay_spx.get("used") and not _pay_spx.get("pending_unfunded")
-                            and float(_pay_spx.get("amount_eur", 0)) + 0.05
-                            >= _expected_total_spx):
-                        _pay_spx["used"] = True
-                        _pay_spx["used_at"] = time.time()
-                        _pay_spx["used_job_id"] = job_id
-                        _consumed_method_spx = "paypal"
-                        _consumed_email_spx = _pay_spx.get("email", "") or ""
-                        _consumed_spx = True
-                if _consumed_spx:
-                    _save_payments()
-            elif payment.voucher_info(_combined_token_spx) is not None:
-                try:
-                    payment._voucher_consume(_combined_token_spx, _expected_total_spx,
-                                             job_id=job_id, service="speechify",
-                                             account_id=routes_account.current_account_id())
-                    _v_spx = payment.voucher_info(_combined_token_spx) or {}
-                    _consumed_method_spx = "voucher"
-                    _consumed_email_spx = _v_spx.get("email", "") or ""
-                    _consumed_spx = True
-                except ValueError as _vc_err_spx:
-                    print(f"[{job_id}] combined voucher consume failed: {_vc_err_spx}")
-            if not _consumed_spx:
-                print(f"[{job_id}] combined payment token "
-                      f"{_combined_token_spx[:12]}... not consumable "
-                      f"(expected_total={_expected_total_spx:.2f}€) -> 402")
-                _release_opt_claim()
-                return jsonify({
-                    "error": "Invalid or already-used payment token.",
-                    "error_code": "invalid_payment",
-                }), 402
-            # Stash payment per audit Speechify (_write_speechify_audit legge
-            # job["payment"]["total_eur"]) + refund su cancel/error. total_eur =
-            # quota Simba (la quota LLM e' in payment["llm_eur"]).
-            job["payment"] = {
-                "token": _combined_token_spx,
-                # Pagato meno quota AI: comprende il floor premium quando la
-                # quota gratuita e' esaurita (la stima TTS sotto soglia e' 0).
-                "total_eur": generation_engine._tts_share_eur(
-                    _expected_total_spx, estimated_cost),
-                "method": _consumed_method_spx,
-                "ts": time.time(),
-                "speechify_est": _est_spx,
-                "llm_eur": float(estimated_cost),
-                "source": "combined_optimize_autogen",
-            }
-            _note_acquisition(job)
-            job["payment_token"] = _combined_token_spx
-            job["payment_type"] = _consumed_method_spx
-            job["payment_email"] = _consumed_email_spx
-            job["payment_amount_eur"] = _expected_total_spx
-            # Snapshot stima pre-LLM: allinea i campi *_est dell'audit al prezzo
-            # lockato in payment["total_eur"] (come per Gemini).
-            job["speechify_estimate"] = _est_spx
-            print(f"[{job_id}] combined payment consumed at /api/optimize: "
-                  f"speechify={_speechify_eur_quota:.2f}€ + llm={estimated_cost:.2f}€ "
-                  f"= {_expected_total_spx:.2f}€ ({_consumed_method_spx})")
-            # Batch implicito per job PAGATO (vedi ramo Gemini sopra).
-            _register_paid_job_batch(
-                job_id, job, _combined_token_spx, engine="Speechify",
-                lang=data.get("lang", "en"), email=_consumed_email_spx,
-                pending_kind="")
-
-    # ----- Combined payment (LLM + VoxCPM in auto_generate flow) -----
-    # Mirror LEAN del blocco Speechify sopra per le voci VoxCPM. Un unico
-    # token (PayPal order o voucher) copre LLM + TTS VoxCPM. Enforcement SEMPRE
-    # (anche senza token): il flusso auto-gen chiama run_generation diretto,
-    # bypassando il preflight pagamento di /api/generate. Senza questo blocco il
-    # TTS VoxCPM veniva regalato (margine negativo) ogni volta che la sola quota
+    # TTS veniva regalato (margine negativo) ogni volta che la sola quota
     # LLM cadeva sotto soglia — vedi task-10-report.md "Fix round 1". Lingua:
     # stessa priorita' di /api/combined_estimate e del ramo Gemini sopra
-    # (UI > metadata libro > "it"), non fissa come per Speechify (solo inglese).
+    # (UI > metadata libro > "it").
     if _is_combined_voxcpm:
         _combined_token_vox = (data.get("payment_token_combined")
                                or data.get("payment_token") or "").strip()

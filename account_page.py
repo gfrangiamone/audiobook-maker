@@ -148,7 +148,8 @@ def _fmt_date(epoch):
 _MODEL_LABEL_KEYS = {
     "flash31": "model_flash31",
     "flash38": "model_flash38",
-    "simba-3.2": "model_simba",
+    "simba-3.2": "model_simba",   # job storici, prima di Simba 3.5
+    "simba-3.5": "model_simba35",
     "voxcpm": "model_voxcpm",
     "pocket": "model_pocket",
 }
