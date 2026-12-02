@@ -170,6 +170,9 @@ def test_standard_voice_without_replacement_writes_silence(edge, tmp_path, monke
     edge["dead"].add("cs-CZ-VlastaNeural")
     monkeypatch.setattr(edge_engine, "_voice_catalog",
                         [v for v in CATALOG if v["ShortName"] == "cs-CZ-VlastaNeural"])
+    # Catalogo senza alcun ripiego: niente voci fuori elenco (le Multilingual
+    # fr/de sarebbero un ripiego valido, come in prod le en-US).
+    monkeypatch.setenv("ABM_EDGE_UNLISTED_VOICES", "0")
     assert _call("cs-CZ-VlastaNeural", tmp_path) is False
     assert edge["calls"] == ["cs-CZ-VlastaNeural"] * N
     assert len(edge["silences"]) == 1

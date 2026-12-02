@@ -2591,7 +2591,9 @@ async def _fetch_voices():
     try:
         import edge_tts
         vman = await edge_tts.VoicesManager.create()
-        edge_list = vman.voices
+        # Piu' le voci che Microsoft non elenca piu' ma serve ancora (fr-FR,
+        # de-DE dal 02/12/2026), finche' il controllo periodico le trova vive.
+        edge_list = edge_engine.with_unlisted(vman.voices)
     except Exception as e:
         print(f"Error fetching Edge voices: {e}")
         edge_list = []
@@ -8891,6 +8893,9 @@ def _ensure_background_threads():
     # Inserti dei libri gratuiti superati (testo o modello cambiati): rifatti
     # subito, non al primo libro della lingua.
     free_intro.start_refresh()
+    # Voci edge fuori elenco: provate ogni ABM_EDGE_UNLISTED_PROBE_HOURS, una
+    # voce spenta esce da /api/voices (e una tornata rientra).
+    edge_engine.start_unlisted_probe(_invalidate_voices_cache)
     # Rientro automatico su Cloudflare: il sorvegliante delle sonde. Parte
     # sempre che gemini_tts sia caricato, anche senza failover in corso - e'
     # lui a notare quello che un riavvio ha trovato gia' aperto sul disco.

@@ -350,13 +350,17 @@ _catalog_failed_at = 0.0
 
 
 async def _edge_voice_catalog():
-    """Catalogo voci edge-tts, scaricato una volta per processo ([] se non raggiungibile)."""
+    """Catalogo voci edge-tts, scaricato una volta per processo ([] se non
+    raggiungibile), con le voci fuori elenco ancora vive (`with_unlisted`)."""
     global _voice_catalog, _catalog_failed_at
+    # `with_unlisted` prende _fallback_lock (non rientrante): mai sotto il lock.
     with _fallback_lock:
-        if _voice_catalog is not None:
-            return _voice_catalog
-        if time.time() - _catalog_failed_at < _EDGE_CATALOG_RETRY_SEC:
-            return []
+        cached = _voice_catalog
+        failed_recently = time.time() - _catalog_failed_at < _EDGE_CATALOG_RETRY_SEC
+    if cached is not None:
+        return with_unlisted(cached)
+    if failed_recently:
+        return []
     try:
         voices = await asyncio.wait_for(edge_tts.list_voices(), timeout=EDGE_TTS_CHUNK_TIMEOUT)
     except Exception as e:  # noqa: BLE001 - senza catalogo niente ripiego: resta il silenzio
@@ -366,7 +370,154 @@ async def _edge_voice_catalog():
         return []
     with _fallback_lock:
         _voice_catalog = list(voices or [])
-        return _voice_catalog
+        cached = _voice_catalog
+    return with_unlisted(cached)
+
+
+# --- Voci tolte dall'elenco di Microsoft ma ancora servite -------------------
+# 02/12/2026: `list_voices()` non elenca piu' le voci storiche di fr-FR e de-DE
+# (al loro posto Yves/Yvette e Christoph/Tanja), ma tutte e undici
+# sintetizzano ancora. Feedback di un utente francese: «remettre les voix de
+# Rémi et Vivienne». Le si rimette in catalogo finche' rispondono: un
+# controllo ogni `ABM_EDGE_UNLISTED_PROBE_HOURS` ore (48) le prova con una
+# frase e toglie quelle che non danno audio; una voce tornata a rispondere
+# rientra. Solo NoAudioReceived a ogni tentativo conta come voce spenta: un
+# 403/429/timeout e' della rete e lascia lo stato com'era. I libri gia' in
+# corso su una voce spenta passano al ripiego (`_fallback_voice`).
+# `ABM_EDGE_UNLISTED_VOICES=0` le toglie tutte senza toccare il codice.
+_UNLISTED_VOICES = (
+    # (locale, nome, genere, multilingual)
+    ("fr-FR", "Denise", "Female", False),
+    ("fr-FR", "Eloise", "Female", False),
+    ("fr-FR", "Henri", "Male", False),
+    ("fr-FR", "Remy", "Male", True),
+    ("fr-FR", "Vivienne", "Female", True),
+    ("de-DE", "Amala", "Female", False),
+    ("de-DE", "Conrad", "Male", False),
+    ("de-DE", "Katja", "Female", False),
+    ("de-DE", "Killian", "Male", False),
+    ("de-DE", "Florian", "Male", True),
+    ("de-DE", "Seraphina", "Female", True),
+)
+_UNLISTED_LOCALE_NAMES = {"fr-FR": "French (France)", "de-DE": "German (Germany)"}
+_UNLISTED_PROBE_TEXT = {"fr": "Bonjour, ceci est un essai de voix.",
+                        "de": "Guten Tag, dies ist ein Stimmtest."}
+_UNLISTED_PROBE_ATTEMPTS = 3
+_unlisted_dead = set()          # ShortName delle voci fuori elenco spente
+
+
+def _unlisted_record(locale, name, gender, multilingual):
+    """Record nella forma di `edge_tts.list_voices()`."""
+    stem = name + ("Multilingual" if multilingual else "")
+    return {
+        "Name": f"Microsoft Server Speech Text to Speech Voice ({locale}, {stem}Neural)",
+        "ShortName": f"{locale}-{stem}Neural",
+        "Gender": gender,
+        "Locale": locale,
+        "LocaleName": _UNLISTED_LOCALE_NAMES.get(locale, locale),
+        "FriendlyName": (f"Microsoft {stem} Online (Natural) - "
+                         f"{_UNLISTED_LOCALE_NAMES.get(locale, locale)}"),
+        "Status": "GA",
+    }
+
+
+def _unlisted_enabled():
+    return env_str("ABM_EDGE_UNLISTED_VOICES", "1") != "0"
+
+
+def unlisted_probe_sec():
+    """Intervallo fra due controlli delle voci fuori elenco; 0 = nessun controllo."""
+    return max(0, env_int("ABM_EDGE_UNLISTED_PROBE_HOURS", 48)) * 3600
+
+
+def with_unlisted(voices):
+    """`voices` (lista di `list_voices()`) piu' le voci fuori elenco ancora
+    vive che non ci sono gia'. Una copia: la lista ricevuta non si tocca."""
+    out = list(voices or [])
+    if not _unlisted_enabled():
+        return out
+    have = {v.get("ShortName") for v in out}
+    with _fallback_lock:
+        dead = set(_unlisted_dead)
+    for rec in _UNLISTED_VOICES:
+        v = _unlisted_record(*rec)
+        if v["ShortName"] not in have and v["ShortName"] not in dead:
+            out.append(v)
+    return out
+
+
+async def _probe_voice(voice, text):
+    """True se la voce da' audio, False se Microsoft non la serve
+    (NoAudioReceived a ogni tentativo), None se la rete non ha risposto."""
+    no_audio = 0
+    rete = None
+    for _ in range(_UNLISTED_PROBE_ATTEMPTS):
+        try:
+            got = 0
+            stream = edge_tts.Communicate(text, voice).stream()
+            async for chunk in stream:
+                if chunk.get("type") == "audio":
+                    got += len(chunk.get("data") or b"")
+            if got:
+                return True
+            no_audio += 1
+        except NoAudioReceived:
+            no_audio += 1
+        except Exception as e:  # noqa: BLE001 - rete: non dice nulla sulla voce
+            rete = e
+    if no_audio == _UNLISTED_PROBE_ATTEMPTS:
+        return False
+    if rete is not None:
+        print(f"[tts] controllo {voice}: rete non disponibile ({rete})", flush=True)
+    return None
+
+
+async def probe_unlisted():
+    """Prova le voci fuori elenco e aggiorna quelle spente. Ritorna
+    (spente, tornate): le voci cambiate di stato in questo giro."""
+    spente, tornate = [], []
+    for rec in _UNLISTED_VOICES:
+        voice = _unlisted_record(*rec)["ShortName"]
+        try:
+            alive = await asyncio.wait_for(
+                _probe_voice(voice, _UNLISTED_PROBE_TEXT[rec[0][:2]]),
+                timeout=EDGE_TTS_CHUNK_TIMEOUT * _UNLISTED_PROBE_ATTEMPTS)
+        except asyncio.TimeoutError:
+            alive = None
+        with _fallback_lock:
+            if alive is False and voice not in _unlisted_dead:
+                _unlisted_dead.add(voice)
+                spente.append(voice)
+            elif alive is True and voice in _unlisted_dead:
+                _unlisted_dead.discard(voice)
+                tornate.append(voice)
+    return spente, tornate
+
+
+def start_unlisted_probe(on_change, first_delay_sec=300):
+    """Thread daemon che lancia `probe_unlisted` dopo `first_delay_sec` e poi
+    ogni `unlisted_probe_sec()`; `on_change()` quando una voce cambia stato
+    (la app ci invalida la cache di /api/voices)."""
+    if not _unlisted_enabled() or unlisted_probe_sec() <= 0:
+        return
+
+    def _run():
+        time.sleep(first_delay_sec)
+        while True:
+            try:
+                spente, tornate = asyncio.run(probe_unlisted())
+                if spente or tornate:
+                    print(f"[tts] voci fuori elenco: spente {spente or '-'}, "
+                          f"tornate {tornate or '-'}", flush=True)
+                    on_change()
+                else:
+                    print(f"[tts] voci fuori elenco: nessun cambio "
+                          f"({len(_UNLISTED_VOICES) - len(_unlisted_dead)} vive)", flush=True)
+            except Exception as e:  # noqa: BLE001 - il controllo dopo ci riprova
+                print(f"[tts] controllo voci fuori elenco non riuscito: {e}", flush=True)
+            time.sleep(unlisted_probe_sec())
+
+    threading.Thread(target=_run, daemon=True, name="edge-unlisted-probe").start()
 
 
 def _pick_standard_voice(voice, catalog):
