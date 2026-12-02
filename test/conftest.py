@@ -35,6 +35,9 @@ for _k in LIVE_SERVICE_ENV:
 # Chi prova la tariffa spenta la toglie da se'.
 os.environ["ABM_SIMBA35_RATE_EUR_PER_MCHAR"] = "20"
 os.environ.pop("ABM_SIMBA35_COST_USD_PER_MCHAR", None)
+# Il controllo periodico delle voci edge fuori elenco sintetizza dalla rete:
+# nei test non parte (chi prova il default lo toglie da se').
+os.environ["ABM_EDGE_UNLISTED_PROBE_HOURS"] = "0"
 
 import routes_admin_logs  # noqa: E402  (dopo la pulizia: payment legge l'env all'import)
 

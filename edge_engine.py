@@ -501,8 +501,12 @@ def start_unlisted_probe(on_change, first_delay_sec=300):
     if not _unlisted_enabled() or unlisted_probe_sec() <= 0:
         return
 
+    # Event.wait e non time.sleep: un test che spegne time.sleep non deve
+    # trasformare il thread in un giro a vuoto sulla rete.
+    _attesa = threading.Event()
+
     def _run():
-        time.sleep(first_delay_sec)
+        _attesa.wait(first_delay_sec)
         while True:
             try:
                 spente, tornate = asyncio.run(probe_unlisted())
@@ -515,7 +519,7 @@ def start_unlisted_probe(on_change, first_delay_sec=300):
                           f"({len(_UNLISTED_VOICES) - len(_unlisted_dead)} vive)", flush=True)
             except Exception as e:  # noqa: BLE001 - il controllo dopo ci riprova
                 print(f"[tts] controllo voci fuori elenco non riuscito: {e}", flush=True)
-            time.sleep(unlisted_probe_sec())
+            _attesa.wait(max(unlisted_probe_sec(), 3600))
 
     threading.Thread(target=_run, daemon=True, name="edge-unlisted-probe").start()
 
