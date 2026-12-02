@@ -25,6 +25,9 @@ def _voucher(services=None, amount=10.0, email="svc@x.it"):
     ("voxcpm:v2:it-IT/Stefano", "voxcpm"),
     ("voxcpm:mine:abc", "voxcpm"),
     ("pocket:v1:it-IT/Stefano", "pocket"),
+    # Il batch VoxCPM e' lo stesso modello «ABM TTS (batch)»: chiave "pocket".
+    ("voxcpm:batch:v2:it-IT/Stefano", "pocket"),
+    ("voxcpm:batch:mine:abc", "pocket"),
     ("it-IT-IsabellaNeural", ""),
     ("", ""),
 ])

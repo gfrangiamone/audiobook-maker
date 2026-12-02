@@ -21,7 +21,9 @@ from env_utils import env_str
 from voice_utils import POCKET_VOICE_PREFIX
 
 MODEL_ID = "v1"                         # la chiave modello nel voice id
-MODEL_LABEL = "ABM TTS (batch)"  # etichetta del selettore MODELLO
+# Etichetta del selettore MODELLO: quella del modello batch, chiunque lo serva
+# (`voice_utils.batch_engine`).
+MODEL_LABEL = voxcpm_catalog.BATCH_MODEL_LABEL
 _ID_PREFIX = f"{POCKET_VOICE_PREFIX}{MODEL_ID}:"
 # Lingue che il worker sa leggere (un modello Pocket per lingua).
 LANGUAGES = ("it", "en", "es", "fr", "de", "pt", "nl")

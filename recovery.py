@@ -32,7 +32,7 @@ import voice_clone
 import voxcpm_tts
 from env_utils import env_bool, env_int
 from text_reflow import expand_book_abbreviations, paren_strip_flags
-from voice_utils import is_gemini_voice as _is_gemini_voice
+from voice_utils import is_cloned_voice, is_gemini_voice as _is_gemini_voice
 
 _cfg = {}
 _jobs_lock = None
@@ -187,7 +187,7 @@ def _recovery_generate_gate(job_id, rec, info):
     elif eng.name == "voxcpm":
         if voxcpm_tts is None:
             raise _RecoveryRejected("modulo voxcpm_tts non disponibile")
-        if voice.startswith(voice_clone.VOICE_ID_PREFIX):
+        if is_cloned_voice(voice):
             # Stesso ruling di /api/generate: locale del DESCRITTORE (non
             # della voce, altrimenti il confronto sarebbe tautologico) - ''
             # se il descrittore non lo porta, resta il solo confronto lingua.
@@ -195,7 +195,7 @@ def _recovery_generate_gate(job_id, rec, info):
             _err = voice_clone.check_use(voice, (rec.get("client_id") or "").strip(), lang, _vc_locale)
             if _err:
                 raise _RecoveryRejected(f"voce campione non usabile: {_err}")
-        est = tts_engines.estimate("voxcpm", chs, language=lang, **paren)
+        est = tts_engines.estimate("voxcpm", chs, voice, language=lang, **paren)
     else:
         # Speechify e Pocket: listino a caratteri.
         est = tts_engines.estimate(eng.name, chs, language=lang, **paren)

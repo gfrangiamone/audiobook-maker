@@ -1668,20 +1668,19 @@ def _friendly_voice_name(voice):
         # 'speechify:simba-3.5:benedetta-agent' -> 'Benedetta' (nome del catalogo).
         return speechify_tts.display_name(v)
     if _is_voxcpm_voice(v) or _is_pocket_voice(v):
+        # 'voxcpm:mine:<token>' (anche 'voxcpm:batch:mine:<token>'): voce
+        # clonata dall'utente, il token non e' un nome da mostrare. Etichetta
+        # monolingua in inglese (niente traduzioni sparse): le email
+        # localizzate la traducono a valle se serve (Task 8).
+        if _is_cloned_voice(v):
+            return "Your voice"
         # 'voxcpm:v2:it-IT/Stefano', 'pocket:v1:it-IT/Chiara' -> 'Stefano',
         # 'Chiara'. Il locale serve a distinguere le voci dentro il catalogo,
         # non a chi legge l'email di consegna.
         if "/" in v:
             return v.split("/")[-1].strip()
-        # 'voxcpm:mine:<token>' -> nessuno slash: e' una voce clonata
-        # dall'utente, il token non e' un nome da mostrare. Schema ignoto (ne'
-        # v2 ne' mine) -> ultimo segmento ':' come ripiego, meglio di niente.
-        parti = v.split(":")
-        if len(parti) >= 2 and parti[1] == "mine":
-            # Etichetta monolingua in inglese (niente traduzioni sparse):
-            # le email localizzate la traducono a valle se serve (Task 8).
-            return "Your voice"
-        return parti[-1].strip()
+        # Schema ignoto -> ultimo segmento ':' come ripiego, meglio di niente.
+        return v.split(":")[-1].strip()
     if _is_gemini_voice(v):
         return v.split(":")[-1].strip()
     base = v.split("-")[-1]
@@ -1696,7 +1695,7 @@ def _premium_model_label(voice):
     if _is_pocket_voice(voice):
         return pocket_tts.MODEL_LABEL
     if _is_voxcpm_voice(voice):
-        return getattr(voxcpm_tts, "MODEL_LABEL", "") or ""
+        return voxcpm_tts.model_label(voice)
     vparts = voice.split(":")
     return _EMAIL_MODEL_LABELS.get(vparts[1], "") if len(vparts) >= 3 else ""
 
@@ -3555,11 +3554,11 @@ def run_optimization(job_id, selected_chapters=None):
             # Idem per VoxCPM: senza questa stima l'audit (_write_voxcpm_audit)
             # e il rilevatore di margine lavoravano con *_est = 0 sui job
             # auto-gen, e il tetto gratuito non aveva un listino da confrontare.
-            if (_is_voxcpm_voice(voice) and voxcpm_tts.is_available()
+            if (_is_voxcpm_voice(voice) and _tts_engines.ENGINES["voxcpm"].is_available(voice)
                     and not job.get("voxcpm_estimate")):
                 try:
-                    job["voxcpm_estimate"] = _tts_engines.estimate("voxcpm", 
-                        info.chapters,
+                    job["voxcpm_estimate"] = _tts_engines.estimate("voxcpm",
+                        info.chapters, voice,
                         language=((job.get("opt_lang") or "").lower()
                                   or _norm_lang(getattr(info, "language", ""))
                                   or "it"),
@@ -4960,7 +4959,7 @@ def _generation_tags(job, info, voice, rate, style_instruction=None, emotion=Non
             # trattini nel ramo Edge scriveva l'id intero dentro
             # `abm_language` e lasciava `abm_model` vuoto (M4B consegnati il
             # 15/09/2026 con `abm_language=voxcpm:v2:it-IT/Lorenzo`).
-            model_label = getattr(voxcpm_tts, "MODEL_LABEL", "") or model_label
+            model_label = voxcpm_tts.model_label(voice_id) or model_label
             if _is_cloned_voice(voice_id):
                 # Voce campione: non e' nel catalogo e il suo nome e' roba del
                 # proprietario. Nei tag va un'etichetta neutra, e la lingua la
@@ -5837,13 +5836,13 @@ def _write_voxcpm_audit(job_id, job, voice_id, language, outcome):
         should_have_been = 0.0
         cost_usd_mchar = 0.0
         try:
-            price = voxcpm_tts.compute_user_price_eur(chars, language)
+            price = voxcpm_tts.compute_user_price_eur(chars, language, voice_id)
             cost_usd_mchar = voxcpm_tts.cost_usd_per_mchar()
             # Costo sul lavoro fatto (anche i capitoli rifatti), dovuto sul
             # libro: vedi `tts_engines.listino_chars`.
             cost_usd = float(price.get("cost_usd", 0.0) or 0.0)
             should_have_been = float(voxcpm_tts.compute_user_price_eur(
-                _tts_engines.listino_chars(job, chars), language).get(
+                _tts_engines.listino_chars(job, chars), language, voice_id).get(
                     "user_price_eur", 0.0) or 0.0)
         except Exception:
             cost_usd = 0.0
@@ -5904,7 +5903,8 @@ def _write_voxcpm_audit(job_id, job, voice_id, language, outcome):
             "job_id": job_id,
             "provider": "voxcpm",
             "voice_clone_id": voice_clone_id,
-            "model_key": "v2",
+            # "v2" il fast, "batch" il modello batch (anche con voce campionata).
+            "model_key": voxcpm_tts.model_id(voice_id),
             "language": language or "",
             **_rate_audit_fields(job),
             "chars_total": chars,

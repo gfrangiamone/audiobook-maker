@@ -31,7 +31,7 @@ from pathlib import Path
 import free_tts_quota
 from fileio import data_dir
 from monthly_ledger import MonthlyLedger, month_key
-from voice_utils import is_pocket_voice, is_speechify_voice, is_voxcpm_voice
+from voice_utils import is_pocket_voice, is_speechify_voice, is_voxcpm_batch_voice, is_voxcpm_voice
 
 _KEEP_MONTHS = 3
 _ANON = "_anon"
@@ -219,14 +219,25 @@ def _pocket():
     return pocket_tts
 
 
+def _voxcpm():
+    # Import locale come per Pocket sopra.
+    import voxcpm_tts
+    return voxcpm_tts
+
+
 def never_free(voice_id):
-    """True per un motore senza gratuita' (Pocket a pagamento): niente soglia
-    ne' quota, si paga sempre il listino col minimo per libro."""
+    """True per un modello senza gratuita' («ABM TTS (batch)»: Pocket a
+    pagamento o VoxCPM in batch): niente soglia ne' quota, si paga sempre il
+    listino col minimo per libro."""
+    if is_voxcpm_batch_voice(voice_id):
+        return True
     return is_pocket_voice(voice_id) and _pocket().is_paid()
 
 
 def _premium_threshold_eur(voice_id):
     """Soglia sotto la quale il job premium e' gratuito, per motore."""
+    if is_voxcpm_batch_voice(voice_id):
+        return 0.0
     if is_pocket_voice(voice_id):
         return _pocket().free_threshold_eur()
     if is_voxcpm_voice(voice_id):
@@ -243,8 +254,11 @@ def _premium_floor_eur(voice_id):
     scorporare la lettura dal corpo di `decision()` non cambia il loro prezzo.
     VoxCPM ha la sua perche' il suo costo non sta nei caratteri ma
     nell'accensione del worker (§8.3), e il minimo esiste proprio per quello.
-    Pocket ha il minimo per libro del suo listino (`ABM_POCKET_MIN_PRICE_EUR`).
+    Pocket ha il minimo per libro del suo listino (`ABM_POCKET_MIN_PRICE_EUR`),
+    il batch VoxCPM il suo (`ABM_VOXCPM_BATCH_MIN_PRICE_EUR`).
     """
+    if is_voxcpm_batch_voice(voice_id):
+        return _voxcpm().batch_min_price_eur()
     if is_pocket_voice(voice_id):
         return _pocket().min_price_eur()
     if is_voxcpm_voice(voice_id):
@@ -266,7 +280,7 @@ def _premium_free_max_chars(voice_id, language=None):
     (`voxcpm_tts.lang_price_factor`), cosi' il tetto vale le stesse ore di
     audio in ogni lingua (zh: 100.000 / 3,3 = 30.303 ideogrammi).
     """
-    if is_voxcpm_voice(voice_id):
+    if is_voxcpm_voice(voice_id) and not is_voxcpm_batch_voice(voice_id):
         try:
             cap = max(0, int(float(os.environ.get("ABM_VOXCPM_FREE_MAX_CHARS", "100000"))))
         except (TypeError, ValueError):

@@ -7,7 +7,7 @@ generation_engine e storage_tiering.
 """
 import re
 
-from env_utils import env_str
+from env_utils import env_choice, env_str
 
 GEMINI_VOICE_PREFIX = "gemini:"
 
@@ -37,9 +37,11 @@ VOXCPM_VOICE_PREFIX = "voxcpm:"
 def is_voxcpm_voice(voice):
     """True se la voce e' una voce PREMIUM VoxCPM.
 
-    Due formati sotto lo stesso prefisso: `voxcpm:v2:<locale>/<Nome>` per il
+    Piu' formati sotto lo stesso prefisso: `voxcpm:v2:<locale>/<Nome>` per il
     catalogo di voci inventate, `voxcpm:mine:<token>` per la voce clonata
-    dell'utente. Il predicato copre entrambi: la distinzione fra i due la fa
+    dell'utente, e le stesse due precedute da `batch:` per il modello
+    «ABM TTS (batch)» (`is_voxcpm_batch_voice`). Il predicato le copre tutte:
+    la distinzione fra catalogo e campionata la fa
     `voxcpm_catalog.parse_voice_id`, non questo modulo.
 
     Safe su input non-stringa/None/"": ritorna False senza sollevare.
@@ -130,6 +132,18 @@ def voice_model_enabled(voice):
         return True
     return premium_model_enabled(model_key)
 
+
+# Il motore che serve «ABM TTS (batch)» (`ABM_BATCH_ENGINE`): VoxCPM in batch
+# RunPod (default dal 02/12/2026) o Pocket TTS sul VPS. Il modello in vetrina
+# e' uno solo; l'altro motore resta capace di sintesi e recovery per i job
+# gia' registrati, e Pocket a tariffa 0 (istanze del catalogo) non cambia.
+BATCH_ENGINES = ("voxcpm", "pocket")
+
+
+def batch_engine():
+    """'voxcpm' o 'pocket'; un valore fuori elenco vale il default."""
+    return env_choice("ABM_BATCH_ENGINE", BATCH_ENGINES[0], BATCH_ENGINES)
+
 # === Voci VoxCPM: catalogo e voci campionate ================================
 # Unica definizione dei due sotto-prefissi (prima: literal in sei moduli,
 # `voice_clone.VOICE_ID_PREFIX`, `voxcpm_catalog._ID_PREFIX`,
@@ -140,10 +154,42 @@ VOXCPM_CATALOG_PREFIX = VOXCPM_VOICE_PREFIX + VOXCPM_CATALOG_SCHEMA + ":"
 VOXCPM_MINE_PREFIX = VOXCPM_VOICE_PREFIX + "mine:"
 _HEX = frozenset("0123456789abcdef")
 
+# Modello «ABM TTS (batch)» su VoxCPM (dal 02/12/2026): la stessa voce del
+# fast, sintetizzata con richieste batch RunPod messe in coda. L'id e' quello
+# del fast con lo schema `batch:` davanti: `voxcpm:batch:v2:<locale>/<Nome>`
+# per il catalogo, `voxcpm:batch:mine:<token>` per la voce campionata, che
+# quindi e' la stessa creata per il fast. Il motore resta "voxcpm"; prezzo,
+# trasporto ed etichetta seguono il prefisso.
+VOXCPM_BATCH_SCHEMA = "batch"
+VOXCPM_BATCH_PREFIX = VOXCPM_VOICE_PREFIX + VOXCPM_BATCH_SCHEMA + ":"
+
+
+def is_voxcpm_batch_voice(voice):
+    """True per una voce VoxCPM del modello batch (`voxcpm:batch:...`)."""
+    return bool(voice) and isinstance(voice, str) and voice.startswith(VOXCPM_BATCH_PREFIX)
+
+
+def fast_voice_id(voice):
+    """L'id fast dietro una voce batch: 'voxcpm:batch:v2:it-IT/Giulia' ->
+    'voxcpm:v2:it-IT/Giulia'. Ogni altro valore torna invariato."""
+    if not is_voxcpm_batch_voice(voice):
+        return voice
+    return VOXCPM_VOICE_PREFIX + voice[len(VOXCPM_BATCH_PREFIX):]
+
+
+def batch_voice_id(voice):
+    """L'id batch di una voce VoxCPM fast ('voxcpm:mine:<t>' ->
+    'voxcpm:batch:mine:<t>'). Gia' batch o non VoxCPM: invariato."""
+    if not is_voxcpm_voice(voice) or is_voxcpm_batch_voice(voice):
+        return voice
+    return VOXCPM_BATCH_PREFIX + voice[len(VOXCPM_VOICE_PREFIX):]
+
 
 def is_cloned_voice(voice):
-    """True per una voce campionata dell'utente (`voxcpm:mine:<token>`)."""
-    return bool(voice) and isinstance(voice, str) and voice.startswith(VOXCPM_MINE_PREFIX)
+    """True per una voce campionata dell'utente (`voxcpm:mine:<token>`, anche
+    nella forma batch `voxcpm:batch:mine:<token>`)."""
+    v = fast_voice_id(voice)
+    return bool(v) and isinstance(v, str) and v.startswith(VOXCPM_MINE_PREFIX)
 
 
 def clone_token(voice, *, strict=True):
@@ -155,7 +201,7 @@ def clone_token(voice, *, strict=True):
     """
     if not is_cloned_voice(voice):
         return None
-    tok = voice[len(VOXCPM_MINE_PREFIX):]
+    tok = fast_voice_id(voice)[len(VOXCPM_MINE_PREFIX):]
     if not tok:
         return None
     if strict and not (len(tok) == 32 and all(c in _HEX for c in tok)):

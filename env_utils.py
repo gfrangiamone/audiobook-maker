@@ -77,6 +77,18 @@ def env_int(name, default, *, floor=None, ceil=None, fallback=None):
         return _clamp(int(default), floor, ceil)
 
 
+def env_choice(name, default, choices):
+    """Una delle stringhe di `choices` (confronto in minuscolo); vuota ->
+    `default`, valore fuori elenco -> `default` con avviso una volta."""
+    raw = _raw(name).lower()
+    if not raw:
+        return default
+    if raw in choices:
+        return raw
+    _warn(name, raw, default)
+    return default
+
+
 def env_bool(name, default=False, *, fallback=None):
     raw = _raw(name, fallback).lower()
     if not raw:

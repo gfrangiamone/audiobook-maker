@@ -186,6 +186,7 @@
           <option value="simba-3.2">Simba 3.2 (storico, EN)</option>
           <option value="v2">ABM TTS (fast)</option>
           <option value="v1">ABM TTS (batch)</option>
+          <option value="batch">ABM TTS (batch) VoxCPM</option>
         </select>
       </div>
       <div>
@@ -701,7 +702,8 @@
   // storica del catalogo VoxCPM (resta nel JSONL e nei filtri), ma a video
   // il modello si chiama Fast, sia per le voci di catalogo sia campionate.
   // "v1" e' la chiave delle voci Pocket (pocket:v1:<ll-CC>/<Nome>): Batch.
-  const MODEL_DISPLAY = {"v2": "Fast", "v1": "Batch"};
+  // "batch" e' il modello batch servito da VoxCPM (voxcpm:batch:...).
+  const MODEL_DISPLAY = {"v2": "Fast", "v1": "Batch", "batch": "Batch VoxCPM"};
   function modelLabel(k){ return MODEL_DISPLAY[k] || k; }
   function esc(s){
     const d = document.createElement('div');

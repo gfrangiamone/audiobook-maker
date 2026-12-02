@@ -36,7 +36,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from fileio import atomic_write_json, data_dir, load_json
-from voice_utils import is_voxcpm_voice
+from voice_utils import fast_voice_id, is_voxcpm_voice
 
 _lock = threading.RLock()
 _cache = None  # dict | None
@@ -108,6 +108,7 @@ def _semina_giorni(jobs):
         day = str(ts or "")[:10]
         if jid not in jobs or day < inizio or not is_voxcpm_voice(vid):
             continue
+        vid = fast_voice_id(vid)
         bucket = giorni.setdefault(day, {})
         bucket[vid] = bucket.get(vid, 0) + 1
     return giorni
@@ -161,9 +162,10 @@ def punto(voice_id, job_id):
 
     Ritorna i punti della voce negli ultimi 30 giorni dopo l'operazione, 0
     se la voce non e' VoxCPM o qualcosa e' andato storto: chi chiama non
-    deve mai fermarsi per la classifica.
+    deve mai fermarsi per la classifica. Fast e batch sono la stessa voce:
+    i punti vanno all'id fast.
     """
-    vid = (voice_id or "").strip()
+    vid = fast_voice_id((voice_id or "").strip())
     jid = (job_id or "").strip()
     if not is_voxcpm_voice(vid):
         return 0
@@ -195,7 +197,7 @@ def punto(voice_id, job_id):
 
 def punti(voice_id):
     """(punti degli ultimi 30 giorni, punti in assoluto) della voce."""
-    vid = (voice_id or "").strip()
+    vid = fast_voice_id((voice_id or "").strip())
     try:
         with _lock:
             d = _load()

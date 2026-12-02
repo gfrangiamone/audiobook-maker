@@ -18,7 +18,7 @@ import importlib
 from dataclasses import dataclass
 
 from voice_utils import (engine_for_voice, is_gemini_voice, is_pocket_voice, is_speechify_voice,
-                         is_voxcpm_voice)
+                         is_voxcpm_batch_voice, is_voxcpm_voice)
 
 # Cap generico dei caratteri per chunk: default di `tts_split.split_text_into_chunks`
 # e tetto che nessun motore supera (F1c, 2026-10-10; prima in tts_split).
@@ -114,8 +114,12 @@ class Engine:
             return job.get(self.sample_rate_job_key, self.sample_rate_default)
         return self.sample_rate_default
 
-    def is_available(self):
+    def is_available(self, voice=None):
+        """Motore pronto. VoxCPM risponde per la voce: il modello batch
+        (`voxcpm:batch:...`) ha condizioni sue (`voxcpm_tts.batch_available`)."""
         try:
+            if self.name == "voxcpm" and is_voxcpm_batch_voice(voice):
+                return bool(self.mod().batch_available())
             return bool(self.mod().is_available())
         except Exception:
             return False
@@ -126,13 +130,16 @@ class Engine:
 
     def estimate(self, chapters, voice=None, language=None, rate_pct=0, strip_round=True, strip_square=True):
         """`estimate_book_cost` del motore con la sua firma: Gemini vuole la
-        voce e il rate, gli altri la lingua. Il testo tra parentesi segue le
+        voce e il rate, VoxCPM la lingua e la voce (fast o batch hanno listini
+        diversi), gli altri la lingua. Il testo tra parentesi segue le
         scelte dell'utente per tutti (`**text_reflow.paren_strip_flags(job)`):
         si fattura cio' che si legge."""
         m = self.mod()
         paren = {"strip_round": strip_round, "strip_square": strip_square}
         if self.name == "gemini":
             return m.estimate_book_cost(chapters, voice, language=language or "it", rate_pct=rate_pct, **paren)
+        if self.name == "voxcpm" and voice:
+            return m.estimate_book_cost(chapters, language=language or "it", voice=voice, **paren)
         return m.estimate_book_cost(chapters, language=language or "it", **paren)
 
     def consumed_list_price_eur(self, job, voice=None, language=None):
@@ -152,6 +159,9 @@ class Engine:
                 price = m.compute_user_price_eur(listino_chars(
                     job, int(actual.get("billable_chars", 0) or 0)
                     or int(actual.get("chars", 0) or 0)))
+            elif self.name == "voxcpm":
+                price = m.compute_user_price_eur(
+                    listino_chars(job, int(actual.get("chars", 0) or 0)), language, voice)
             else:
                 price = m.compute_user_price_eur(
                     listino_chars(job, int(actual.get("chars", 0) or 0)), language)

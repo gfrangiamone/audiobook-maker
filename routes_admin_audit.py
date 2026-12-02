@@ -302,17 +302,18 @@ def _synth_running_gemini_audit_records():
                 va = job.get("voxcpm_actual") or {}
                 chars_metered = int(va.get("chars", 0) or 0)
                 try:
-                    price = voxcpm_tts.compute_user_price_eur(chars_metered, language)
+                    price = voxcpm_tts.compute_user_price_eur(chars_metered, language, voice)
                     provider_cost_actual = float(price.get("cost_usd", 0.0) or 0.0) * float(
                         speechify_tts.usd_eur_rate())
                     should_have_been = float(price.get("user_price_eur", 0.0) or 0.0)
                 except Exception:
                     provider_cost_actual = 0.0
                     should_have_been = 0.0
-                # Chiave fissa come in _write_voxcpm_audit: per le voci
-                # campionate (voxcpm:mine:<token>) parts[1] e' "mine", non il
-                # modello, e la riga live mostrava "mine" invece di "v2".
-                model_key = "v2"
+                # Chiave come in _write_voxcpm_audit: per le voci campionate
+                # (voxcpm:mine:<token>) parts[1] e' "mine", non il modello, e
+                # la riga live mostrava "mine" invece di "v2"; per il batch
+                # ("voxcpm:batch:...") e' la chiave del modello batch.
+                model_key = voxcpm_tts.model_id(voice)
                 chars_total = chars_metered
                 audio_seconds = float(va.get("audio_seconds", 0) or 0)
                 vat_actual = 0.0

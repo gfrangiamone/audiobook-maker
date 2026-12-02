@@ -140,6 +140,33 @@ def char_rate_price(chars, rate_eur_per_mchar, cost_usd_per_mchar, threshold_eur
     }
 
 
+def char_rate_price_never_free(chars, rate_eur_per_mchar, cost_usd_per_mchar, min_price_eur,
+                               factor=1.0):
+    """Listino a caratteri senza gratuita', col minimo per libro (modello
+    «ABM TTS (batch)», qualunque motore lo serva).
+
+    `list_price_eur` e' la tariffa nuda (base della trattenuta su un cancel e
+    dell'audit), `user_price_eur` ha il minimo e non e' mai zero. `factor`
+    moltiplica i caratteri (lingua) nel prezzo e nel costo stimato."""
+    try:
+        chars = max(0, int(chars or 0))
+    except (TypeError, ValueError):
+        chars = 0
+    mchars = chars * factor / 1_000_000.0
+    list_price = round(mchars * rate_eur_per_mchar, 2)
+    return {
+        "chars": chars,
+        "lang_factor": factor,
+        "cost_usd": round(mchars * cost_usd_per_mchar, 6),
+        "base_price_eur": list_price,
+        "list_price_eur": list_price,
+        "user_price_eur": round(max(list_price, min_price_eur), 2),
+        "is_free": False,
+        "free_threshold_eur": 0.0,
+        "min_price_eur": min_price_eur,
+    }
+
+
 def billable_text(ch, title_prefix=None, normalize=None, strip_round=True, strip_square=True):
     """Il testo che la voce legge per il capitolo `ch`, e che quindi si
     fattura: il titolo parlato che il piano antepone (`title_prefix(ch,

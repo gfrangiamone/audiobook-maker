@@ -39,6 +39,7 @@ def demo_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("ABM_POCKET_TOKEN", "tok")
     monkeypatch.delenv("ABM_POCKET_LANGUAGES", raising=False)
     monkeypatch.delenv("ABM_POCKET_RATE_EUR_PER_MCHAR", raising=False)
+    monkeypatch.setenv("ABM_BATCH_ENGINE", "pocket")
     voxcpm_catalog.invalidate_cache()
     audiobook_app._invalidate_voices_cache()
     yield tmp_path
@@ -111,6 +112,15 @@ def test_api_voices_offers_batch_model(demo_dir, client):
     assert data["_pocket"] == {"available": True, "model_label": "ABM TTS (batch)",
                                "rate_eur_per_mchar": 11.0, "min_price_eur": 0.5}
     assert STEFANO in {v["id"] for v in _pocket_voices(data)}
+
+
+def test_api_voices_hides_pocket_when_batch_runs_on_voxcpm(demo_dir, client, monkeypatch):
+    # Dal 02/12/2026 il modello batch lo serve VoxCPM (default): Pocket esce
+    # dalla vetrina anche configurato e a pagamento.
+    monkeypatch.delenv("ABM_BATCH_ENGINE")
+    audiobook_app._invalidate_voices_cache()
+    data = client.get("/api/voices").get_json()
+    assert data["_pocket"]["available"] is False and _pocket_voices(data) == []
 
 
 def test_api_voices_hides_batch_model_in_catalog_mode(demo_dir, client, monkeypatch):

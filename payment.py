@@ -24,8 +24,8 @@ import pricing_common
 from i18n import norm_lang as _norm_lang
 from ratelimit import lockout_record as _lockout_record, lockout_remaining as _lockout_remaining, sliding_check as _sliding_check, window_record as _window_record
 from client_identity import norm_email as _norm_email
-from voice_utils import (is_gemini_voice, is_pocket_voice, is_speechify_voice, is_voxcpm_voice,
-                         voice_model_key)
+from voice_utils import (is_gemini_voice, is_pocket_voice, is_speechify_voice,
+                         is_voxcpm_batch_voice, is_voxcpm_voice, voice_model_key)
 import shutil
 import threading
 import time
@@ -485,7 +485,8 @@ def _generate_voucher_code():
 # Servizi pagabili con un voucher, scelti dall'admin alla creazione. Un
 # voucher senza campo "services" (rimborsi automatici, voucher legacy) li
 # copre tutti. Le voci TTS si distinguono per modello: flash31/flash38 sono il
-# model_key della voce Gemini, "speechify", "voxcpm" e "pocket" il motore. Un
+# model_key della voce Gemini, "speechify" e "voxcpm" il motore, "pocket" il
+# modello «ABM TTS (batch)» (Pocket o VoxCPM in batch). Un
 # voucher valido per un modello TTS paga anche l'ottimizzazione AI addebitata
 # insieme alla sintesi: il consumo combinato passa il solo servizio TTS.
 # I servizi di VOUCHER_ALWAYS_SERVICES li paga ogni voucher, qualunque elenco
@@ -500,10 +501,12 @@ def voucher_service_for_voice(voice) -> str:
     """Servizio voucher di una voce premium ('gemini:flash38:Kore' -> 'flash38').
     "" per voci standard; un modello Gemini fuori elenco resta col suo
     model_key, quindi nessun voucher ristretto lo copre."""
+    # "pocket" e' la chiave del modello «ABM TTS (batch)», chiunque lo serva:
+    # i buoni gia' emessi la portano, e dal 02/12/2026 la serve anche VoxCPM.
+    if is_pocket_voice(voice) or is_voxcpm_batch_voice(voice):
+        return "pocket"
     if is_voxcpm_voice(voice):
         return "voxcpm"
-    if is_pocket_voice(voice):
-        return "pocket"
     if is_speechify_voice(voice):
         return "speechify"
     if is_gemini_voice(voice):

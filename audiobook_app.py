@@ -702,6 +702,8 @@ from voice_utils import is_premium_log_voice as _is_premium_log_voice
 # il business log la filtra da se' (activity_log.log), per qualunque evento.
 from voice_utils import voice_for_log as _voice_for_log
 from voice_utils import is_speechify_voice as _is_speechify_voice
+from voice_utils import is_cloned_voice as _is_cloned_voice
+from voice_utils import is_voxcpm_batch_voice as _is_voxcpm_batch_voice
 # Interruttore per modello PREMIUM (ABM_<MODELLO>_ENABLE, default abilitato).
 from voice_utils import voice_model_enabled as _voice_model_enabled
 from voice_utils import voice_model_key as _voice_model_key
@@ -742,15 +744,21 @@ def _premium_model_gate(voice):
             return jsonify({"error": "voice_model_unavailable",
                             "error_code": "voice_model_unavailable",
                             "model_key": mk}), 503
-    # Pocket (modello batch, worker su VPS): senza ABM_POCKET_URL e
-    # ABM_POCKET_TOKEN il motore e' spento. In produzione si paga a tariffa
-    # (ABM_POCKET_RATE_EUR_PER_MCHAR); a tariffa 0 (istanze del catalogo) e'
-    # gratis e nascosto agli utenti.
+    # Pocket (worker su VPS): senza ABM_POCKET_URL e ABM_POCKET_TOKEN il
+    # motore e' spento. In produzione si paga a tariffa
+    # (ABM_POCKET_RATE_EUR_PER_MCHAR) e solo se serve il modello batch
+    # (ABM_BATCH_ENGINE=pocket); a tariffa 0 (istanze del catalogo) e' gratis
+    # e nascosto agli utenti.
     if (tts_engines.engine_for_voice(voice) == "pocket"
-            and not tts_engines.ENGINES["pocket"].is_available()):
+            and not tts_engines.ENGINES["pocket"].mod().accepts_new_jobs()):
         return jsonify({"error": "pocket_not_configured",
                         "error_code": "voice_model_disabled",
                         "model_key": "pocket"}), 400
+    # Modello batch su VoxCPM (`voxcpm:batch:...`): scelto, a tariffa e con R2.
+    if _is_voxcpm_batch_voice(voice) and not tts_engines.ENGINES["voxcpm"].is_available(voice):
+        return jsonify({"error": "batch_not_configured",
+                        "error_code": "voice_model_disabled",
+                        "model_key": "batch"}), 400
     if _voice_model_enabled(voice):
         return None
     return jsonify({"error": "voice_model_disabled",
@@ -2812,7 +2820,7 @@ def _voice_public_label(voice):
         v = (voice or "").strip()
         if not v:
             return ""
-        if v.startswith(voice_clone.VOICE_ID_PREFIX):
+        if _is_cloned_voice(v):
             return "your voice"
         if _is_gemini_voice(v):
             try:
@@ -2857,12 +2865,14 @@ def _voice_plan_info(voice):
         if _is_speechify_voice(v):
             parts = v.split(":")
             return "premium", (parts[1] if len(parts) >= 3 else "")
+        # "pocket" e' la chiave storica del modello «ABM TTS (batch)», gia'
+        # nello storico account e nei buoni: la usa anche il batch VoxCPM.
+        if _is_voxcpm_batch_voice(v) or tts_engines.engine_for_voice(v) == "pocket":
+            return "premium", "pocket"
         if _is_voxcpm_voice(v):
             # Catalogo e voce campionata girano sullo stesso modello: una sola
             # etichetta, il token della voce clonata non entra mai qui.
             return "premium", "voxcpm"
-        if tts_engines.engine_for_voice(v) == "pocket":
-            return "premium", "pocket"
         return "standard", ""
     except Exception:  # noqa: BLE001
         return "", ""
@@ -4745,14 +4755,14 @@ def api_generate():
         if not speechify_tts.is_available():
             return jsonify({"error": "speechify_not_configured"}), 400
     if _is_voxcpm_voice(voice):
-        if voxcpm_tts is None or not voxcpm_tts.is_available():
+        if voxcpm_tts is None or not tts_engines.ENGINES["voxcpm"].is_available(voice):
             return jsonify({"error": "voxcpm_not_configured"}), 400
     # Voce campione (spec §9 riga 479): cid autorizzato, voce ancora `ready`,
     # lingua/accento del libro compatibili. Il locale e' quello mandato dal
     # chiamante per QUESTO libro (non quello della voce: confrontare la voce
     # con se stessa sarebbe tautologico) - '' se assente, il confronto resta
     # allora solo sulla lingua.
-    if voice.startswith(voice_clone.VOICE_ID_PREFIX):
+    if _is_cloned_voice(voice):
         _vc_lang = _i18n.norm_lang(data.get("lang"))
         _vc_locale = (data.get("locale") or "").strip()
         _vc_err_code = voice_clone.check_use(voice, _get_client_id(), _vc_lang, _vc_locale)
@@ -5203,7 +5213,8 @@ def api_generate():
                     or "it")
         job["gen_lang"] = lang_pre
         try:
-            est_pre = tts_engines.estimate(_direct_eng.name, chs_pre, language=lang_pre, **_paren)
+            est_pre = tts_engines.estimate(_direct_eng.name, chs_pre, voice, language=lang_pre,
+                                           **_paren)
             # Persisti la stima sul job: serve all'audit del motore per
             # popolare i campi *_est.
             job[_direct_eng.estimate_key] = est_pre
@@ -5608,7 +5619,7 @@ def api_generate():
     # L'etichetta amichevole per email/pannello di completamento e' gia'
     # risolta da generation_engine._friendly_voice_name(job["voice"]) ("Your
     # voice") - job["voice_label"] non aveva alcun lettore (C2, rimosso).
-    if voice.startswith(voice_clone.VOICE_ID_PREFIX):
+    if _is_cloned_voice(voice):
         _vc_rec2 = voice_clone.by_token(voice_clone.token_of(voice))
         if _vc_rec2 is not None:
             voice_clone.touch_used(_vc_rec2["id"])
@@ -6909,7 +6920,7 @@ def api_combined_estimate():
     _multi = tts_engines.engine_for_voice(voice_id)
     if _multi in multi_eur:
         try:
-            est_vox = tts_engines.estimate(_multi, chs, language=lang, **_paren)
+            est_vox = tts_engines.estimate(_multi, chs, voice_id, language=lang, **_paren)
         except Exception as e:
             return jsonify({"error": f"estimate failed: {e}"}), 500
         # list_price_eur, non user_price_eur: quest'ultimo e' gia' azzerato da
@@ -7171,7 +7182,7 @@ def api_paypal_create_order_gemini():
             # `lang` gia' risolto sopra (UI > metadata > "it"), stessa
             # priorita' di /api/combined_estimate: necessario per non
             # produrre un amount mismatch server-side (Fix round 1).
-            est = tts_engines.estimate(_multi, chs, language=lang, **_paren)
+            est = tts_engines.estimate(_multi, chs, voice_id, language=lang, **_paren)
         except Exception as e:
             return jsonify({"error": f"estimate failed: {e}"}), 500
         voxcpm_eur = round(est["user_price_eur"], 2)
@@ -7327,7 +7338,7 @@ def api_optimize():
     # Voce campionata con auto_generate: la generazione parte da
     # run_optimization senza passare da /api/generate, quindi lo stesso gate
     # di proprieta'/lingua della voce va applicato qui (S6, 2026-10-12).
-    if auto_generate and _voice_in.startswith(voice_clone.VOICE_ID_PREFIX):
+    if auto_generate and _is_cloned_voice(_voice_in):
         _vc_err_code = voice_clone.check_use(_voice_in, _get_client_id(), _i18n.norm_lang(lang),
                                              (data.get("locale") or "").strip())
         if _vc_err_code:
@@ -7491,7 +7502,7 @@ def api_optimize():
     _mname = tts_engines.engine_for_voice(data.get("voice", ""))
     _is_combined_voxcpm = (auto_generate
                            and _mname in tts_engines.MULTILINGUAL_CHAR_PRICED
-                           and tts_engines.ENGINES[_mname].is_available())
+                           and tts_engines.ENGINES[_mname].is_available(data.get("voice", "")))
     if (estimated_cost > LLM_FREE_THRESHOLD_EUR
             and not _is_combined_gemini and not _is_combined_voxcpm):
         # Importo effettivo dovuto per l'ottimizzazione standalone: floor minimo
@@ -7802,8 +7813,8 @@ def api_optimize():
         else:
             _chs_for_est_vox = _all_chs_vox
         try:
-            _est_vox = _combined_tts_estimate(_mname, _chs_for_est_vox, language=_lang_for_vox,
-                                              **paren_strip_flags(data))
+            _est_vox = _combined_tts_estimate(_mname, _chs_for_est_vox, data.get("voice", ""),
+                                              language=_lang_for_vox, **paren_strip_flags(data))
             _voxcpm_eur_quota = round(_est_vox.get("user_price_eur", 0.0), 2)
             _voxcpm_list_quota = round(_est_vox.get("list_price_eur", 0.0), 2)
         except Exception as _e_est_vox:

@@ -12,7 +12,8 @@ indice in memoria. Il dialogo col worker sta in `voxcpm_tts.py`.
 import json
 import os
 from env_utils import env_str
-from voice_utils import VOXCPM_CATALOG_PREFIX, VOXCPM_CATALOG_SCHEMA
+from voice_utils import (VOXCPM_BATCH_SCHEMA, VOXCPM_CATALOG_PREFIX, VOXCPM_CATALOG_SCHEMA,
+                         fast_voice_id)
 import threading
 
 # Schema degli id di catalogo: `voxcpm:v2:<locale>/<Nome>` (§12.2).
@@ -218,6 +219,11 @@ def personas():
 
 MODEL_ID = CATALOG_SCHEMA          # "v2": la chiave modello nel voice id
 MODEL_LABEL = "ABM TTS (fast)"  # etichetta del selettore MODELLO (mai il nome del motore)
+# Il modello batch: stesse voci, richieste batch in coda (`voxcpm:batch:...`).
+# L'etichetta e' quella del modello, qualunque motore lo serva
+# (`voice_utils.batch_engine`): Pocket la importa da qui.
+BATCH_MODEL_ID = VOXCPM_BATCH_SCHEMA
+BATCH_MODEL_LABEL = "ABM TTS (batch)"
 
 
 def _display_name(rec):
@@ -282,6 +288,9 @@ def get_voices():
 def parse_voice_id(voice_id):
     """Da `voxcpm:v2:<locale>/<Nome>` al record del catalogo.
 
+    La forma batch (`voxcpm:batch:v2:<locale>/<Nome>`) e' la stessa voce: si
+    risolve al record del fast, il cui `id` resta quello fast.
+
     Solleva ValueError su qualunque altra forma, voce clonata compresa: le
     `voxcpm:mine:<token>` le risolve `voice_clone`, non questo modulo. Anche
     una voce sparita dal catalogo dopo una rigenerazione finisce qui, ed e' un
@@ -290,6 +299,7 @@ def parse_voice_id(voice_id):
     """
     if not isinstance(voice_id, str) or not voice_id:
         raise ValueError(f"voice id VoxCPM non valido: {voice_id!r}")
+    voice_id = fast_voice_id(voice_id)
     parts = voice_id.split(":", 2)
     if len(parts) != 3 or parts[0] != "voxcpm":
         raise ValueError(f"voice id VoxCPM non valido: {voice_id!r}")

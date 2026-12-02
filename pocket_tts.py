@@ -16,7 +16,10 @@ Due usi, decisi dalla tariffa `ABM_POCKET_RATE_EUR_PER_MCHAR`:
 - > 0 (default 11 EUR per milione di caratteri): motore a pagamento per tutti,
   mai gratuito, con un minimo per libro (`ABM_POCKET_MIN_PRICE_EUR`);
 - 0: solo per il catalogo dei libri gratuiti (istanze locali), prezzo zero.
-Il motore si accende con `ABM_POCKET_URL` + `ABM_POCKET_TOKEN`.
+Il motore si accende con `ABM_POCKET_URL` + `ABM_POCKET_TOKEN`. Dal 02/12/2026
+il modello a pagamento lo serve Pocket solo con `ABM_BATCH_ENGINE=pocket`
+(default: VoxCPM in batch, `voice_utils.batch_engine`); i job gia' registrati
+finiscono comunque qui.
 L'emozione non si applica. La velocita' del pannello la applica ABM, con un
 `atempo` sul PCM di ogni chunk appena arriva: il worker legge sempre al ritmo
 della voce, come le clip d'ascolto (richiesta utente, 17/11/2026).
@@ -34,7 +37,7 @@ import pricing_common as _pricing
 import retry_util as _retry
 from slot_gate import SlotGate
 from text_reflow import spoken_title_prefix
-from voice_utils import POCKET_VOICE_PREFIX, is_pocket_voice, rate_speed_factor
+from voice_utils import POCKET_VOICE_PREFIX, batch_engine, is_pocket_voice, rate_speed_factor
 
 MODEL_ID = pocket_catalog.MODEL_ID
 MODEL_LABEL = pocket_catalog.MODEL_LABEL
@@ -135,10 +138,23 @@ def is_paid():
     return rate_eur_per_mchar() > 0
 
 
+def is_selected():
+    """True se «ABM TTS (batch)» lo serve Pocket (`ABM_BATCH_ENGINE=pocket`)."""
+    return batch_engine() == "pocket"
+
+
 def is_offered():
-    """True se il motore va mostrato agli utenti: configurato e a pagamento.
-    Nel modo catalogo resta disponibile solo a chi conosce gli id voce."""
-    return is_available() and is_paid()
+    """True se il motore va mostrato agli utenti: configurato, a pagamento e
+    scelto per il modello batch. Nel modo catalogo resta disponibile solo a
+    chi conosce gli id voce."""
+    return is_available() and is_paid() and is_selected()
+
+
+def accepts_new_jobs():
+    """Gate degli ingressi HTTP: configurato e scelto per il modello batch, o
+    in modo catalogo (tariffa 0, qualunque sia il motore del batch). I job gia'
+    registrati non passano di qui e finiscono comunque."""
+    return is_available() and (is_selected() or not is_paid())
 
 
 def priority():
@@ -177,18 +193,16 @@ def compute_user_price_eur(chars, language=None):
     e' la tariffa nuda, base della trattenuta su un cancel e della quota
     gratuita; `user_price_eur` ha il minimo per libro e non e' mai zero.
     Modo catalogo: prezzo zero."""
-    try:
-        chars = max(0, int(chars or 0))
-    except (TypeError, ValueError):
-        chars = 0
-    out = {"chars": chars, "cost_usd": 0.0, "margin_percent": 0.0}
     rate = rate_eur_per_mchar()
     if rate <= 0:
-        return {**out, "base_price_eur": 0.0, **_pricing.free_result(0.0, FREE_THRESHOLD_EUR)}
-    list_price = round(chars / 1_000_000.0 * rate, 2)
-    return {**out, "base_price_eur": list_price, "list_price_eur": list_price,
-            "user_price_eur": round(max(list_price, min_price_eur()), 2),
-            "is_free": False, "free_threshold_eur": 0.0, "min_price_eur": min_price_eur()}
+        try:
+            chars = max(0, int(chars or 0))
+        except (TypeError, ValueError):
+            chars = 0
+        return {"chars": chars, "cost_usd": 0.0, "margin_percent": 0.0,
+                "base_price_eur": 0.0, **_pricing.free_result(0.0, FREE_THRESHOLD_EUR)}
+    return {**_pricing.char_rate_price_never_free(chars, rate, 0.0, min_price_eur()),
+            "margin_percent": 0.0}
 
 
 def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=True):

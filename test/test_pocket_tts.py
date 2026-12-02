@@ -88,12 +88,25 @@ def test_price_flat_rate_with_book_minimum(monkeypatch):
 
 
 def test_catalog_mode_is_free_and_not_offered(worker_env, monkeypatch):
-    assert pocket_tts.is_paid() and pocket_tts.is_offered()
+    monkeypatch.setenv("ABM_BATCH_ENGINE", "pocket")
+    assert pocket_tts.is_paid() and pocket_tts.is_offered() and pocket_tts.accepts_new_jobs()
     monkeypatch.setenv("ABM_POCKET_RATE_EUR_PER_MCHAR", "0")
     price = pocket_tts.compute_user_price_eur(1_000_000, "it")
     assert price["user_price_eur"] == price["list_price_eur"] == 0.0 and price["is_free"]
     assert not pocket_tts.is_paid() and not pocket_tts.is_offered()
     assert pocket_tts.free_threshold_eur() == pocket_tts.FREE_THRESHOLD_EUR
+    # Il modo catalogo accetta i libri qualunque motore serva il batch.
+    monkeypatch.delenv("ABM_BATCH_ENGINE")
+    assert pocket_tts.accepts_new_jobs()
+
+
+def test_paid_pocket_steps_aside_when_batch_runs_on_voxcpm(worker_env, monkeypatch):
+    monkeypatch.delenv("ABM_BATCH_ENGINE", raising=False)
+    monkeypatch.delenv("ABM_POCKET_RATE_EUR_PER_MCHAR", raising=False)
+    assert voice_utils.batch_engine() == "voxcpm"
+    assert pocket_tts.is_paid() and not pocket_tts.is_offered() and not pocket_tts.accepts_new_jobs()
+    # I job gia' registrati: il motore resta disponibile per sintesi e recovery.
+    assert pocket_tts.is_available() and tts_engines.ENGINES["pocket"].is_available()
 
 
 def test_estimate_counts_chars_and_consumed_uses_list_price():
@@ -354,12 +367,17 @@ def test_generation_tags_for_pocket_voice():
 def test_model_gate_rejects_pocket_without_worker(monkeypatch):
     import audiobook_app
     monkeypatch.delenv("ABM_POCKET_URL", raising=False)
+    monkeypatch.setenv("ABM_BATCH_ENGINE", "pocket")
     with audiobook_app.app.test_request_context():
         resp, status = audiobook_app._premium_model_gate(VOICE)
         assert status == 400 and resp.get_json()["error"] == "pocket_not_configured"
         monkeypatch.setenv("ABM_POCKET_URL", "https://pocket.example")
         monkeypatch.setenv("ABM_POCKET_TOKEN", "tok")
         assert audiobook_app._premium_model_gate(VOICE) is None
+        # Batch servito da VoxCPM: un nuovo libro Pocket a pagamento si rifiuta.
+        monkeypatch.setenv("ABM_BATCH_ENGINE", "voxcpm")
+        resp, status = audiobook_app._premium_model_gate(VOICE)
+        assert status == 400 and resp.get_json()["error"] == "pocket_not_configured"
 
 
 # --- coda per libro (BookTicket) ------------------------------------------------

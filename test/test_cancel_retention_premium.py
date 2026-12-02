@@ -28,7 +28,7 @@ def vox_price(monkeypatch):
     """Listino VoxCPM lineare: 10 EUR per Mchar, senza soglia gratuita."""
     import voxcpm_tts
 
-    def _price(chars, language=None):
+    def _price(chars, language=None, voice=None):
         lp = round(int(chars or 0) * 10 / 1_000_000, 2)
         return {"list_price_eur": lp, "user_price_eur": lp}
     monkeypatch.setattr(voxcpm_tts, "compute_user_price_eur", _price)

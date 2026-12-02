@@ -24,7 +24,8 @@ import pricing_common
 import os
 import ffmpeg_tools
 from i18n import norm_lang as _norm_lang
-from voice_utils import clone_token as _clone_token, parse_rate_pct as _parse_rate_pct
+from voice_utils import (batch_engine, clone_token as _clone_token, fast_voice_id,
+                         is_voxcpm_batch_voice, parse_rate_pct as _parse_rate_pct)
 from env_utils import batch_transport, env_float as _f, env_int as _i, env_str
 import re
 import threading
@@ -124,6 +125,17 @@ def api_key():
 def rate_eur_per_mchar():
     """Tariffa di listino all'utente. 0 = non configurata (motore nascosto)."""
     return _f("ABM_VOXCPM_RATE_EUR_PER_MCHAR", 0.0)
+
+
+def batch_rate_eur_per_mchar():
+    """Tariffa del modello batch (`voxcpm:batch:...`), separata da quella del
+    fast e da quella di Pocket. 0 = modello batch VoxCPM nascosto."""
+    return _f("ABM_VOXCPM_BATCH_RATE_EUR_PER_MCHAR", 11.0, floor=0.0)
+
+
+def batch_min_price_eur():
+    """Prezzo minimo di un libro del modello batch: mai gratuito."""
+    return _f("ABM_VOXCPM_BATCH_MIN_PRICE_EUR", 0.50, floor=0.0)
 
 
 def cost_usd_per_mchar():
@@ -309,6 +321,9 @@ def is_available():
     La tariffa e' parte del requisito e non un dettaglio: §15.3 la lascia da
     fissare prima del deploy, e generare libri a prezzo non deciso e' peggio
     che non offrire il motore.
+
+    Vale per il fast; il modello batch ha `batch_available`, e chi ha in mano
+    una voce passa da `tts_engines.ENGINES["voxcpm"].is_available(voice)`.
     """
     if not endpoint_id() or not api_key():
         return False
@@ -317,7 +332,29 @@ def is_available():
     return bool(voxcpm_catalog.voices())
 
 
-def compute_user_price_eur(chars, language=None):
+def batch_available():
+    """True sse il modello «ABM TTS (batch)» va su VoxCPM ed e' pronto:
+    scelto (`ABM_BATCH_ENGINE`), endpoint e chiave, tariffa batch > 0, voci in
+    catalogo e R2 acceso (il batch consegna solo da li')."""
+    if batch_engine() != "voxcpm" or not endpoint_id() or not api_key():
+        return False
+    if batch_rate_eur_per_mchar() <= 0 or not voxcpm_catalog.voices():
+        return False
+    import storage_backend       # come in synthesize_batch
+    return bool(storage_backend.is_enabled())
+
+
+def model_id(voice=None):
+    """Chiave del modello della voce: `MODEL_ID` ("v2") o quella del batch."""
+    return voxcpm_catalog.BATCH_MODEL_ID if is_voxcpm_batch_voice(voice) else MODEL_ID
+
+
+def model_label(voice=None):
+    """Etichetta del selettore MODELLO per la voce (fast o batch)."""
+    return voxcpm_catalog.BATCH_MODEL_LABEL if is_voxcpm_batch_voice(voice) else MODEL_LABEL
+
+
+def compute_user_price_eur(chars, language=None, voice=None):
     """Prezzo di listino per `chars` caratteri nella lingua `language`.
 
     Tariffa diretta EUR/Mchar (D4), non la catena costo-USD + margine +
@@ -326,14 +363,22 @@ def compute_user_price_eur(chars, language=None):
     Le fee sono percio' gia' dentro la tariffa. I caratteri sono pesati con
     `lang_price_factor`, e la stima del costo GPU con loro.
 
+    Una voce del modello batch ha il suo listino (`batch_rate_eur_per_mchar`),
+    mai gratuito e col minimo per libro (`batch_min_price_eur`).
+
     Chiavi di ritorno allineate a `speechify_tts.compute_user_price_eur`,
     cosi' i chiamanti a valle non distinguono i due motori.
     """
+    factor = lang_price_factor(language)
+    if is_voxcpm_batch_voice(voice):
+        return pricing_common.char_rate_price_never_free(
+            chars, batch_rate_eur_per_mchar(), cost_usd_per_mchar(), batch_min_price_eur(),
+            factor=factor)
     return pricing_common.char_rate_price(chars, rate_eur_per_mchar(), cost_usd_per_mchar(),
-                                          free_threshold_eur(), factor=lang_price_factor(language))
+                                          free_threshold_eur(), factor=factor)
 
 
-def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=True):
+def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=True, voice=None):
     """Stima end-to-end sui caratteri letti, capitolo per capitolo.
 
     Corpo del capitolo piu' il titolo che il piano gli antepone: il worker
@@ -346,10 +391,12 @@ def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=T
             `lang_price_factor`).
         strip_round, strip_square: testo tra parentesi tolto dal piano, e
             quindi dal prezzo (`text_reflow.paren_strip_flags`).
+        voice: la voce scelta; una voce batch ha il suo listino e il suo
+            modello.
     """
     chars_per_chapter, chars_total, _ = pricing_common.billable_chars(
         chapters, spoken_title_prefix, strip_round=strip_round, strip_square=strip_square)
-    price = compute_user_price_eur(chars_total, language)
+    price = compute_user_price_eur(chars_total, language, voice)
     return {
         "chars_total": chars_total,
         "chars_per_chapter": chars_per_chapter,
@@ -359,8 +406,8 @@ def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=T
         "user_price_eur": price["user_price_eur"],
         "is_free": price["is_free"],
         "language": language,
-        "model_key": MODEL_ID,
-        "model_label": MODEL_LABEL,
+        "model_key": model_id(voice),
+        "model_label": model_label(voice),
     }
 
 
@@ -1313,6 +1360,8 @@ def clone_block(voice_id):
     prefisso lungo fa chiudere il chunk a meta' frase. Dove un taglio sicuro
     non c'e' parte il campione intero, come prima.
     """
+    # La voce batch e' la stessa del fast: stesso blocco, stessa cache.
+    voice_id = fast_voice_id(voice_id)
     # Il flag si decide a ogni chiamata e non si memorizza: spegnere la
     # pulizia dall'ambiente deve valere dal job dopo, non dal riavvio.
     # Le voci utente si risolvono sempre: il campione puo' essere stato pulito
