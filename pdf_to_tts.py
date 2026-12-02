@@ -347,6 +347,31 @@ def _get_pdf_outline(doc: fitz.Document) -> list:
     return outline
 
 
+# Segnalibro che e' il nome di un file immagine: PDF fatti unendo foto o
+# screenshot (Anteprima, Foto di iOS, app di scansione) mettono un segnalibro
+# per pagina col nome del file. Ticket 02/12/2026 ("Waiting on the Word"):
+# 75 capitoli IMG_6508, IMG_7391... e la voce leggeva il nome a ogni pagina.
+_FILE_NAME_TITLE_RE = re.compile(
+    r"^(?:"
+    r".+\.(?:jpe?g|png|heic|heif|tiff?|bmp|gif|webp)"
+    r"|(?:IMG|DSC[NF]?|PXL|MVIMG|DCIM|GOPR|DJI|SAM|WP|PANO|SCAN)[ _-]?\d[\w-]*"
+    r"|(?:Screenshot|Screen ?Shot|Schermata|Capture d'écran|Bildschirmfoto"
+    r"|WhatsApp Image|Photo|Image|Scan(?:ned)?)\b(?=.*\d)[\w\s.,:()'-]*"
+    r")$",
+    re.IGNORECASE,
+)
+_FILE_NAME_OUTLINE_SHARE = 0.5
+
+
+def _outline_is_file_names(outline: list) -> bool:
+    """True se la maggioranza delle voci dell'outline sono nomi di file
+    immagine: quei segnalibri non sono capitoli e non vanno letti."""
+    if not outline:
+        return False
+    hits = sum(1 for _, title, _ in outline if _FILE_NAME_TITLE_RE.match(title))
+    return hits / len(outline) > _FILE_NAME_OUTLINE_SHARE
+
+
 # ── Ricomposizione righe → paragrafi ──
 # Nel PDF ogni riga visiva è una "line" a sé: unirle con "\n\n" trasforma ogni
 # a-capo tipografico in un paragrafo, e la sintesi si ferma a metà frase
@@ -1250,7 +1275,10 @@ def parse_pdf(pdf_path: str) -> BookInfo:
 
     strategies = []
 
-    # Strategia 1: outline/bookmarks
+    # Strategia 1: outline/bookmarks (non quello fatto di nomi di file immagine)
+    if outline and _outline_is_file_names(outline):
+        print(f"[pdf] Outline di nomi di file immagine ({outline[0][1]!r}...): ignorato")
+        outline = []
     if outline:
         raw = _detect_chapters_from_outline(doc, outline, body_font_size, repeated_headers)
         if raw:
