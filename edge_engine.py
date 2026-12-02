@@ -34,7 +34,7 @@ import edge_tts
 import edge_tts.communicate as _edge_communicate
 import edge_tts.constants as _edge_constants
 from edge_tts.constants import TRUSTED_CLIENT_TOKEN
-from edge_tts.exceptions import NoAudioReceived
+from edge_tts.exceptions import ConnectionClosedBeforeAudio, NoAudioReceived
 
 import edge_health
 import retry_util as _retry
@@ -265,6 +265,34 @@ def _edge_is_429(exc):
     return getattr(exc, "status", None) == 429
 
 
+# edge-tts 7.4.1 (29/11/2026) distingue una connessione chiusa da Microsoft
+# prima dell'audio (`ConnectionClosedBeforeAudio`, sottoclasse di
+# NoAudioReceived) dalla richiesta finita senza audio (`NoAudioReceived` vero:
+# la voce non legge quel testo o non e' servita). Prima entrambe arrivavano
+# come NoAudioReceived: 26/10-02/12/2026 11-19 mila al giorno sul legacy, e
+# 500 chunk muti al giorno dal 30/11. Prova del 02/12 dal PC locale: sul
+# legacy ru-RU-DmitryNeural chiude (1006) 8 richieste su 8, msedge la serve.
+# La chiusura dipende da voce ed endpoint: ritentare sullo stesso endpoint
+# (i `max_retries` della libreria) costa connessioni e secondi senza
+# recuperare, quindi la libreria non ritenta e ogni tentativo nostro passa
+# all'altro endpoint. Il controllo delle voci fuori elenco spegne una voce
+# solo sul NoAudioReceived vero.
+_EDGE_LIB_RETRIES = 0
+
+
+def _edge_voice_gave_no_audio(exc):
+    return isinstance(exc, NoAudioReceived) and not isinstance(exc, ConnectionClosedBeforeAudio)
+
+
+def _edge_error_text(exc):
+    """Errore per il log dei tentativi: per le eccezioni di edge-tts tipo e
+    close code (il messaggio intero porta un URL e due righe di consigli)."""
+    if hasattr(exc, "received"):
+        code = getattr(exc, "close_code", None)
+        return type(exc).__name__ + (f" (close {code})" if code is not None else "")
+    return str(exc) or type(exc).__name__
+
+
 def _edge_retry_wait(attempt, exc):
     # Con due endpoint il tentativo dopo un 429 va sull'altro: niente pausa lunga.
     if (_edge_is_429(exc)
@@ -461,10 +489,11 @@ async def _probe_voice(voice, text):
             if got:
                 return True
             no_audio += 1
-        except NoAudioReceived:
-            no_audio += 1
         except Exception as e:  # noqa: BLE001 - rete: non dice nulla sulla voce
-            rete = e
+            if _edge_voice_gave_no_audio(e):
+                no_audio += 1
+            else:
+                rete = e
     if no_audio == _UNLISTED_PROBE_ATTEMPTS:
         return False
     if rete is not None:
@@ -598,6 +627,9 @@ async def _fallback_voice(voice, last_error):
     (`_pick_standard_replacement`). Solo se la voce e' gia' segnata rotta o
     i tentativi sono finiti con NoAudioReceived (un 403/429/timeout non
     dipende dalla voce: cambiarla non servirebbe)."""
+    # Anche ConnectionClosedBeforeAudio (sottoclasse): il legacy la da' a ogni
+    # richiesta per alcune voci (ru-RU-DmitryNeural 8 su 8 il 02/12/2026) e
+    # il ripiego e' quello che salva il chunk quando msedge e' in 429.
     if not (isinstance(last_error, NoAudioReceived) or _voice_is_broken(voice)):
         return None
     catalog = await _edge_voice_catalog()
@@ -666,7 +698,7 @@ async def _edge_tts_call(text, voice, rate, output_path, max_retries=3):
             edge_health.record_call(True)
             return True
     print(f"[tts] WARNING: all {max_retries} attempts failed "
-          f"({len(text)} chars). Last: {last_error}")
+          f"({len(text)} chars). Last: {_edge_error_text(last_error) if last_error else None}")
     edge_health.record_call(False)
     _generate_silence_mp3(output_path, duration_sec=1)
     return False
@@ -700,7 +732,8 @@ async def _edge_tts_attempts(text, voice, rate, output_path, max_retries=3):
 
     async def _synth(attempt):
         name, url = _endpoint(attempt)
-        communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate)
+        communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate,
+                                           max_retries=_EDGE_LIB_RETRIES)
         # Il permesso copre la sola connessione: le pause fra i tentativi
         # non tengono occupato il tetto.
         await _edge_slot_acquire()
@@ -760,7 +793,7 @@ async def _edge_tts_attempts(text, voice, rate, output_path, max_retries=3):
         # TimeoutError ha il messaggio vuoto: se ne stampa il tipo.
         print(f"[tts] Attempt {attempt+1}/{attempts} failed "
               f"({len(text)} chars: \"{snippet}...\"): "
-              f"[{_endpoint(attempt)[0]}] {str(e) or type(e).__name__}")
+              f"[{_endpoint(attempt)[0]}] {_edge_error_text(e)}")
 
     def _log(attempt, e, _wait):
         if not isinstance(e, _EdgeTruncated):

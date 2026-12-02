@@ -24,7 +24,7 @@ class _HangingCommunicate:
 
     calls = 0
 
-    def __init__(self, text, voice, rate):
+    def __init__(self, text, voice, rate, max_retries=2):
         type(self).calls += 1
 
     async def save(self, output_path):
@@ -36,7 +36,7 @@ def hanging_edge_tts(monkeypatch, tmp_path):
     _HangingCommunicate.calls = 0
     monkeypatch.setattr(
         edge_engine.edge_tts, "Communicate",
-        lambda text, voice, rate: _HangingCommunicate(text, voice, rate),
+        lambda text, voice, rate, max_retries=2: _HangingCommunicate(text, voice, rate),
     )
     # Timeout corto per il test (la costante deve esistere ed essere usata)
     monkeypatch.setattr(edge_engine, "EDGE_TTS_CHUNK_TIMEOUT", 0.1, raising=False)

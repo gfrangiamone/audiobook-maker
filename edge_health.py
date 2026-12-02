@@ -79,6 +79,11 @@ def error_signature(exc):
         return f"HTTP {status}"
     if isinstance(exc, TimeoutError):
         return "timeout"
+    # edge-tts >= 7.4.1: NoAudioReceived, ConnectionClosedBeforeAudio e
+    # IncompleteAudio portano nel messaggio close code e messaggi ricevuti, che
+    # cambiano da un errore all'altro: si raggruppa per tipo.
+    if hasattr(exc, "received"):
+        return type(exc).__name__
     msg = " ".join(str(exc).split())[:80]
     name = type(exc).__name__
     return f"{name}: {msg}" if msg else name

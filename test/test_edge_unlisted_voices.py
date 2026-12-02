@@ -8,7 +8,7 @@ import asyncio
 import inspect
 
 import pytest
-from edge_tts.exceptions import NoAudioReceived
+from edge_tts.exceptions import ConnectionClosedBeforeAudio, NoAudioReceived
 
 import audiobook_app
 import edge_engine
@@ -105,6 +105,8 @@ class _Comm:
     ([0, 0, 0], False),
     ([OSError("403")] * 3, None),
     ([NoAudioReceived("no"), OSError("429"), NoAudioReceived("no")], None),
+    # edge-tts 7.4.1: connessione chiusa prima dell'audio = rete, non voce spenta
+    ([ConnectionClosedBeforeAudio("closed")] * 3, None),
 ])
 def test_probe_di_una_voce(monkeypatch, esiti, atteso):
     _Comm.esiti = list(esiti)

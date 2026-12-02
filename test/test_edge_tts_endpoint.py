@@ -98,7 +98,7 @@ def fake_edge(monkeypatch):
     state = {"urls": [], "errors": []}
 
     class _Comm:
-        def __init__(self, text, voice, rate):
+        def __init__(self, text, voice, rate, max_retries=2):
             pass
 
         async def save(self, path):

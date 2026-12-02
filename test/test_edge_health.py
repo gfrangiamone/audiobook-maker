@@ -129,7 +129,7 @@ def test_edge_engine_feeds_counters(eh, monkeypatch, tmp_path):
         status = 403
 
     class _Comm:
-        def __init__(self, text, voice, rate):
+        def __init__(self, text, voice, rate, max_retries=2):
             pass
 
         async def save(self, path):

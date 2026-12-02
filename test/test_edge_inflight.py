@@ -21,7 +21,7 @@ def _fake_communicate(monkeypatch, state, fail=False):
     lock = threading.Lock()
 
     class _C:
-        def __init__(self, text, voice, rate):
+        def __init__(self, text, voice, rate, max_retries=2):
             pass
 
         async def save(self, path):

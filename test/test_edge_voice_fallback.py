@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import edge_engine
 import edge_health
-from edge_tts.exceptions import NoAudioReceived
+from edge_tts.exceptions import ConnectionClosedBeforeAudio, IncompleteAudio, NoAudioReceived
 
 CATALOG = [
     {"ShortName": "pt-BR-ThalitaMultilingualNeural", "Locale": "pt-BR", "Gender": "Female"},
@@ -44,14 +44,16 @@ N = edge_engine._EDGE_NOAUDIO_ATTEMPTS
 @pytest.fixture
 def edge(monkeypatch):
     """Communicate finto: le voci in `dead` non danno audio, le altre si'."""
-    state = {"dead": set(), "calls": [], "silences": [], "catalog_calls": 0}
+    state = {"dead": set(), "closed": [], "calls": [], "silences": [], "catalog_calls": 0}
 
     class _Comm:
-        def __init__(self, text, voice, rate):
+        def __init__(self, text, voice, rate, max_retries=2):
             self.voice = voice
             state["calls"].append(voice)
 
         async def save(self, path):
+            if state["closed"]:     # una per tentativo: chiusura lato server
+                raise state["closed"].pop(0)
             if self.voice in state["dead"]:
                 raise NoAudioReceived("No audio was received.")
             with open(path, "wb") as f:
@@ -106,6 +108,55 @@ def test_multilingual_no_audio_falls_back(edge, tmp_path):
     assert edge["silences"] == []
     snap = edge_health.snapshot()
     assert (snap["calls"], snap["failed"], snap["attempts"], snap["attempt_errors"]) == (1, 0, N + 1, N)
+
+
+def _closed():
+    return ConnectionClosedBeforeAudio("closed before audio (close code 1006)", close_code=1006)
+
+
+def test_connessione_chiusa_a_ogni_tentativo_ripiega(edge, tmp_path):
+    # edge-tts 7.4.1: il legacy chiude a ogni richiesta per alcune voci; come il
+    # vecchio NoAudioReceived, tentativi in piu' e poi la voce di ripiego.
+    edge["closed"].extend(_closed() for _ in range(N))
+    assert _call("pt-BR-ThalitaMultilingualNeural", tmp_path) is True
+    assert edge["calls"] == ["pt-BR-ThalitaMultilingualNeural"] * N + ["pt-BR-FranciscaNeural"]
+    assert edge_health.snapshot()["top_errors"] == [("ConnectionClosedBeforeAudio", N)]
+
+
+def test_la_libreria_non_ritenta_sullo_stesso_endpoint(monkeypatch, tmp_path):
+    seen = {}
+
+    class _Comm:
+        def __init__(self, text, voice, rate, max_retries=2):
+            seen["max_retries"] = max_retries
+
+        async def save(self, path):
+            with open(path, "wb") as f:
+                f.write(b"\0" * 60000)
+
+    monkeypatch.setattr(edge_engine.edge_tts, "Communicate", _Comm)
+    _call("pt-BR-AntonioNeural", tmp_path)
+    assert seen["max_retries"] == 0
+
+
+def test_connessione_chiusa_poi_audio(edge, tmp_path):
+    edge["closed"].extend([_closed(), _closed()])
+    assert _call("pt-BR-AntonioNeural", tmp_path) is True
+    assert edge["calls"] == ["pt-BR-AntonioNeural"] * 3
+
+
+def test_audio_incompleto_si_ritenta(edge, tmp_path):
+    edge["closed"].append(IncompleteAudio("closed after audio", close_code=1006))
+    assert _call("pt-BR-AntonioNeural", tmp_path) is True
+    assert edge["calls"] == ["pt-BR-AntonioNeural"] * 2
+
+
+def test_log_dei_tentativi_corto(edge, tmp_path, capsys):
+    edge["closed"].append(_closed())
+    _call("pt-BR-AntonioNeural", tmp_path)
+    out = capsys.readouterr().out
+    assert "ConnectionClosedBeforeAudio (close 1006)" in out
+    assert "close code 1006)" not in out
 
 
 def test_broken_voice_goes_straight_to_fallback(edge, tmp_path):
@@ -182,7 +233,7 @@ def test_no_audio_retried_beyond_max_retries(edge, tmp_path, monkeypatch):
     left = {"fails": N - 1}
 
     class _Comm:
-        def __init__(self, text, voice, rate):
+        def __init__(self, text, voice, rate, max_retries=2):
             edge["calls"].append(voice)
 
         async def save(self, path):
@@ -235,7 +286,7 @@ def test_other_errors_do_not_switch_voice(edge, tmp_path, monkeypatch):
         status = 403
 
     class _Comm:
-        def __init__(self, text, voice, rate):
+        def __init__(self, text, voice, rate, max_retries=2):
             edge["calls"].append(voice)
 
         async def save(self, path):

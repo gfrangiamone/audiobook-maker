@@ -21,7 +21,7 @@ defusedxml>=0.7  # XML sicuro in secure_archive
 charset-normalizer>=3.0  # codepage dei TXT non UTF-8 in alfabeti non latini (plain_parsers)
 
 # --- motori TTS e LLM
-edge-tts>=7.3.1  # token Sec-MS-GEC v2: risolve i 403 dell'endpoint legacy (rany2/edge-tts#490)
+edge-tts>=7.4.2  # 7.3: token Sec-MS-GEC v2 (403 del legacy, #490); 7.4.1: chiusure anticipate distinte da NoAudioReceived, audio troncato = IncompleteAudio
 google-genai>=2.25  # Part.speech_metadata: stile del 3.8 fuori dalla trascrizione (gemini_tts._transport_contents)
 google-auth>=2.23  # FCM HTTP v1 push notifications (app mobile) e service account Vertex
 openai>=1.0  # client compatibile OpenAI per ottimizzazione e traduzione (llm_client, translation_core)
