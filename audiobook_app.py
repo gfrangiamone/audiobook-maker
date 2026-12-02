@@ -6516,6 +6516,20 @@ def api_paypal_create_order():
     cost = _lp["due_eur"]
     if not _lp["requires_payment"]:
         return jsonify({"error": "Payment not required for this job"}), 400
+    # Stesso tetto di /api/optimize, ma PRIMA di incassare: controllato solo
+    # la', il 429 arrivava a capture fatta e il pagamento restava orfano fino
+    # al rimborso manuale (TZm1uiwl-oZFsqB6wUV0Lg, 02/12/2026).
+    _opt_cid = job.get("client_id", "")
+    if _opt_cid and MAX_CONCURRENT_LLM_PER_CLIENT > 0:
+        with _jobs_lock:
+            _opt_active = _active_optimizing_for_client_unlocked(_opt_cid)
+        if _opt_active >= MAX_CONCURRENT_LLM_PER_CLIENT:
+            return jsonify({
+                "error": f"Concurrent optimization limit reached ({MAX_CONCURRENT_LLM_PER_CLIENT}).",
+                "error_code": "concurrent_optimize_limit",
+                "max": MAX_CONCURRENT_LLM_PER_CLIENT,
+                "active": _opt_active,
+            }), 429
 
     job["pay_receipt_kind"] = "optimization"
     book_title = getattr(info, "title", "") or "Audiobook"
@@ -7532,6 +7546,16 @@ def api_optimize():
                 job["payment_amount_eur"] = round(float(_due), 2)
                 job["voucher_remaining_after"] = new_remaining
                 valid = True
+        if valid:
+            # Batch implicito per job PAGATO, come nei rami combinati: senza
+            # email il job non ha descrittore di recupero e un riavvio lo
+            # perde col pagamento gia' consumato (Z7lJJhMSqiUbgSG1kAmYCQ,
+            # 02/12/2026: needrestart a meta' M4B, cliente ha ripagato). Il
+            # descrittore si registra a valle, dopo i parametri opt_*.
+            _register_paid_job_batch(
+                job_id, job, payment_token, engine="LLM",
+                lang=data.get("lang", "en"), email=job.get("payment_email", ""),
+                pending_kind="")
         if not valid:
             _release_opt_claim()
             return jsonify({

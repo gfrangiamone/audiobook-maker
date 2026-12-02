@@ -60,7 +60,7 @@ def test_paypal_create_order_endpoint_from_context():
     """renderPaypalGeminiButtons usa l'endpoint dal contesto; la capture resta condivisa."""
     start = APP.find("function renderPaypalGeminiButtons")
     assert start >= 0
-    snippet = APP[start:start + 4000]
+    snippet = APP[start:start + 5000]
     assert "_payCtx.paypal.endpoint" in snippet
     assert "_payCtx.paypal.buildBody" in snippet
     assert "/api/paypal_capture_order" in snippet

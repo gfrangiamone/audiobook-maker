@@ -2847,6 +2847,12 @@ async function renderPaypalGeminiButtons(){
         _payPaypalErr((typeof t==='function'&&t('server_busy'))||d.error);
         throw new Error('server busy');
       }
+      if(d&&d.error_code==='concurrent_optimize_limit'){
+        // Un'ottimizzazione e' gia' in corso: nessun ordine creato, nessun addebito.
+        _payBusyNotice=true;
+        _payPaypalErr((typeof t==='function'&&t('llm_concurrent_limit'))||d.error);
+        throw new Error('concurrent optimize limit');
+      }
       if(d&&_VOICE_MODEL_ERR[d.error_code]){
         // Modello spento o non disponibile: nessun ordine creato, nessun addebito.
         _payBusyNotice=true;
@@ -4291,7 +4297,7 @@ async function startCombinedGeneration(combinedPaymentToken){
         if(d.error_code==='free_quota_exhausted'||d.error_code==='payment_required'){
           _handlePremiumPaymentRequired(d);return;
         }
-        if(d.error_code==='llm_concurrent_limit'){
+        if(d.error_code==='llm_concurrent_limit'||d.error_code==='concurrent_optimize_limit'){
           const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
           const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
           showErr('s3err',t('llm_concurrent_limit')||d.error);
