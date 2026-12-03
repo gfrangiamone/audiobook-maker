@@ -571,6 +571,9 @@ def _apply_cancel_effective(rec):
     - pagato con un voucher di abbonamento (`_sub_voucher`): ricavo = 0, gia'
       contato al pagamento dell'abbonamento; restano i costi. Il delta resta
       sul prezzo applicato, come se il ricavo fosse quello.
+    - pagato con un voucher di rimborso il cui job d'origine ha gia' il
+      proprio incasso contato (`_refund_voucher`, vedi
+      `_mark_refund_voucher_double_counts`): ricavo = 0, restano i costi.
 
     Aggiunge inoltre `_paypal_fee_eur` e `_net_margin_eur` (margine al netto
     delle fee PayPal: zero per voucher/free).
@@ -599,7 +602,7 @@ def _apply_cancel_effective(rec):
     rec["_eff_delta_pct"] = round((rec["_eff_delta_eur"] / drift_base * 100), 2) if drift_base > 0 else 0.0
     rec["_sub_voucher"] = bool(rec.get("_sub_voucher") or payment.is_subscription_voucher(
         rec.get("payment_method"), rec.get("payment_token_short")))
-    if rec["_sub_voucher"]:
+    if rec["_sub_voucher"] or rec.get("_refund_voucher"):
         revenue = 0.0
     rec["_eff_revenue_eur"] = round(revenue, 4)
     rec["_eff_margin_eur"] = round(revenue - cost, 4)
@@ -608,6 +611,54 @@ def _apply_cancel_effective(rec):
     rec["_paypal_fee_eur"] = round(fee, 4)
     rec["_net_margin_eur"] = round(revenue - cost - fee, 4)
     return rec
+
+
+def _job_ids_with_counted_revenue(job_ids):
+    """Fra `job_ids`, quelli con un record "completed" che porta ricavo nei
+    totali di uno dei tre audit premium (TTS, traduzione, ottimizzazione).
+    Lettura senza filtri di data: l'origine puo' stare in un altro mese."""
+    import gemini_cost_audit
+    import optimization_cost_audit
+    import translation_cost_audit
+    wanted = {j for j in job_ids if j}
+    if not wanted:
+        return set()
+    llm_refunded = {m.get("job_id") for m in optimization_cost_audit.iter_records(
+        outcome="llm_refunded") if m.get("outcome") == "llm_refunded"}
+    counted = set()
+    for mod in (gemini_cost_audit, translation_cost_audit, optimization_cost_audit):
+        for r in mod.iter_records(outcome="completed"):
+            jid = r.get("job_id")
+            if jid not in wanted or jid in counted or r.get("outcome") != "completed":
+                continue
+            if mod is optimization_cost_audit and jid in llm_refunded:
+                continue
+            if _apply_cancel_effective(dict(r)).get("_eff_revenue_eur", 0) >= _AUDIT_ZERO_EUR:
+                counted.add(jid)
+    return counted
+
+
+def _mark_refund_voucher_double_counts(recs):
+    """Marca `_refund_voucher` le righe pagate con un voucher di rimborso il
+    cui job d'origine ha gia' il proprio incasso nei totali (tipicamente un
+    rimborso da ticket su un job consegnato): quei soldi sono entrati una
+    volta sola. Se l'origine e' stata rimborsata (`*_refunded`, ricavo 0) o
+    non e' nota, la riga del voucher e' l'unico punto in cui l'incasso
+    compare e resta contata. Va chiamata prima di `_apply_cancel_effective`."""
+    spends = payment.refund_voucher_spends()
+    if not spends:
+        return
+    hits = [r for r in recs if isinstance(r, dict)
+            and (r.get("payment_method") or "").lower() == "voucher"
+            and r.get("job_id") in spends]
+    if not hits:
+        return
+    counted = _job_ids_with_counted_revenue({spends[r["job_id"]] for r in hits})
+    for r in hits:
+        origin = spends[r["job_id"]]
+        if origin and origin != r.get("job_id") and origin in counted:
+            r["_refund_voucher"] = True
+            r["_refund_origin_job_id"] = origin
 
 
 # Soglia di "importo zero": mezzo centesimo. Sotto, la riga non e' una
@@ -696,6 +747,7 @@ def admin_api_gemini_cost_audit():
     persisted.sort(key=lambda r: r.get("ts") or "", reverse=True)
 
     recs = live + persisted
+    _mark_refund_voucher_double_counts(recs)
     for r in recs:
         _apply_cancel_effective(r)
     # `hide_zero`: via le righe senza addebito. Filtra PRIMA degli aggregati,
@@ -1234,6 +1286,7 @@ def admin_api_translation_cost_audit():
     persisted.sort(key=lambda r: r.get("ts") or "", reverse=True)
 
     recs = live + persisted
+    _mark_refund_voucher_double_counts(recs)
     for r in recs:
         _apply_cancel_effective(r)
     if _audit_hide_zero(request.args):
@@ -1350,6 +1403,7 @@ def admin_api_optimization_cost_audit():
     persisted.sort(key=lambda r: r.get("ts") or "", reverse=True)
 
     recs = live + persisted
+    _mark_refund_voucher_double_counts(recs)
     for r in recs:
         _apply_cancel_effective(r)
     if _audit_hide_zero(request.args):

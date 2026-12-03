@@ -1344,6 +1344,29 @@ def iter_vouchers():
         return [(c, dict(v)) for c, v in _vouchers.items()]
 
 
+def refund_voucher_spends() -> dict:
+    """`job_id -> origin_job_id` dei job pagati con un voucher di rimborso
+    (`kind="refund"`, uso con importo positivo). L'origine e' il job il cui
+    incasso il voucher restituisce; "" se il voucher non la porta. Serve
+    all'audit premium per non contare due volte lo stesso incasso."""
+    out = {}
+    with _vouchers_lock:
+        for v in _vouchers.values():
+            if not isinstance(v, dict) or v.get("kind") != "refund":
+                continue
+            origin = v.get("origin_job_id") or ""
+            for use in v.get("uses") or []:
+                if not isinstance(use, dict) or not use.get("job_id"):
+                    continue
+                try:
+                    if float(use.get("amount_eur", 0) or 0) <= 0:
+                        continue
+                except (TypeError, ValueError):
+                    continue
+                out[use["job_id"]] = origin
+    return out
+
+
 def order_id_for_job(job_id) -> str:
     """Ordine PayPal speso per `job_id` (`used_for_job` di consume_payment_token,
     `used_job_id` dei claim in audiobook_app, o il `job_id` della capture), o ""."""
