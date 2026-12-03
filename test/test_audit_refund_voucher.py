@@ -7,7 +7,8 @@ rimborso da ticket su un job consegnato), la riga pagata col voucher esce da
 ricavo e margine netto: restano i costi, marcata `_refund_voucher`. Se
 l'origine e' stata rimborsata (`*_refunded`, ricavo 0) la riga del voucher e'
 l'unico punto in cui l'incasso compare e resta contata. I voucher gift
-(regalo a chi ha donato) e i pagamenti PayPal contano sempre.
+(regalo a chi ha donato) e i pagamenti PayPal contano sempre; i voucher
+PROMO- (test e omaggi dell'admin) mai.
 """
 import json
 
@@ -148,3 +149,42 @@ def test_traduzione_e_ottimizzazione(client, monkeypatch, tmp_path, prefix, url)
     agg = _get(client, url)["aggregates"]
     assert agg["revenue_eur"] == pytest.approx(8.00)
     assert agg["net_margin_eur"] == pytest.approx(8.00 - 3 * COST - _fee(5.00))
+
+
+@pytest.mark.parametrize("prefix,url", [
+    ("gemini_cost_audit", "/admin/api/gemini_cost_audit"),
+    ("translation_cost_audit", "/admin/api/translation_cost_audit"),
+    ("optimization_cost_audit", "/admin/api/optimization_cost_audit"),
+])
+def test_voucher_promo_fuori_dai_totali(client, monkeypatch, tmp_path, prefix, url):
+    """I voucher PROMO- (test e omaggi dell'admin) non portano soldi: ricavo 0,
+    restano i costi. I gift restano contati."""
+    _write(tmp_path, prefix, [
+        _rec("promo", 4.00, "voucher", "PROMO-AB..."),
+        _rec("gift", 3.00, "voucher", "GIFT-QRS..."),
+        _rec("paypal", 2.00, "paypal", "7EF12345..."),
+    ])
+    monkeypatch.setattr(payment, "_vouchers", {})
+
+    out = _get(client, url)
+    rows = {r["job_id"]: r for r in out["records"]}
+    assert rows["promo"]["_promo_voucher"] is True
+    assert rows["promo"]["_eff_revenue_eur"] == 0.0
+    assert rows["promo"]["_net_margin_eur"] == -COST
+    assert not rows["gift"]["_promo_voucher"]
+
+    agg = out["aggregates"]
+    assert agg["revenue_eur"] == pytest.approx(5.00)
+    assert agg["net_margin_eur"] == pytest.approx(5.00 - 3 * COST - _fee(2.00))
+
+
+def test_voce_campionata_pagata_con_promo():
+    import voice_clone_audit as vca
+    rec = {"id": "vc_x", "state": "ready",
+           "payment": {"type": "voucher", "token": "PROMO-ABCD-EFGH-JKLM", "amount_eur": 5.0}}
+    r = vca.row(rec, sub_voucher_fn=payment.is_subscription_voucher,
+                promo_voucher_fn=payment.is_promo_voucher)
+    assert r["promo_voucher"] is True
+    assert r["revenue_eur"] == 0.0
+    gift = dict(rec, payment={"type": "voucher", "token": "GIFT-ABCD-EFGH-JKLM", "amount_eur": 5.0})
+    assert vca.row(gift, promo_voucher_fn=payment.is_promo_voucher)["revenue_eur"] == 5.0

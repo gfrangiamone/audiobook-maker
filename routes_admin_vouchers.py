@@ -166,7 +166,7 @@ def admin_api_vouchers():
         origin_job_id = origin_order_id = ""
 
     # Codice con prefisso a seconda del tipo
-    prefix = "PROMO-" if kind == "promo" else ("GIFT-" if kind == "gift" else "")
+    prefix = payment.PROMO_VOUCHER_PREFIX if kind == "promo" else ("GIFT-" if kind == "gift" else "")
     # _generate_voucher_code dà core XXXX-XXXX-XXXX; per prefisso lo componiamo manualmente
     _alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     custom_code = None

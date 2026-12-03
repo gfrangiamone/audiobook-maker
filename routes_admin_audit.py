@@ -574,6 +574,8 @@ def _apply_cancel_effective(rec):
     - pagato con un voucher di rimborso il cui job d'origine ha gia' il
       proprio incasso contato (`_refund_voucher`, vedi
       `_mark_refund_voucher_double_counts`): ricavo = 0, restano i costi.
+    - pagato con un voucher promo (`_promo_voucher`, test o omaggi dell'admin):
+      ricavo = 0, nessun soldo e' entrato; restano i costi.
 
     Aggiunge inoltre `_paypal_fee_eur` e `_net_margin_eur` (margine al netto
     delle fee PayPal: zero per voucher/free).
@@ -602,7 +604,9 @@ def _apply_cancel_effective(rec):
     rec["_eff_delta_pct"] = round((rec["_eff_delta_eur"] / drift_base * 100), 2) if drift_base > 0 else 0.0
     rec["_sub_voucher"] = bool(rec.get("_sub_voucher") or payment.is_subscription_voucher(
         rec.get("payment_method"), rec.get("payment_token_short")))
-    if rec["_sub_voucher"] or rec.get("_refund_voucher"):
+    rec["_promo_voucher"] = payment.is_promo_voucher(
+        rec.get("payment_method"), rec.get("payment_token_short"))
+    if rec["_sub_voucher"] or rec["_promo_voucher"] or rec.get("_refund_voucher"):
         revenue = 0.0
     rec["_eff_revenue_eur"] = round(revenue, 4)
     rec["_eff_margin_eur"] = round(revenue - cost, 4)
@@ -1478,6 +1482,7 @@ def admin_api_voice_clone_audit():
         usd_eur=usd_eur,
         fee_fn=lambda rev, method: _compute_paypal_fee_eur(rev, method),
         sub_voucher_fn=payment.is_subscription_voucher,
+        promo_voucher_fn=payment.is_promo_voucher,
         limit=limit, offset=offset,
         hide_zero=_audit_hide_zero(request.args),
     )

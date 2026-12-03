@@ -691,6 +691,18 @@ def _create_voucher(email, amount_eur, origin_order_id=None, origin_job_id=None,
 SUBSCRIPTION_VOUCHER_PREFIX = "SUB-"
 
 
+# Prefisso dei voucher promo dell'admin (test, omaggi): nessun incasso dietro,
+# quindi fuori dai totali dell'audit. Leggibile anche nei token mascherati.
+PROMO_VOUCHER_PREFIX = "PROMO-"
+
+
+def is_promo_voucher(method, token) -> bool:
+    """True se un pagamento (metodo e token, anche mascherato) e' un voucher
+    promo: un regalo o un test dell'admin, senza soldi entrati."""
+    return ((method or "").lower() == "voucher"
+            and str(token or "").upper().startswith(PROMO_VOUCHER_PREFIX))
+
+
 def is_subscription_voucher(method, token) -> bool:
     """True se un pagamento (metodo e token, anche mascherato) e' un voucher di
     abbonamento: il suo ricavo e' gia' contato al pagamento dell'abbonamento."""

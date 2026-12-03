@@ -644,6 +644,9 @@
   function subMark(on){
     return on ? `<br><small title="Voucher di abbonamento: il ricavo e' contato al pagamento dell'abbonamento (tab Abbonamenti), qui restano i costi.">abbonamento</small>` : "";
   }
+  function promoMark(on){
+    return on ? `<br><small title="Voucher promo (test o omaggio): nessun incasso, qui restano i costi.">promo</small>` : "";
+  }
   function refundMark(r){
     return r && r._refund_voucher ? `<br><small title="Voucher di rimborso: l'incasso e' gia' contato sul job d'origine ${esc(r._refund_origin_job_id || "")}, qui restano i costi.">rimborso</small>` : "";
   }
@@ -883,7 +886,7 @@
         <td>${(Number(r.chars_total) || 0).toLocaleString()}</td>
         <td>${(Number(r.audio_seconds_actual) || 0).toFixed(1)}</td>
         <td title="${esc(costTip)}">${fmtEur(gCost)}${vat > 0 ? `<br><small>IVA ${fmtEur(vat)}</small>` : ""}</td>
-        <td${cancelTip}>${fmtEur(revenue)}${subMark(r._sub_voucher)}${refundMark(r)}</td>
+        <td${cancelTip}>${fmtEur(revenue)}${subMark(r._sub_voucher)}${refundMark(r)}${promoMark(r._promo_voucher)}</td>
         <td class="${dCls}">${fmtEur(margEur)}</td>
         <td class="${nCls}" title="${esc(netTip)}">${fmtEur(netMarg)}</td>
         <td>${fmtMarginPct(netMarg, revenue)}</td>
@@ -1300,7 +1303,7 @@
         <td>${(Number(r.chars_total) || 0).toLocaleString()}</td>
         <td${tokTip}>${(tokIn + tokOut).toLocaleString()}${tokStar}</td>
         <td title="${esc(costTip)}">${fmtEur(cost)}${vat > 0 ? `<br><small>IVA ${fmtEur(vat)}</small>` : ""}</td>
-        <td>${fmtEur(revenue)}${subMark(r._sub_voucher)}${refundMark(r)}</td>
+        <td>${fmtEur(revenue)}${subMark(r._sub_voucher)}${refundMark(r)}${promoMark(r._promo_voucher)}</td>
         <td class="${dCls}">${fmtEur(margEur)}</td>
         <td class="${nCls}" title="${esc(netTip)}">${fmtEur(netMarg)}</td>
         <td>${fmtMarginPct(netMarg, revenue)}</td>
@@ -1387,7 +1390,7 @@
         <td>${esc(langLabel(r.language))}</td>
         <td>${(Number(r.chars_total)||0).toLocaleString()}</td>
         <td${tokTip}>${tok.toLocaleString()}</td>
-        <td>${fmtEur(revenue)}${subMark(r._sub_voucher)}${refundMark(r)}</td><td title="${esc(costTip)}">${fmtEur(cost)}${vat > 0 ? `<br><small>IVA ${fmtEur(vat)}</small>` : ""}</td>
+        <td>${fmtEur(revenue)}${subMark(r._sub_voucher)}${refundMark(r)}${promoMark(r._promo_voucher)}</td><td title="${esc(costTip)}">${fmtEur(cost)}${vat > 0 ? `<br><small>IVA ${fmtEur(vat)}</small>` : ""}</td>
         <td class="${dCls}">${fmtEur(marg)}</td>
         <td class="${nCls}" title="${esc(netTip)}">${fmtEur(net)}</td>
         <td>${fmtMarginPct(net, revenue)}</td>
@@ -1478,7 +1481,7 @@
         <td>${esc(langLabel(r.lang))}<br><small>${esc(r.locale)} ${esc(gender)}${r.demo_extra_id?" · "+esc(r.demo_extra_id):""}</small></td>
         <td>${esc(r.owner_email||"-")}</td>
         <td>${pay}</td>
-        <td>${fmtEur(r.revenue_eur)}${subMark(r.sub_voucher)}</td>
+        <td>${fmtEur(r.revenue_eur)}${subMark(r.sub_voucher)}${promoMark(r.promo_voucher)}</td>
         <td title="${esc(costTip)}">${fmtEur(r.gpu_cost_eur)}</td>
         <td class="${dCls}">${fmtEur(marg)}</td>
         <td class="${nCls}" title="${esc(netTip)}">${fmtEur(net)}</td>
