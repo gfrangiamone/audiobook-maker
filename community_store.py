@@ -24,7 +24,7 @@ _init_lock = threading.Lock()
 
 # Il primitivo vive nella foglia fileio; qui resta l'alias per i chiamanti
 # storici (`from community_store import atomic_write_json`).
-from fileio import atomic_write_json  # noqa: E402,F401
+from fileio import atomic_write_json, atomic_write_text  # noqa: E402,F401
 
 
 def init(data_dir: str | os.PathLike) -> None:
@@ -50,8 +50,29 @@ class JsonStore:
         self._lock = threading.Lock()
         self._on_write = None
         if not self.path.exists():
-            self._write_unlocked({"items": []})
+            if not self._restore_from_bak():
+                self._write_unlocked({"items": []})
         self._on_write = on_write
+
+    def _restore_from_bak(self) -> bool:
+        """File principale assente ma .bak leggibile: si riparte dal .bak.
+
+        Incidente 03/12/2026: un SIGTERM fra lo spostamento del file sul .bak
+        e la scrittura del nuovo lasciava lo store senza file; il boot dopo lo
+        ricreava vuoto e `_pending_jobs.json` perdeva 36 job da recuperare."""
+        if not self.bak.exists():
+            return False
+        try:
+            with open(self.bak, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return False
+        if not isinstance(data, dict):
+            return False
+        atomic_write_json(self.path, data, fsync=False, indent=2)
+        print(f"[community_store] {self.path.name} assente: ripristinato dal .bak "
+              f"({len(data.get('items', []))} elementi)", flush=True)
+        return True
 
     def _read_unlocked(self) -> dict[str, Any]:
         try:
@@ -67,11 +88,14 @@ class JsonStore:
             return {"items": []}
 
     def _write_unlocked(self, data: dict[str, Any]) -> None:
-        # Backup current file before overwriting
+        # Backup per copia, non per spostamento: il file principale non deve
+        # mai mancare, nemmeno per un istante (un kill in quella finestra
+        # faceva ripartire lo store vuoto, vedi `_restore_from_bak`).
         if self.path.exists():
             try:
-                self.path.replace(self.bak)
-            except OSError:
+                atomic_write_text(self.bak, self.path.read_text(encoding="utf-8"),
+                                  fsync=False)
+            except (OSError, UnicodeDecodeError):
                 pass
         # fsync=False: comportamento storico di questo store (dataset piccoli,
         # best-effort); il .bak sopra copre il recovery.
