@@ -17,7 +17,8 @@ tengono i loro default (MP3, 2000 caratteri, 24 kHz).
 import importlib
 from dataclasses import dataclass
 
-from voice_utils import (engine_for_voice, is_gemini_voice, is_pocket_voice, is_speechify_voice,
+from voice_utils import (POCKET_VOICE_PREFIX, VOXCPM_BATCH_PREFIX, engine_for_voice,
+                         is_gemini_voice, is_pocket_voice, is_speechify_voice,
                          is_voxcpm_batch_voice, is_voxcpm_voice)
 
 # Cap generico dei caratteri per chunk: default di `tts_split.split_text_into_chunks`
@@ -221,6 +222,32 @@ def estimate(engine, chapters, voice=None, language=None, rate_pct=0, strip_roun
     """Stima del costo per nome motore (comodo nei dispatch di audiobook_app)."""
     return ENGINES[engine].estimate(chapters, voice, language=language, rate_pct=rate_pct,
                                     strip_round=strip_round, strip_square=strip_square)
+
+
+def batch_model_state():
+    """Stato del modello «ABM TTS (batch)» per `/api/voices` (`_pocket`, la
+    chiave storica del modello nella UI), dal motore che lo serve.
+
+    `prefix` e' l'inizio degli id delle sue voci di catalogo, `clones` dice se
+    legge anche le voci campionate (VoxCPM si', con le stesse del fast;
+    Pocket no). Listino e minimo sono quelli del motore attivo.
+    """
+    import pocket_catalog
+    import voxcpm_catalog
+    vox = ENGINES["voxcpm"].mod()
+    if vox.batch_available():
+        return {"available": True, "model_label": voxcpm_catalog.BATCH_MODEL_LABEL,
+                "rate_eur_per_mchar": vox.batch_rate_eur_per_mchar(),
+                "min_price_eur": vox.batch_min_price_eur(),
+                "prefix": VOXCPM_BATCH_PREFIX + voxcpm_catalog.MODEL_ID + ":",
+                "clones": True}
+    pk = ENGINES["pocket"].mod()
+    return {"available": bool(pk.is_offered() and pocket_catalog.voices()),
+            "model_label": pk.MODEL_LABEL,
+            "rate_eur_per_mchar": pk.rate_eur_per_mchar(),
+            "min_price_eur": pk.min_price_eur(),
+            "prefix": POCKET_VOICE_PREFIX + pocket_catalog.MODEL_ID + ":",
+            "clones": False}
 
 
 def unavailable_exceptions():

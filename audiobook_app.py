@@ -2703,12 +2703,18 @@ async def _fetch_voices():
             # Un catalogo illeggibile toglie un motore, non l'applicazione.
             print(f"Error merging VoxCPM voices: {e}")
 
-    # 5. Modello batch (Pocket): le stesse voci inventate, solo dove e' a
-    # pagamento (il modo catalogo, tariffa 0, non si offre agli utenti).
-    if tts_engines.ENGINES["pocket"].mod().is_offered():
-        for lc_short, v_list in pocket_catalog.get_voices().items():
-            languages.setdefault(lc_short, {"name": LOCALE_NAMES.get(lc_short, lc_short.upper()),
-                                            "voices": []})["voices"].extend(v_list)
+    # 5. Modello batch: le stesse voci inventate, dal motore che lo serve
+    # (`ABM_BATCH_ENGINE`). VoxCPM: tutte le voci del catalogo, id
+    # `voxcpm:batch:`. Pocket: solo dove e' a pagamento (il modo catalogo,
+    # tariffa 0, non si offre agli utenti).
+    _batch_voci = {}
+    if voxcpm_tts is not None and voxcpm_tts.batch_available():
+        _batch_voci = voxcpm_catalog.get_voices(batch=True)
+    elif tts_engines.ENGINES["pocket"].mod().is_offered():
+        _batch_voci = pocket_catalog.get_voices()
+    for lc_short, v_list in _batch_voci.items():
+        languages.setdefault(lc_short, {"name": LOCALE_NAMES.get(lc_short, lc_short.upper()),
+                                        "voices": []})["voices"].extend(v_list)
 
     # Sorting: Female prima di Male, poi per nome; fra le voci VoxCPM
     # decidono prima i punti d'uso (ultimi 30 giorni, poi assoluti).
@@ -3485,12 +3491,11 @@ def api_voices():
             except Exception:
                 voices["_voxcpm"] = {"available": False, "model_label": "",
                                      "personas": []}
-        # Modello batch: listino per l'etichetta del selettore e la stima.
-        _pk = tts_engines.ENGINES["pocket"].mod()
-        voices["_pocket"] = {"available": bool(_pk.is_offered() and pocket_catalog.voices()),
-                             "model_label": _pk.MODEL_LABEL,
-                             "rate_eur_per_mchar": _pk.rate_eur_per_mchar(),
-                             "min_price_eur": _pk.min_price_eur()}
+        # Modello batch («ABM TTS (batch)», chiave storica "pocket" nella UI):
+        # listino per l'etichetta del selettore e la stima, prefisso degli id
+        # del motore che lo serve e se legge le voci campionate (solo VoxCPM,
+        # con le stesse voci del fast).
+        voices["_pocket"] = tts_engines.batch_model_state()
         # Voci campionate dell'utente (spec voci-campionate, piano 2): calcolo
         # per richiesta, mai dentro _fetch_voices (la cache e' condivisa fra
         # tutti gli utenti, "_mine" no).
@@ -6959,6 +6964,10 @@ def api_combined_estimate():
             _pmod = tts_engines.ENGINES["pocket"].mod()
             multi_breakdown[_multi]["delivery"] = _pmod.estimate_delivery(
                 est_vox["chars_total"], _pmod.voice_language(voice_id))
+        elif _multi == "voxcpm" and _is_voxcpm_batch_voice(voice_id):
+            # Modello batch su VoxCPM: coda su RunPod, consegna dalla durata
+            # tipica dei batch recenti.
+            multi_breakdown[_multi]["delivery"] = tts_engines.ENGINES["voxcpm"].mod().estimate_batch_delivery()
         elif _multi == "voxcpm":
             # Modello Fast: parte subito, durata stimata dell'intera generazione.
             multi_breakdown[_multi]["delivery"] = tts_engines.ENGINES["voxcpm"].mod().estimate_completion(

@@ -37,6 +37,7 @@ import fileio
 import monthly_ledger
 import voice_clone_audio
 import wave
+import voxcpm_batch_queue
 import voxcpm_catalog
 import tts_engines
 from text_reflow import spoken_title_prefix
@@ -425,6 +426,24 @@ def estimate_completion(chars, language=None):
     chars_per_s = max(1.0, _f("ABM_VOXCPM_ETA_CHARS_PER_S", 300.0))
     weighted = max(0, int(chars or 0)) * lang_price_factor(language)
     return {"starts_now": True, "eta_s": int(round(start_s + weighted / chars_per_s))}
+
+
+def estimate_batch_delivery():
+    """Consegna stimata di un libro «ABM TTS (batch)» su VoxCPM.
+
+    Non dipende dai caratteri: il batch aspetta in coda su RunPod e poi gira
+    in parallelo. `eta_s` e' la durata tipica dei batch recenti (mediana,
+    `voxcpm_batch_queue`) per i turni da aspettare nella coda di ammissione,
+    None finche' non c'e' un batch finito da cui misurarla; `max_s` e' il tetto
+    oltre il quale il batch si cancella e il resto va via `/run`.
+    """
+    tipica = voxcpm_batch_queue.typical_duration_s()
+    eta = None
+    if tipica:
+        st = voxcpm_batch_queue.stats()
+        turni = 1 + (st["waiting"] + st["active"]) // st["max"]
+        eta = int(round(tipica * turni))
+    return {"batch": True, "eta_s": eta, "max_s": int(batch_timeout_s())}
 
 
 # --------------------------------------------------------------------------

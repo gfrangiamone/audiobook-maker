@@ -46,6 +46,18 @@ function _ePremium(id) {
       || id.indexOf('speechify:') === 0;
 }
 
+/* Prefisso degli id delle voci del modello fast di catalogo. Non 'voxcpm:'
+   e basta: le voci del modello batch servito da VoxCPM sono 'voxcpm:batch:'. */
+var PREFISSO_FAST = 'voxcpm:v2:';
+
+/* Prefisso degli id delle voci del modello batch (chiave 'pocket' nella UI):
+   lo dice il server, perche' dipende dal motore che lo serve
+   (`voxcpm:batch:v2:` o `pocket:v1:`). */
+function prefissoBatch(catalog) {
+  var p = catalog && catalog._pocket && catalog._pocket.prefix;
+  return (typeof p === 'string' && p) ? p : 'pocket:';
+}
+
 /* Modelli premium disponibili per la lingua. L'ordine e' quello mostrato
    nel selettore, e il primo e' anche il predefinito: VOXCPM2, il modello
    batch (lento, a prezzo basso, sulle stesse voci), Simba, poi i Gemini
@@ -54,9 +66,9 @@ function modelliPer(catalog, lang) {
   var voci = _voci(catalog, lang);
   var out = [];
   var voxAttivo = !!(catalog && catalog._voxcpm && catalog._voxcpm.available);
-  if (voxAttivo && _haPrefisso(voci, 'voxcpm:')) out.push('voxcpm');
+  if (voxAttivo && _haPrefisso(voci, PREFISSO_FAST)) out.push('voxcpm');
   var pocketAttivo = !!(catalog && catalog._pocket && catalog._pocket.available);
-  if (pocketAttivo && _haPrefisso(voci, 'pocket:')) out.push('pocket');
+  if (pocketAttivo && _haPrefisso(voci, prefissoBatch(catalog))) out.push('pocket');
   /* Simba 3.5 e' multilingue: compare in ogni lingua per cui il catalogo
      del server porta voci (lingue con almeno 2 voci per genere). */
   if (_haPrefisso(voci, 'speechify:simba-3.5:')) out.push('simba-3.5');
@@ -154,8 +166,8 @@ function localiStandard(catalog, lang) {
  * filtro su model_key lascerebbe passare le voci di ENTRAMBI i modelli
  * silenziosamente, mentre questo non restituisce nulla e il difetto si vede. */
 function vociPremium(catalog, lang, model) {
-  var prefisso = model === 'voxcpm' ? 'voxcpm:'
-               : model === 'pocket' ? 'pocket:'
+  var prefisso = model === 'voxcpm' ? PREFISSO_FAST
+               : model === 'pocket' ? prefissoBatch(catalog)
                : model === 'simba-3.5' ? 'speechify:simba-3.5:'
                : 'gemini:' + model + ':';
   var out = [];
@@ -173,8 +185,13 @@ function vociPremium(catalog, lang, model) {
    pronte, con lingua e accento coincidenti, nella STESSA forma delle voci di
    catalogo — id, genere, clip demo, campione — cosi' la combo e i player di
    app.js non devono distinguere una voce campionata da una di catalogo.
-   `locale` vuoto = qualunque accento della lingua. */
-function vociMie(catalog, lang, locale) {
+   `locale` vuoto = qualunque accento della lingua.
+   `model` 'pocket' (il modello batch): la stessa voce nella forma batch
+   (`voxcpm:batch:mine:<token>`, voice_utils.batch_voice_id) se il motore del
+   batch legge le voci campionate (`_pocket.clones`), nessuna altrimenti. */
+function vociMie(catalog, lang, locale, model) {
+  var batch = model === 'pocket';
+  if (batch && !(catalog && catalog._pocket && catalog._pocket.clones)) return [];
   var mine = (catalog && Array.isArray(catalog._mine)) ? catalog._mine : [];
   var out = [];
   for (var i = 0; i < mine.length; i++) {
@@ -186,8 +203,10 @@ function vociMie(catalog, lang, locale) {
     var demos = [];
     if (d.common) demos.push({common: true, url: d.common});
     if (d.extra) demos.push({common: false, url: d.extra});
+    var id = m.voice_id;
+    if (batch && id.indexOf('voxcpm:') === 0) id = 'voxcpm:batch:' + id.slice(7);
     out.push({
-      id: m.voice_id, clone_id: m.id, mine: true, owner: !!m.owner,
+      id: id, clone_id: m.id, mine: true, owner: !!m.owner,
       name: (typeof m.name === 'string') ? m.name : '',
       lang: m.lang, locale: m.locale,
       gender: m.gender === 'f' ? 'Female' : 'Male',
@@ -327,6 +346,7 @@ if (typeof window !== 'undefined') {
   window.resolveAudioSelection = resolveAudioSelection;
   window.modelliPer = modelliPer;
   window.vociMie = vociMie;
+  window.prefissoBatch = prefissoBatch;
   /* Anche i popolatori d'accento del tab Premium (app.js) ordinano per
      diffusione: la tabella e' una sola, qui. */
   window.ordinaLocali = ordinaLocali;
@@ -335,5 +355,6 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {resolveAudioSelection: resolveAudioSelection,
                     modelliPer: modelliPer,
                     vociMie: vociMie,
+                    prefissoBatch: prefissoBatch,
                     ordinaLocali: ordinaLocali};
 }

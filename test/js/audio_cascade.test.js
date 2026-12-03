@@ -408,3 +408,34 @@ test('modello batch spento: non compare, il predefinito resta VOXCPM2', () => {
   assert.ok(!r.premium.models.includes('pocket'));
   assert.strictEqual(r.premium.model, 'voxcpm');
 });
+
+/* Modello batch servito da VoxCPM: le voci hanno id `voxcpm:batch:v2:` e il
+   prefisso lo dice il server (_pocket.prefix). Le voci fast non finiscono nel
+   batch, ne' quelle batch nel fast, benche' entrambe comincino per `voxcpm:`. */
+function conBatchVoxcpm() {
+  const c = JSON.parse(JSON.stringify(CATALOGO));
+  c._pocket = {available: true, model_label: 'ABM TTS (batch)',
+               prefix: 'voxcpm:batch:v2:', clones: true};
+  c.it.voices.push({id: 'voxcpm:batch:v2:it-IT/Bianca', name: 'Bianca', gender: 'Female',
+                    locale: 'it-IT', engine: 'voxcpm'});
+  return c;
+}
+
+test('modello batch su VoxCPM: voci batch nel batch, fast nel fast', () => {
+  const cat = conBatchVoxcpm();
+  const b = resolveAudioSelection({lang: 'it', catalog: cat,
+                                   current: {tab: 'premium', model: 'pocket'}});
+  assert.deepStrictEqual(b.premium.models, ['voxcpm', 'pocket', 'flash31', 'flash38']);
+  assert.deepStrictEqual(b.premium.voices.map(v => v.id), ['voxcpm:batch:v2:it-IT/Bianca']);
+  const f = resolveAudioSelection({lang: 'it', catalog: cat,
+                                   current: {tab: 'premium', model: 'voxcpm'}});
+  assert.deepStrictEqual(f.premium.voices.map(v => v.id), ['voxcpm:v2:it-IT/Bianca']);
+  // Mai nel tab gratuito.
+  assert.ok(!f.standard.voices.some(v => v.id.indexOf('voxcpm:') === 0));
+});
+
+test('modello batch senza prefisso dal server: resta quello di Pocket', () => {
+  const r = resolveAudioSelection({lang: 'it', catalog: conBatch(true),
+                                   current: {tab: 'premium', model: 'pocket'}});
+  assert.deepStrictEqual(r.premium.voices.map(v => v.id), ['pocket:v1:it-IT/Bianca']);
+});

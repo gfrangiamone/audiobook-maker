@@ -1,0 +1,133 @@
+"""Le voci del modello «ABM TTS (batch)» servito da VoxCPM hanno id
+`voxcpm:batch:...`, che cominciano per `voxcpm:` come quelle del fast. Le
+funzioni di app.js che decidono modello, voce equivalente, servizio del buono
+e testo di consegna non devono scambiarle per voci fast."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+APP = Path("static/js/app.js").read_text(encoding="utf-8")
+CASCATA = Path("static/js/audio_cascade.js").read_text(encoding="utf-8")
+
+
+def _extract_fn(name):
+    marker = "function %s(" % name
+    start = APP.find(marker)
+    assert start >= 0, "%s non trovata" % name
+    depth = 0
+    i = APP.index("{", start)
+    for j in range(i, len(APP)):
+        if APP[j] == "{":
+            depth += 1
+        elif APP[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return APP[start:j + 1]
+    raise AssertionError("parentesi non bilanciate in %s" % name)
+
+
+FUNZIONI = ["_isVoxcpmVoiceId", "_isPocketVoiceId", "_isBatchVoiceId", "_catalogPrefix",
+            "_sameCatalogVoice", "_batchDeliveryText", "_deliveryText", "_bookQueueText"]
+
+PRELUDIO = """
+const {prefissoBatch} = require(%s);
+let MODELLO = 'voxcpm';
+let voices = {};
+globalThis.document = {getElementById: id => id === 'vmPremium' ? {value: MODELLO} : null};
+function _isPocketModelSelected(){ return MODELLO === 'pocket'; }
+const T = {pocket_delivery_eta: 'batch {eta}', pocket_delivery_unknown: 'pocket ?',
+           voxcpm_batch_delivery_unknown: 'batch ?', voxcpm_delivery_eta: 'fast {eta}',
+           book_queued: 'in coda', book_queue_pos: 'posto {pos} fra {wait}',
+           book_batch_progress: '{done} di {total}'};
+function t(k){ return T[k] || k; }
+function fmtDur(min){ return Math.round(min) + ' min'; }
+"""
+
+SCENARIO = """
+const out = {};
+out.batch_ids = ['voxcpm:batch:v2:it-IT/Stefano', 'voxcpm:batch:mine:TOK', 'pocket:v1:it-IT/Stefano',
+                 'voxcpm:v2:it-IT/Stefano', 'voxcpm:mine:TOK', 'gemini:flash31:Puck']
+  .map(_isBatchVoiceId);
+
+voices = {_pocket: {prefix: 'voxcpm:batch:v2:', clones: true}};
+MODELLO = 'pocket';
+out.pref_batch_vox = _catalogPrefix();
+out.verso_batch = ['voxcpm:v2:it-IT/Stefano', 'pocket:v1:it-IT/Stefano', 'voxcpm:mine:TOK',
+                   'voxcpm:batch:v2:it-IT/Stefano'].map(_sameCatalogVoice);
+MODELLO = 'voxcpm';
+out.pref_fast = _catalogPrefix();
+out.verso_fast = ['voxcpm:batch:v2:it-IT/Stefano', 'voxcpm:batch:mine:TOK', 'pocket:v1:it-IT/Stefano',
+                  'gemini:flash31:Puck', null].map(_sameCatalogVoice);
+voices = {_pocket: {prefix: 'pocket:v1:', clones: false}};
+MODELLO = 'pocket';
+out.pref_batch_pocket = _catalogPrefix();
+out.verso_pocket = _sameCatalogVoice('voxcpm:batch:v2:it-IT/Stefano');
+voices = {};
+out.pref_senza_stato = _catalogPrefix();
+
+out.consegna = [
+  _deliveryText({voxcpm_eur: 2.75, voxcpm_breakdown: {delivery: {batch: true, eta_s: 1800, max_s: 86400}}}),
+  _deliveryText({voxcpm_eur: 2.75, voxcpm_breakdown: {delivery: {batch: true, eta_s: null}}}),
+  _deliveryText({voxcpm_eur: 1, voxcpm_breakdown: {delivery: {starts_now: true, eta_s: 600}}}),
+  _deliveryText({pocket_eur: 1, pocket_breakdown: {delivery: {eta_s: 3600}}}),
+  _deliveryText({pocket_eur: 1, pocket_breakdown: {}}),
+  _deliveryText({gemini_eur: 1}),
+];
+out.coda = [
+  _bookQueueText({state: 'queued', position: 2, wait_s: 1200}),
+  _bookQueueText({state: 'queued', position: 1, wait_s: null}),
+  _bookQueueText({state: 'batch', position: null, done: 3, total: 9}),
+  _bookQueueText({state: 'batch', position: null}),
+  _bookQueueText({state: 'active', position: 1, wait_s: 60}),
+  _bookQueueText(null),
+];
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
+def test_id_batch_nelle_funzioni_di_app_js():
+    cascata = json.dumps(str(Path("static/js/audio_cascade.js").resolve()))
+    codice = (PRELUDIO % cascata) + "\n".join(_extract_fn(n) for n in FUNZIONI) + SCENARIO
+    esito = subprocess.run(["node", "-e", codice], capture_output=True, text=True,
+                           encoding="utf-8", timeout=60)
+    assert esito.returncode == 0, esito.stderr
+    out = json.loads(esito.stdout)
+    assert out["batch_ids"] == [True, True, True, False, False, False]
+    # Il prefisso del batch lo dice il server; senza stato resta quello di Pocket.
+    assert out["pref_batch_vox"] == "voxcpm:batch:v2:"
+    assert out["pref_fast"] == "voxcpm:v2:"
+    assert out["pref_batch_pocket"] == "pocket:v1:"
+    assert out["pref_senza_stato"] == "pocket:"
+    # Passando di modello resta la voce ascoltata, nella forma del modello.
+    assert out["verso_batch"] == ["voxcpm:batch:v2:it-IT/Stefano"] * 2 + [
+        "voxcpm:batch:mine:TOK", "voxcpm:batch:v2:it-IT/Stefano"]
+    assert out["verso_fast"] == ["voxcpm:v2:it-IT/Stefano", "voxcpm:mine:TOK",
+                                 "voxcpm:v2:it-IT/Stefano", "gemini:flash31:Puck", None]
+    assert out["verso_pocket"] == "pocket:v1:it-IT/Stefano"
+    # Il batch su VoxCPM dice la consegna del batch, non quella del fast; senza
+    # stima il suo avviso, che ha un tetto, non quello di Pocket.
+    assert out["consegna"] == ["batch 30 min", "batch ?", "fast 10 min", "batch 60 min",
+                               "pocket ?", ""]
+    # Senza un'attesa stimata resta l'avviso generico; durante il batch le parti
+    # pronte su quelle totali.
+    assert out["coda"] == ["posto 2 fra 20 min", "in coda", "3 di 9", "", "", ""]
+
+
+def test_buono_del_batch_prima_del_fast():
+    """Il servizio del buono si decide dal prefisso: `voxcpm:batch:` e' del
+    batch (chiave 'pocket'), e va riconosciuto prima di `voxcpm:`."""
+    i = APP.index("function _paySubHintRender(")
+    corpo = APP[i:APP.index("\n}\n", i)]
+    assert corpo.index("_isBatchVoiceId(ctx.voucherVoice)) ? 'pocket'") < \
+        corpo.index("_isVoxcpmVoiceId(ctx.voucherVoice)) ? 'voxcpm'")
+
+
+def test_invito_dal_catalogo_con_voce_batch():
+    corpo = _extract_fn("_applyCatalogVoice")
+    assert "_isBatchVoiceId(id)?'pocket'" in corpo
+    assert "id.lastIndexOf(':')" in corpo
+    assert "prefissoBatch" in CASCATA

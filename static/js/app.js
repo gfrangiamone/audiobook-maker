@@ -1396,12 +1396,28 @@ function _isPocketModelSelected(){
   const vm=document.getElementById('vmPremium');
   return !!(vm&&vm.value==='pocket');
 }
-// Prefisso degli id del modello di catalogo selezionato.
-function _catalogPrefix(){return _isPocketModelSelected()?'pocket:v1:':'voxcpm:v2:';}
-// La stessa voce nel modello selezionato: passando da VoxCPM al batch (e
-// ritorno) resta scelta la voce che l'utente ha ascoltato.
+// Voce del modello batch, qualunque motore lo serva (`pocket:` o la forma
+// batch delle voci VoxCPM, `voxcpm:batch:`).
+function _isBatchVoiceId(id){
+  return _isPocketVoiceId(id)||(typeof id==='string'&&id.indexOf('voxcpm:batch:')===0);
+}
+// Prefisso degli id del modello di catalogo selezionato. Quello del batch lo
+// dice il server (_pocket.prefix): dipende dal motore che serve il batch.
+function _catalogPrefix(){
+  if(!_isPocketModelSelected())return 'voxcpm:v2:';
+  return (typeof prefissoBatch==='function')?prefissoBatch(voices):'pocket:v1:';
+}
+// La stessa voce nel modello selezionato: passando dal fast al batch (e
+// ritorno) resta scelta la voce che l'utente ha ascoltato. Le voci
+// campionate passano fra `voxcpm:mine:` e `voxcpm:batch:mine:`; se il batch
+// non le legge, la voce non c'e' e il rebuild ripiega sulla prima.
 function _sameCatalogVoice(id){
-  return (typeof id==='string')?id.replace(/^(voxcpm:v2|pocket:v1):/,_catalogPrefix()):id;
+  if(typeof id!=='string')return id;
+  const m=/^(?:voxcpm:batch:v2|voxcpm:v2|pocket:v1):(.+)$/.exec(id);
+  if(m)return _catalogPrefix()+m[1];
+  const c=/^voxcpm:(?:batch:)?mine:(.+)$/.exec(id);
+  if(c)return (_isPocketModelSelected()?'voxcpm:batch:mine:':'voxcpm:mine:')+c[1];
+  return id;
 }
 
 // Selezioni VoxCPM persistite fuori dal DOM. Stessa ragione documentata per
@@ -1444,7 +1460,9 @@ function _applyCatalogVoice(){
   if(!_catalogVoice||wizMode!=='audio')return;
   const id=_catalogVoice;
   _catalogVoice='';
-  const model=_isCatalogVoiceId(id)?id.split(':')[0]:id.split(':')[1];
+  // Il modello batch ha chiave 'pocket' anche quando lo serve VoxCPM.
+  const model=_isBatchVoiceId(id)?'pocket'
+    :(_isCatalogVoiceId(id)?id.split(':')[0]:id.split(':')[1]);
   const vm=document.getElementById('vmPremium');
   if(!vm||!Array.prototype.some.call(vm.options,o=>o.value===model))return;
   if(wizardState.audioTab!=='premium')switchAudioTab('premium');
@@ -1452,7 +1470,9 @@ function _applyCatalogVoice(){
   if(wizardState.audioTab!=='premium')return;
   _allineaMemoriaVocePremium(id);
   if(model==='voxcpm'||model==='pocket'){
-    const loc=(id.split(':')[2]||'').split('/')[0];
+    // `<prefisso>:<locale>/<Nome>`: il locale sta dopo l'ultimo ':'.
+    const coda=id.slice(id.lastIndexOf(':')+1);
+    const loc=coda.indexOf('/')>0?coda.split('/')[0]:'';
     if(loc)_voxcpmAccentSel=loc;
   }
   vm.value=model;
@@ -1620,8 +1640,10 @@ function _voxcpmSelectedVoice(){
   const id=sel?sel.value:'';
   if(!_isCatalogVoiceId(id))return null;
   for(const v of _voxcpmVoicesForLang())if(v.id===id)return v;
-  // Voci personali (campionate): stessa forma delle voci di catalogo.
-  const mie=(typeof vociMie==='function')?vociMie(voices,bookLangState.code||'it',''):[];
+  // Voci personali (campionate): stessa forma delle voci di catalogo, nella
+  // forma del modello selezionato.
+  const mie=(typeof vociMie==='function')
+    ?vociMie(voices,bookLangState.code||'it','',_isPocketModelSelected()?'pocket':'voxcpm'):[];
   for(const v of mie)if(v.id===id)return v;
   return null;
 }
@@ -1795,9 +1817,9 @@ function updVoicesPremium(){
     // Le voci personali del dispositivo con lingua e accento coincidenti
     // stanno in un gruppo in testa (spec §3.8). Se ce n'e' una sola ed e' la
     // prima popolazione dopo la creazione, e' preselezionata. Il modello
-    // batch non legge le voci campionate.
-    const mie=(!_isPocketModelSelected()&&typeof vociMie==='function')
-      ?vociMie(voices,bookLangState.code||'it',loc):[];
+    // batch le offre solo se il suo motore le legge (vociMie, _pocket.clones).
+    const mie=(typeof vociMie==='function')
+      ?vociMie(voices,bookLangState.code||'it',loc,_isPocketModelSelected()?'pocket':'voxcpm'):[];
     if(mie.length){
       const gm=document.createElement('optgroup');
       gm.label=t('vc_group_mine');
@@ -2565,8 +2587,8 @@ function _paySubHintRender(ctx) {
   const sub = promo && _acctMe.subscription;
   const purpose = ctx.voucherPurpose || '';
   const svc = (purpose === 'llm' || purpose === 'translate') ? purpose
-    : (purpose === 'gemini' && _isVoxcpmVoiceId(ctx.voucherVoice)) ? 'voxcpm'
-    : (purpose === 'gemini' && _isPocketVoiceId(ctx.voucherVoice)) ? 'pocket' : '';
+    : (purpose === 'gemini' && _isBatchVoiceId(ctx.voucherVoice)) ? 'pocket'
+    : (purpose === 'gemini' && _isVoxcpmVoiceId(ctx.voucherVoice)) ? 'voxcpm' : '';
   const total = Number(ctx.total) || 0;
   el.hidden = !(sub && sub.enabled && !sub.subscription && !generating && svc
     && (promo.services || []).indexOf(svc) >= 0 && total > 0 && total <= Number(promo.max_eur));
@@ -2664,17 +2686,21 @@ function _appendBoldText(el,s){
 }
 
 // Stima di consegna per la card del costo e il modale di pagamento. Batch:
-// dalla coda del worker quando risponde, altrimenti l'avviso generico. Fast:
+// dalla coda del worker (Pocket) o dalla durata tipica dei batch recenti
+// (VoxCPM, delivery.batch) quando c'e', altrimenti l'avviso generico. Fast:
 // parte subito, durata stimata dell'intera generazione
 // (voxcpm_tts.estimate_completion). '' per gli altri motori.
+function _batchDeliveryText(d){
+  if(d&&typeof d.eta_s==='number'&&d.eta_s>0)
+    return (t('pocket_delivery_eta')||'').replace('{eta}',fmtDur(d.eta_s/60));
+  // Senza stima: VoxCPM ha un tetto all'attesa (max_s), Pocket no.
+  return t(d&&d.batch?'voxcpm_batch_delivery_unknown':'pocket_delivery_unknown')||'';
+}
 function _deliveryText(est){
-  if(Number(est&&est.pocket_eur)>0){
-    const d=est.pocket_breakdown&&est.pocket_breakdown.delivery;
-    if(d&&typeof d.eta_s==='number'&&d.eta_s>0)
-      return (t('pocket_delivery_eta')||'').replace('{eta}',fmtDur(d.eta_s/60));
-    return t('pocket_delivery_unknown')||'';
-  }
+  if(Number(est&&est.pocket_eur)>0)
+    return _batchDeliveryText(est.pocket_breakdown&&est.pocket_breakdown.delivery);
   const f=est&&est.voxcpm_breakdown&&est.voxcpm_breakdown.delivery;
+  if(f&&f.batch)return _batchDeliveryText(f);
   if(f&&typeof f.eta_s==='number'&&f.eta_s>0)
     return (t('voxcpm_delivery_eta')||'').replace('{eta}',fmtDur(f.eta_s/60));
   return '';
@@ -2682,8 +2708,18 @@ function _deliveryText(est){
 
 // Posto del libro nella coda del modello batch (job["book_queue"] via SSE):
 // testo per la riga di stato finche' il libro non e' di turno, '' dopo.
+// Senza un'attesa stimata (nessun batch concluso da cui misurarla) resta
+// l'avviso generico di coda. Durante il batch VoxCPM (state 'batch'): le
+// parti pronte su quelle totali.
 function _bookQueueText(q){
-  if(!q||q.state==='active'||typeof q.position!=='number')return '';
+  if(!q||q.state==='active')return '';
+  if(q.state==='batch'){
+    if(!(Number(q.total)>0))return '';
+    return (t('book_batch_progress')||'').replace('{done}',Number(q.done)||0)
+      .replace('{total}',q.total);
+  }
+  if(typeof q.position!=='number')return '';
+  if(!(Number(q.wait_s)>0))return t('book_queued')||'';
   return (t('book_queue_pos')||'').replace('{pos}',q.position)
     .replace('{wait}',fmtDur((Number(q.wait_s)||0)/60));
 }

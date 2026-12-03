@@ -226,3 +226,19 @@ test('vcPromoDue: la prima volta, poi ogni 7 giorni', () => {
   // orologio tornato indietro: non resta muto per sempre
   assert.equal(VcCore.vcPromoDue(now + G, now), true);
 });
+
+test('vociMie: modello batch che legge le voci campionate -> forma batch', () => {
+  const cat = Object.assign({}, CAT, {_pocket: {available: true, clones: true}});
+  const out = vociMie(cat, 'it', 'it-IT', 'pocket');
+  assert.deepEqual(out.map(v => v.id), ['voxcpm:batch:mine:TOKA']);
+  // Il resto della voce e' quello del fast: stesso campione, stesse clip.
+  assert.equal(out[0].clone_id, 'vc_a1');
+  assert.equal(out[0].sample_url, '/api/voice_clone/vc_a1/sample.wav');
+  assert.deepEqual(vociMie(cat, 'it', 'it-IT', 'voxcpm').map(v => v.id), ['voxcpm:mine:TOKA']);
+});
+
+test('vociMie: modello batch che non le legge (Pocket) -> nessuna', () => {
+  const cat = Object.assign({}, CAT, {_pocket: {available: true, clones: false}});
+  assert.deepEqual(vociMie(cat, 'it', 'it-IT', 'pocket'), []);
+  assert.deepEqual(vociMie(CAT, 'it', 'it-IT', 'pocket'), []);
+});

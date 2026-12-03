@@ -13,7 +13,7 @@ import json
 import os
 from env_utils import env_str
 from voice_utils import (VOXCPM_BATCH_SCHEMA, VOXCPM_CATALOG_PREFIX, VOXCPM_CATALOG_SCHEMA,
-                         fast_voice_id)
+                         batch_voice_id, fast_voice_id)
 import threading
 
 # Schema degli id di catalogo: `voxcpm:v2:<locale>/<Nome>` (§12.2).
@@ -248,23 +248,28 @@ def _demo_url(voice_id, demo_id):
             + "&clip=" + quote(demo_id, safe=""))
 
 
-def get_voices():
+def get_voices(batch=False):
     """Catalogo per l'UI: {codice lingua: [entry, ...]}.
 
     Stessa forma delle entry di `speechify_tts.get_voices()` e delle voci Edge,
     cosi' `_fetch_voices()` in audiobook_app le fonde senza casi speciali. In
     piu' porta `persona` (il CARATTERE, filtro del pannello) e `sample_url`
     (il player del campione di riferimento, che sostituisce l'anteprima).
+
+    `batch=True`: le stesse voci per il modello «ABM TTS (batch)», con l'id
+    `voxcpm:batch:...` (anche negli URL di campione e clip, che lo risolvono
+    al record del fast) e l'etichetta del modello batch.
     """
     out = {}
     for rec in voices():
+        vid = batch_voice_id(rec["id"]) if batch else rec["id"]
         out.setdefault(rec["lang"], []).append({
-            "id": rec["id"],
+            "id": vid,
             "name": _display_name(rec),
             "locale": rec["locale"],
             "engine": "voxcpm",
-            "model_key": MODEL_ID,
-            "model_label": MODEL_LABEL,
+            "model_key": BATCH_MODEL_ID if batch else MODEL_ID,
+            "model_label": BATCH_MODEL_LABEL if batch else MODEL_LABEL,
             "gender": rec["gender"],
             "gender_icon": "\U0001f469" if rec["gender"] == "Female" else "\U0001f468",
             "persona": rec["persona"],
@@ -272,12 +277,12 @@ def get_voices():
             # della catena di ricadute con cui il Task 13 traduce i caratteri,
             # quando la chiave non e' ancora nel dizionario.
             "persona_role": rec["role"],
-            "sample_url": _sample_url(rec["id"]),
+            "sample_url": _sample_url(vid),
             # Le clip dimostrative sono l'ascolto in fase di scelta (§17):
             # la UI mostra questi player e ripiega su `sample_url` solo per
             # le voci il cui lotto non ha ancora le clip.
             "demos": [{"id": d["id"], "common": d["common"],
-                       "url": _demo_url(rec["id"], d["id"])}
+                       "url": _demo_url(vid, d["id"])}
                       for d in rec["demos"]],
         })
     for entries in out.values():

@@ -109,8 +109,11 @@ def test_demo_path(demo_dir):
 
 def test_api_voices_offers_batch_model(demo_dir, client):
     data = client.get("/api/voices").get_json()
+    # Pocket non legge le voci campionate; il prefisso dice alla UI quali voci
+    # del catalogo sono del batch.
     assert data["_pocket"] == {"available": True, "model_label": "ABM TTS (batch)",
-                               "rate_eur_per_mchar": 11.0, "min_price_eur": 0.5}
+                               "rate_eur_per_mchar": 11.0, "min_price_eur": 0.5,
+                               "prefix": "pocket:v1:", "clones": False}
     assert STEFANO in {v["id"] for v in _pocket_voices(data)}
 
 
