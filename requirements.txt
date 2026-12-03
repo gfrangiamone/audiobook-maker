@@ -34,6 +34,7 @@ numpy>=1.26  # misure acustiche del campione vocale (voice_clone_audio)
 
 # --- voci campionate
 faster-whisper>=1.2  # verifica ASR del campione vocale su CPU (voice_clone_audio); porta ctranslate2
+av<19  # faster-whisper 1.2.1 passa metadata_errors ad av.open(), tolto in PyAV 19: senza, il prefisso corto VoxCPM ricade sul campione intero
 zhconv  # cinese tradizionale->semplificato nel CER (voice_clone_audio)
 typesafe-sdk>=0.7  # giudizi semantici tipizzati (semantic_judge); opzionale a runtime
 # Pulizia ZipEnhancer del campione delle voci utente sulla CPU del server
