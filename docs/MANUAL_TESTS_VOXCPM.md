@@ -139,6 +139,36 @@ entro il timeout` (lo stampa `chiudi()` in `handler.py`) e spegni
 davvero le POST di avanzamento, ed è un cambio di template sull'endpoint
 RunPod, non una riga nell'unit systemd.
 
+## 7ter. «ABM TTS (batch)» su VoxCPM (dal 03/12/2026)
+
+Il modello batch legge le voci del fast in un batch RunPod `/batch` per
+libro. Prerequisiti: `ABM_BATCH_ENGINE=voxcpm` (o assente), R2 acceso,
+`ABM_VOXCPM_BATCH_RATE_EUR_PER_MCHAR` maggiore di zero. Un buono admin
+basta: il batch non è mai gratuito.
+
+1. Nel menù MODELLO c'è **ABM TTS (batch)** subito dopo il fast, con le
+   stesse voci. Passando dall'uno all'altro resta scelta la voce ascoltata,
+   e le clip suonano uguali. → _atteso: sì_
+2. Una voce campionata pronta compare nel gruppo «Le tue voci» anche nel
+   batch. → _atteso: sì_
+3. La stima dice 11 €/M caratteri, minimo 0,50 €, mai «gratis»; la riga di
+   consegna, senza batch conclusi in `_voxcpm_batch_stats.json`, dice
+   «qualche ora, al massimo circa un giorno». → _atteso: sì_
+4. Avvia con il buono un libro breve. La riga di stato dice «Sintesi in
+   corso: N parti su M pronte», con N che cresce (prima «In coda per la
+   sintesi…» se gli 8 posti batch sono occupati). → _atteso: sì_
+5. Nel log: `VoxCPM: batch <id> con M lotti`; nel record di audit
+   `transport: batch`, `batch_queue_seconds`, `batch_seconds`. → _atteso: sì_
+6. Il libro arriva intero e il buono risulta speso; dopo il primo batch la
+   stima di consegna di un nuovo libro mostra un tempo. → _atteso: sì_
+7. Riavvio a batch in corso (`systemctl restart`): il job riparte, riprende
+   lo stesso id batch (log: nessun nuovo `batch <id>`), non si ripaga.
+   → _atteso: sì_
+8. Annullamento durante il batch: il job si ferma, il buono si riaccredita,
+   il batch su RunPod risulta `CANCELLED`. → _atteso: sì_
+9. Rollback: `ABM_BATCH_ENGINE=pocket` e riavvio. Il menù torna alle voci
+   Pocket; un batch VoxCPM già partito finisce comunque. → _atteso: sì_
+
 ## 8. Cosa fare se qualcosa non torna
 
 Prima di toccare il codice, guarda il log del worker su RunPod: la
