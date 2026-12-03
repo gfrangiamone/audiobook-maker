@@ -1195,7 +1195,10 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 .model-rate-hint { font-size:11px; color:var(--txm,#9e9890); margin-top:4px; }
 /* ── Opzioni avanzate (collassabile) ── */
 .adv-options{border:1px solid var(--brd);border-left:3px solid var(--ac);border-radius:var(--r,8px);margin:4px 0 12px;background:var(--srf)}
-.adv-options>summary{cursor:pointer;padding:10px 14px;font-size:.9rem;font-weight:600;color:var(--tx);list-style:none;user-select:none}
+.adv-options>summary{cursor:pointer;padding:10px 14px;font-size:.88rem;font-weight:600;color:var(--tx);list-style:none;user-select:none;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:2px}
+.adv-state{font-weight:400;color:var(--txd);display:inline-flex;flex-wrap:wrap;column-gap:10px}
+.adv-st-edit{color:var(--ac);text-decoration:underline}
+.adv-options[open] .adv-st-edit{display:none}
 .adv-options>summary::-webkit-details-marker{display:none}
 .adv-options>summary::before{content:'▸';display:inline-block;margin-right:8px;transition:transform .15s;color:var(--txm)}
 .adv-options[open]>summary::before{transform:rotate(90deg)}

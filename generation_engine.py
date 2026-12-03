@@ -1532,8 +1532,8 @@ def _generate_optimized_abm(job_id):
             "tts_text_prepared": {
                 "shouting_normalized": True,
                 "heading_pause": True,
-                "round_parens_read": bool(job.get("read_round_parens", False)),
-                "square_brackets_read": bool(job.get("read_square_brackets", False)),
+                "round_parens_read": text_reflow.reads_round_parens(job),
+                "square_brackets_read": text_reflow.reads_square_brackets(job),
             },
             "chapters": chapters_manifest,
         }

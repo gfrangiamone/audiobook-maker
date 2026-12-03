@@ -200,7 +200,8 @@ def test_abm_snapshot_applies_parenthesis_flags(app_env):
         finally:
             generation_engine._jobs.pop(job_id, None)
 
-    assert "con inciso" not in _run({})
+    assert "con inciso" not in _run({"read_round_parens": False})
+    assert "con inciso" in _run({})  # default: tonde lette
     assert "con inciso" in _run({"read_round_parens": True})
 
 
@@ -212,5 +213,5 @@ def test_abm_snapshot_declares_the_normalization_in_manifest(app_env):
     assert isinstance(prep, dict), manifest
     assert prep.get("shouting_normalized") is True
     assert prep.get("heading_pause") is True
-    assert prep.get("round_parens_read") is False
+    assert prep.get("round_parens_read") is True  # default dal 03/12/2026
     assert prep.get("square_brackets_read") is False

@@ -559,12 +559,14 @@ __REVIEWS_LD__
         </div>
       </div>
 
-      <!-- Aperte di default e in evidenza (03/12/2026): un romanzo con i
+      <!-- Chiuse ma con le scelte in vista (03/12/2026): un romanzo con i
            dialoghi di un personaggio tra [ ] e' stato letto senza quelle
-           battute, perche' l'opzione stava chiusa e passava inosservata.
+           battute, perche' l'opzione chiusa non diceva cosa sarebbe successo.
+           Il riepilogo (#advParenState, _renderParenState in app.js) mostra
+           cosa si legge senza occupare spazio; si apre solo per cambiare.
            Default: tonde lette, quadre escluse (note e rimandi). -->
-      <details class="adv-options" id="advOptions" open>
-        <summary data-t="adv_options_title">Testo tra parentesi: cosa leggere</summary>
+      <details class="adv-options" id="advOptions">
+        <summary><span class="adv-title" data-t="adv_options_title">Testo tra parentesi</span><span class="adv-state" id="advParenState" aria-live="polite"></span></summary>
         <div class="adv-options-body">
           <label class="adv-check">
             <input type="checkbox" id="readRoundParens" checked>
