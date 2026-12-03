@@ -4271,7 +4271,8 @@ def _voxcpm_ritaglia_lotto(lotto, stats, sorgente, work_dir):
     return fuori
 
 
-def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job):
+def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job,
+                  on_counts=None):
     """I lotti del libro in un batch RunPod. Ritorna `{primo_chunk: risultati}`.
 
     I risultati hanno la forma di quelli di `_uno` in `_voxcpm_pre_pass`
@@ -4293,6 +4294,8 @@ def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job):
     Durante l'attesa `job["book_queue"]` dice dove sta il libro: `queued` con
     la posizione mentre aspetta il posto, `batch` con i lotti finiti mentre
     gira su RunPod. Il messaggio e' `BOOK_QUEUED_MSG`, tradotto dalla SPA.
+    `on_counts(finiti, totali)` riceve gli stessi conti a ogni lettura dello
+    stato del batch: e' la barra di `_voxcpm_pre_pass`.
     """
     items = []
     for lotto in lotti:
@@ -4340,6 +4343,8 @@ def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job):
         _note_book_queue(job, {
             "state": "batch", "done": finiti, "total": totali,
             "eta_s": round(max(60.0, tipica - trascorsi)) if tipica else None})
+        if on_counts is not None:
+            on_counts(finiti, totali)
 
     try:
         posto = voxcpm_batch_queue.acquire(
@@ -4531,6 +4536,10 @@ def _voxcpm_pre_pass(plan, voice, rate, work_dir, job_id, reusable,
     # del job: numero e messaggio si scrivono sotto lo stesso lock, cosi' la
     # coppia non puo' mai essere osservata mezza aggiornata.
     barra = threading.Lock()
+    # Punti maturati durante il batch RunPod (`_batch_avanza`): pavimento
+    # della barra anche dopo, quando i capitoli consegnati prendono il loro
+    # peso vero.
+    credito_batch = [0.0]
 
     def _scrivi_barra():
         """Riscrive numero e messaggio. Il lock lo prende il chiamante.
@@ -4548,9 +4557,10 @@ def _voxcpm_pre_pass(plan, voice, rate, work_dir, job_id, reusable,
         # credito gia' mostrato all'utente.
         con_credito = [ci for ci in parziali if ci not in consegnati]
         frasi = sum(consegnati.values()) + sum(parziali[ci] for ci in con_credito)
-        punti = peso_barra * (sum(consegnati.values())
-                              + _QUOTA_CHUNK * sum(parziali[ci]
-                                                   for ci in con_credito))
+        punti = max(credito_batch[0],
+                    peso_barra * (sum(consegnati.values())
+                                  + _QUOTA_CHUNK * sum(parziali[ci]
+                                                       for ci in con_credito)))
         if in_volo and all(fasi[ci] == "warmup" for ci in in_volo):
             # Su worker freddo il motore ci mette due minuti a caricarsi, e
             # oggi quel tratto e' completamente muto. La precedenza, quando
@@ -4589,6 +4599,25 @@ def _voxcpm_pre_pass(plan, voice, rate, work_dir, job_id, reusable,
             parziali[ci] = max(parziali.get(ci, 0), fatti)
             fasi[ci] = str(riga.get("phase") or "")
             _scrivi_barra()
+
+    def _batch_avanza(finiti, totali):
+        """Le richieste del batch chiuse su RunPod, a ogni lettura dello stato.
+
+        Il batch non pubblica avanzamenti per chunk: senza questo la barra
+        resta a zero per ore mentre la riga di stato conta le parti pronte
+        (collaudo locale 03/12/2026). Ogni richiesta chiusa vale la sua quota
+        di frasi a `_QUOTA_CHUNK`, come un capitolo in volo: il resto arriva
+        con la consegna. Le richieste hanno taglie diverse, quindi la quota
+        e' per numero; il credito non cala mai e fa da pavimento alla barra.
+        Il messaggio resta quello della coda (`BOOK_QUEUED_MSG`).
+        """
+        if job is None or not peso_barra or not totali:
+            return
+        with barra:
+            quota = min(int(finiti), int(totali)) / int(totali)
+            credito_batch[0] = max(credito_batch[0],
+                                   peso_barra * _QUOTA_CHUNK * totale_frasi * quota)
+            job["progress_current"] = 2 + int(credito_batch[0])
 
     # Il passo da chiedere al worker: quello della clip comune della voce,
     # per il cursore dell'utente (spec 2026-09-14). Una volta per libro.
@@ -4726,7 +4755,7 @@ def _voxcpm_pre_pass(plan, voice, rate, work_dir, job_id, reusable,
         job.pop("voxcpm_batch_seconds", None)
     if trasporto == "batch" and lotti:
         dal_batch = _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id,
-                                  cancelled, job)
+                                  cancelled, job, on_counts=_batch_avanza)
     # I job su RunPod sono `jobs_in_flight()`, i thread il doppio: chi ha
     # finito il suo job scarica l'audio mentre il lotto dopo e' gia' sul
     # worker, che cosi' non resta fermo oltre l'idle timeout dell'endpoint

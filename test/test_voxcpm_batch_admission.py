@@ -224,6 +224,33 @@ def test_la_voce_batch_fa_coda_batch_e_azzera_i_campi(tmp_path, monkeypatch):
         assert [r["job_id"] for r in json.load(f)["batches"]] == ["job-b"]
 
 
+def test_la_barra_avanza_durante_il_batch_e_non_arretra(tmp_path, monkeypatch):
+    """Il batch non pubblica avanzamenti per chunk: la barra si muove con le
+    richieste chiuse su RunPod, non cala se una lettura ne conta meno, e alla
+    consegna prende il peso pieno dei capitoli (collaudo locale 03/12/2026:
+    «18 parti su 31 pronte» con la barra a 0%)."""
+    monkeypatch.setattr(generation_engine.pending_jobs, "patch", lambda *a: None)
+    monkeypatch.setattr(voxcpm_tts, "synthesize_chapter",
+                        lambda *a, **k: pytest.fail("niente /run: il batch ha consegnato"))
+    job = {}
+    viste = []
+
+    class ConConti(FintoBatch):
+        def __call__(self, items, voice_id, **kw):
+            for finiti in (1, 1, 2):
+                kw["on_counts"](finiti, len(items))
+                viste.append((job["progress_current"], job["progress_message"]))
+            return super().__call__(items, voice_id, **kw)  # rilegge 0 finite
+
+    monkeypatch.setattr(voxcpm_tts, "synthesize_batch", ConConti())
+    generation_engine._voxcpm_pre_pass(PIANO, VOCE_BATCH, "+0%", tmp_path, "job-b",
+                                       set(), job=job, peso_barra=9)
+    # Due frasi a peso 9: mezza richiesta chiusa vale 9 * 0,9 punti, tutte 16,2.
+    msg = generation_engine.BOOK_QUEUED_MSG
+    assert viste == [(10, msg), (10, msg), (18, msg)]
+    assert job["progress_current"] == 2 + 18                  # consegna: peso pieno
+
+
 def test_la_voce_fast_resta_su_run(tmp_path, monkeypatch):
     monkeypatch.setenv("ABM_BASE_URL", "https://audiobook-maker.com")
     monkeypatch.setattr(voxcpm_tts, "synthesize_batch",
