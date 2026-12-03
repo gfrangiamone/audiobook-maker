@@ -279,6 +279,30 @@ def test_riga_live_di_un_job_voxcpm_in_corso_usa_il_tariffario_voxcpm(monkeypatc
         audiobook_app.jobs.pop(jid, None)
 
 
+def test_riga_live_di_un_batch_in_corso_usa_la_stima_dei_caratteri(monkeypatch):
+    # Collaudo locale 03/12/2026: durante il batch RunPod `voxcpm_actual` e'
+    # vuoto fino alla raccolta dei lotti, e la riga in corso mostrava costo 0
+    # e margine pieno per ore. Conta la stima delle richieste chiuse.
+    jid = "Jvoxbatch"
+    job = {
+        "status": "generating",
+        "voice": "voxcpm:batch:v2:it-IT/Stefano",
+        "info": _Info(),
+        "voxcpm_batch_live": {"chars": 200_000},
+        "payment": {"total_eur": 2.2, "method": "voucher"},
+        "rate": "+0%",
+    }
+    monkeypatch.setitem(audiobook_app.jobs, jid, job)
+    try:
+        rows = routes_admin_audit._synth_running_gemini_audit_records()
+        row = next(r for r in rows if r.get("job_id") == jid)
+        assert row["chars_total"] == 200_000
+        assert row["google_cost_eur_actual"] > 0
+        assert row["margin_eur_actual"] < 2.2
+    finally:
+        audiobook_app.jobs.pop(jid, None)
+
+
 def test_i_rientri_per_giro_finiscono_nel_record(audit_isolato):
     # `worker_code_tagliate` conta chi non e' rientrato, `worker_verify_giri`
     # quanti giri sono stati spesi: nessuno dei due dice se un giro in piu'

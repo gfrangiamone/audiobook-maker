@@ -4296,6 +4296,13 @@ def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job,
     gira su RunPod. Il messaggio e' `BOOK_QUEUED_MSG`, tradotto dalla SPA.
     `on_counts(finiti, totali)` riceve gli stessi conti a ogni lettura dello
     stato del batch: e' la barra di `_voxcpm_pre_pass`.
+
+    I lotti si raccolgono solo a batch chiuso, e fino ad allora
+    `job["voxcpm_actual"]` resta vuoto: la riga in corso dell'audit TTS
+    mostrerebbe costo zero e margine pieno per ore. Durante il batch
+    `job["voxcpm_batch_live"]["chars"]` stima i caratteri fatti come quota
+    delle richieste chiuse; il campo sparisce a batch chiuso, quando
+    subentrano le misure vere.
     """
     items = []
     for lotto in lotti:
@@ -4304,6 +4311,7 @@ def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job,
                 else work_dir / f"lotto_{tutti[0]:06d}.pcm")
         items.append({"chunks": [plan[i]["text"] for i in tutti], "dest": str(dest),
                       "key": _voxcpm_chiave(job_id, lotto[0][0])})
+    caratteri_batch = sum(len(c) for it in items for c in it["chunks"])
     stato = job if job is not None else {}
 
     def _salva(campi):
@@ -4343,6 +4351,11 @@ def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job,
         _note_book_queue(job, {
             "state": "batch", "done": finiti, "total": totali,
             "eta_s": round(max(60.0, tipica - trascorsi)) if tipica else None})
+        if totali:
+            # Quota per numero di richieste, come la barra: mai in calo.
+            fatti = int(caratteri_batch * min(finiti, totali) / totali)
+            prima = int((job.get("voxcpm_batch_live") or {}).get("chars") or 0)
+            job["voxcpm_batch_live"] = {"chars": max(prima, fatti)}
         if on_counts is not None:
             on_counts(finiti, totali)
 
@@ -4378,8 +4391,10 @@ def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job,
                 - float(stato["voxcpm_batch_queued_at"]))
         _salva({"voxcpm_batch_id": None, "voxcpm_batch_queued_at": None,
                 "voxcpm_batch_created_at": None})
-        if job is not None and isinstance(job.get("book_queue"), dict):
-            job["book_queue"]["state"] = "active"
+        if job is not None:
+            job.pop("voxcpm_batch_live", None)
+            if isinstance(job.get("book_queue"), dict):
+                job["book_queue"]["state"] = "active"
 
     fuori, persi = {}, list(scartate)
     for lotto, item, stats in zip(lotti, items, esiti):

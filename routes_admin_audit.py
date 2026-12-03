@@ -300,7 +300,12 @@ def _synth_running_gemini_audit_records():
                 # (altrimenti la riga live mostra costo 0 e delta_eur negativo
                 # quanto l'incasso, e sballa l'aggregato della pagina).
                 va = job.get("voxcpm_actual") or {}
-                chars_metered = int(va.get("chars", 0) or 0)
+                # Durante il batch RunPod i lotti non sono ancora raccolti e
+                # `voxcpm_actual` resta vuoto: conta la stima dei caratteri
+                # delle richieste chiuse (`_voxcpm_batch`), azzerata a batch
+                # chiuso quando subentrano le misure vere.
+                chars_metered = int(va.get("chars", 0) or 0) + int(
+                    (job.get("voxcpm_batch_live") or {}).get("chars", 0) or 0)
                 try:
                     price = voxcpm_tts.compute_user_price_eur(chars_metered, language, voice)
                     provider_cost_actual = float(price.get("cost_usd", 0.0) or 0.0) * float(

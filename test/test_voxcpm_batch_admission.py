@@ -251,6 +251,31 @@ def test_la_barra_avanza_durante_il_batch_e_non_arretra(tmp_path, monkeypatch):
     assert job["progress_current"] == 2 + 18                  # consegna: peso pieno
 
 
+def test_durante_il_batch_i_caratteri_fatti_si_stimano_e_poi_spariscono(tmp_path, monkeypatch):
+    """Fino alla raccolta `voxcpm_actual` e' vuoto: la riga in corso
+    dell'audit legge la stima delle richieste chiuse, che a batch chiuso
+    lascia il posto alle misure vere (collaudo locale 03/12/2026)."""
+    monkeypatch.setattr(generation_engine.pending_jobs, "patch", lambda *a: None)
+    monkeypatch.setattr(voxcpm_tts, "synthesize_chapter",
+                        lambda *a, **k: pytest.fail("niente /run: il batch ha consegnato"))
+    piano = [{"text": "abcd", "chapter_index": 0}, {"text": "efghij", "chapter_index": 1}]
+    job = {}
+    viste = []
+
+    class ConConti(FintoBatch):
+        def __call__(self, items, voice_id, **kw):
+            for finiti in (1, 2):
+                kw["on_counts"](finiti, len(items))
+                viste.append(job["voxcpm_batch_live"]["chars"])
+            return super().__call__(items, voice_id, **kw)  # rilegge 0 finite
+
+    monkeypatch.setattr(voxcpm_tts, "synthesize_batch", ConConti())
+    generation_engine._voxcpm_pre_pass(piano, VOCE_BATCH, "+0%", tmp_path, "job-b",
+                                       set(), job=job)
+    assert viste == [5, 10]                     # meta' di 10 caratteri, poi tutti
+    assert "voxcpm_batch_live" not in job
+
+
 def test_la_voce_fast_resta_su_run(tmp_path, monkeypatch):
     monkeypatch.setenv("ABM_BASE_URL", "https://audiobook-maker.com")
     monkeypatch.setattr(voxcpm_tts, "synthesize_batch",
