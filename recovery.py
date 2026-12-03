@@ -31,7 +31,8 @@ import tts_engines
 import voice_clone
 import voxcpm_tts
 from env_utils import env_bool, env_int
-from text_reflow import expand_book_abbreviations, paren_strip_flags
+from text_reflow import (expand_book_abbreviations, paren_strip_flags, reads_round_parens,
+                         reads_square_brackets)
 from voice_utils import is_cloned_voice, is_gemini_voice as _is_gemini_voice
 
 _cfg = {}
@@ -344,8 +345,8 @@ def _reenqueue_orphan(job_id, rec):
         "opt_auto_generate": bool(rec.get("opt_auto_generate")),
         "opt_selected_chapters": rec.get("selected_chapters"),
         # Ripristina la scelta lettura parentesi: run_generation la legge da job.
-        "read_round_parens": bool(rec.get("read_round_parens", False)),
-        "read_square_brackets": bool(rec.get("read_square_brackets", False)),
+        "read_round_parens": reads_round_parens(rec),
+        "read_square_brackets": reads_square_brackets(rec),
         # Copie admin agganciate prima del restart: da materializzare al COMPLETE.
         "admin_copy_cids": list(rec.get("admin_copy_cids", []) or []),
     }

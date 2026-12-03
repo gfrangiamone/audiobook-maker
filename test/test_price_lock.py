@@ -11,6 +11,7 @@ Il lock e' registrato per order_id insieme alla firma degli input di prezzo:
 se l'utente cambia voce/capitoli/velocita'/lingua/AI fra pagamento e conferma
 la firma non combacia e il ricalcolo vivo torna a comandare.
 """
+import text_reflow
 import time
 from unittest.mock import patch
 
@@ -170,7 +171,8 @@ def test_create_order_registers_lock(client, env):
             "rate": "+0%", "lang": "it", "amount_eur": amount,
         })
     assert r.status_code == 200, r.get_data(as_text=True)
-    sig = audiobook_app._pricing_signature(GEMINI_VOICE, [0], "+0%", "it", True)
+    sig = audiobook_app._pricing_signature(GEMINI_VOICE, [0], "+0%", "it", True,
+                                         paren=text_reflow.paren_strip_flags({}))
     assert audiobook_app._price_lock_lookup(job, "ORD-LOCK", sig) == round(amount, 2)
 
 

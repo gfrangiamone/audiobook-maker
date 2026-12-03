@@ -64,8 +64,12 @@ def test_lo_strip_della_voce_e_drop_piu_spazi(txt, flags):
 
 
 def test_paren_strip_flags():
-    strip = {"strip_round": True, "strip_square": True}
-    assert paren_strip_flags(None) == strip and paren_strip_flags({}) == strip
+    # Default dal 03/12/2026: tonde lette, quadre tolte.
+    default = {"strip_round": False, "strip_square": True}
+    assert paren_strip_flags(None) == default and paren_strip_flags({}) == default
+    assert paren_strip_flags({"read_round_parens": "0"}) == {"strip_round": True, "strip_square": True}
+    assert paren_strip_flags({"read_round_parens": "false", "read_square_brackets": "1"}) == {
+        "strip_round": True, "strip_square": False}
     assert paren_strip_flags({"read_round_parens": True}) == {"strip_round": False, "strip_square": True}
     assert paren_strip_flags({"read_round_parens": 0, "read_square_brackets": 1}) == \
         {"strip_round": True, "strip_square": False}
@@ -133,11 +137,14 @@ def test_firma_invariata_col_default_diversa_se_si_leggono_le_parentesi():
     sig = audiobook_app._pricing_signature
     base = sig(GEMINI_VOICE, [0, 1], "+0%", "it", True)
     assert base == "gemini:flash31:Zephyr|0,1|+0%|it|1"
-    assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True, paren=paren_strip_flags({})) == base
+    assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True,
+               paren=paren_strip_flags({"read_round_parens": False})) == base
+    # senza scelte esplicite valgono i default: tonde lette
+    assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True, paren=paren_strip_flags({})) == base + "|read=r"
     assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True,
                paren=paren_strip_flags({"read_round_parens": True})) == base + "|read=r"
     assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True,
-               paren=paren_strip_flags({"read_square_brackets": True})) == base + "|read=s"
+               paren=paren_strip_flags({"read_round_parens": False, "read_square_brackets": True})) == base + "|read=s"
     assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True, paren=READ_BOTH) == base + "|read=rs"
 
 
@@ -171,7 +178,8 @@ def _body(job_id, **extra):
 
 
 def test_stima_e_ordine_seguono_le_parentesi_lette(client, job_incisi):
-    letto = client.post("/api/combined_estimate", json=_body(job_incisi)).get_json()
+    letto = client.post("/api/combined_estimate",
+                        json=_body(job_incisi, read_round_parens=False)).get_json()
     tutto = client.post("/api/combined_estimate",
                         json=_body(job_incisi, read_round_parens=True)).get_json()
     assert 0 < letto["total_eur"] < tutto["total_eur"]
@@ -186,13 +194,13 @@ def test_stima_e_ordine_seguono_le_parentesi_lette(client, job_incisi):
 
         mock.return_value = {"id": "ORD-STRIP", "status": "CREATED"}
         r = client.post("/api/paypal_create_order_gemini",
-                        json=_body(job_incisi, amount_eur=letto["total_eur"]))
+                        json=_body(job_incisi, read_round_parens=False, amount_eur=letto["total_eur"]))
         assert r.status_code == 200, r.get_data(as_text=True)
         assert "read=" not in mock.call_args.kwargs["scope"]
 
     # L'importo quotato leggendo le tonde non vale per un ordine che non le legge.
     r = client.post("/api/paypal_create_order_gemini",
-                    json=_body(job_incisi, amount_eur=tutto["total_eur"]))
+                    json=_body(job_incisi, read_round_parens=False, amount_eur=tutto["total_eur"]))
     assert r.status_code == 409 and r.get_json()["error_code"] == "price_changed"
 
 

@@ -144,7 +144,8 @@ from tts_split import (
     _plan_chunks, _pick_chunk_max_chars, _pick_chunk_max_bytes,
     prepare_tts_text,
 )
-from text_reflow import paren_strip_flags, trim_preview as _trim_preview, expand_book_abbreviations
+from text_reflow import (paren_strip_flags, reads_round_parens, reads_square_brackets,
+                         trim_preview as _trim_preview, expand_book_abbreviations)
 
 import assembly_queue
 import load_metrics
@@ -1662,8 +1663,8 @@ def _build_job_descriptor(job, phase):
         "opt_auto_generate": bool(job.get("opt_auto_generate")),
         # Lettura opzionale testo tra parentesi: preserva la scelta utente attraverso
         # un restart (altrimenti il recovery batch rigenererebbe col default rimozione).
-        "read_round_parens": bool(job.get("read_round_parens", False)),
-        "read_square_brackets": bool(job.get("read_square_brackets", False)),
+        "read_round_parens": reads_round_parens(job),
+        "read_square_brackets": reads_square_brackets(job),
         # Copie amministrative (indagine) agganciate a un job ancora in corso:
         # sopravvivono a un restart così il COMPLETE post-recovery le materializza.
         "admin_copy_cids": list(job.get("admin_copy_cids", []) or []),
@@ -4109,11 +4110,11 @@ def api_preview_audio(job_id):
     speechify_emotion = (request.args.get("speechify_emotion") or "").strip().lower()
     if speechify_emotion and speechify_emotion not in speechify_tts.EMOTIONS:
         speechify_emotion = ""  # valore ignoto -> neutro
-    # Lettura opzionale del testo tra parentesi (default: rimosso). L'anteprima
-    # applica lo stesso preprocessing della generazione finale, cosi` l'utente
-    # sente esattamente cosa verra` letto.
-    read_round_parens = request.args.get("read_round_parens") in ("1", "true", "True")
-    read_square_brackets = request.args.get("read_square_brackets") in ("1", "true", "True")
+    # Lettura del testo tra parentesi (default in text_reflow: tonde lette,
+    # quadre tolte). L'anteprima applica lo stesso preprocessing della
+    # generazione finale, cosi` l'utente sente esattamente cosa verra` letto.
+    read_round_parens = reads_round_parens(request.args)
+    read_square_brackets = reads_square_brackets(request.args)
 
     # Se il client passa selected_chapters, l'anteprima deve essere un estratto
     # dei capitoli selezionati (coerente con il pannello "Voci PREMIUM"). Altrimenti
@@ -4736,10 +4737,10 @@ def api_generate():
     if not _base_url_ok(podcast_base_url):
         return jsonify({"error": "invalid_base_url"}), 400
     selected_chapters = data.get("selected_chapters")  # list of chapter indices, or None
-    # Lettura opzionale del testo tra parentesi (default: rimosso): decide il
-    # piano e il prezzo, che si calcola sul testo letto.
-    read_round_parens = bool(data.get("read_round_parens", False))
-    read_square_brackets = bool(data.get("read_square_brackets", False))
+    # Lettura del testo tra parentesi (default in text_reflow: tonde lette,
+    # quadre tolte): decide il piano e il prezzo, che si calcola sul testo letto.
+    read_round_parens = reads_round_parens(data)
+    read_square_brackets = reads_square_brackets(data)
     _paren = paren_strip_flags(data)
 
     # Modello PREMIUM spento via ABM_<MODELLO>_ENABLE=false. Valutato prima
@@ -7963,8 +7964,8 @@ def api_optimize():
         # legge questi flag direttamente da job (run_generation), non tramite
         # prefisso opt_*. Senza catturarli qui il ramo wizard (optimize+auto-gen)
         # userebbe sempre il default (rimozione), ignorando la scelta utente.
-        job["read_round_parens"] = bool(data.get("read_round_parens", False))
-        job["read_square_brackets"] = bool(data.get("read_square_brackets", False))
+        job["read_round_parens"] = reads_round_parens(data)
+        job["read_square_brackets"] = reads_square_brackets(data)
         # Stesso motivo per stile e accento Gemini ed emozione Speechify:
         # run_generation li legge dal job. Senza, il wizard perdeva l'accento.
         _stash_voice_options(job, data)

@@ -12,9 +12,10 @@ def test_descriptor_carries_paren_flags_true():
     assert d["read_square_brackets"] is True
 
 
-def test_descriptor_defaults_flags_false_when_absent():
+def test_descriptor_defaults_when_absent():
+    # Default dal 03/12/2026: tonde lette, quadre tolte.
     d = audiobook_app._build_job_descriptor({}, "generate")
-    assert d["read_round_parens"] is False
+    assert d["read_round_parens"] is True
     assert d["read_square_brackets"] is False
 
 

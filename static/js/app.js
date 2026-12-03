@@ -272,6 +272,19 @@ function applyI18n(){
   // data-t) perche' portano l'email dell'utente. _acctRender() e' no-op se
   // #acctBtn non c'e' e ri-deriva tutte le stringhe nella lingua corrente.
   if(typeof _acctRender==='function')_acctRender();
+  _renderParenState();
+}
+// Riepilogo in sola lettura delle scelte sulle parentesi, nel titolo del box
+// chiuso: "( ) lette · [ ] escluse — cambia". Si apre il box solo per cambiare.
+function _renderParenState(){
+  const el=document.getElementById('advParenState');if(!el)return;
+  const r=!!document.getElementById('readRoundParens')?.checked;
+  const s=!!document.getElementById('readSquareBrackets')?.checked;
+  el.textContent='';
+  const st=document.createElement('span');
+  st.textContent='( ) '+t(r?'adv_st_read':'adv_st_skip')+' · [ ] '+t(s?'adv_st_read':'adv_st_skip');
+  const ed=document.createElement('span');ed.className='adv-st-edit';ed.textContent=t('adv_st_edit');
+  el.append(st,ed);
 }
 // Cookie letto dalle pagine rese dal server (/account, /auth, /vc): l'area
 // personale deve seguire la lingua scelta nell'app, non quella del browser.
@@ -520,6 +533,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Toggle lettura parentesi: cambia il conteggio caratteri -> ristima costo.
   document.getElementById('readRoundParens')?.addEventListener('change',requestCombinedEstimate);
   document.getElementById('readSquareBrackets')?.addEventListener('change',requestCombinedEstimate);
+  document.getElementById('readRoundParens')?.addEventListener('change',_renderParenState);
+  document.getElementById('readSquareBrackets')?.addEventListener('change',_renderParenState);
+  _renderParenState();
   // Initialize wizard
   updateWizardSteps(1);
   // Il job vive sul server: se questa pagina e' un reload durante una
@@ -3139,8 +3155,9 @@ function _buildPreviewUrl(){
   const accent=_isGeminiVoiceId(voice)?_getAccentVariant():'';
   if(accent)u+='&accent='+encodeURIComponent(accent);
   const _pf=getParenFlags();
-  if(_pf.read_round_parens)u+='&read_round_parens=1';
-  if(_pf.read_square_brackets)u+='&read_square_brackets=1';
+  // Sempre espliciti: senza parametro il server applica il suo default (tonde lette).
+  u+='&read_round_parens='+(_pf.read_round_parens?'1':'0');
+  u+='&read_square_brackets='+(_pf.read_square_brackets?'1':'0');
   const sel=(typeof _getSelectedChapterIndexes==='function')?_getSelectedChapterIndexes():[];
   sel.forEach(i=>{u+='&selected_chapters='+encodeURIComponent(i);});
   return u;

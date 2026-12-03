@@ -1,4 +1,5 @@
 """Test per POST /api/paypal_create_order_gemini (server-side amount check)."""
+import text_reflow
 import pytest
 from unittest.mock import patch
 
@@ -195,7 +196,8 @@ def test_quote_lock_survives_rate_drift(client, jb, monkeypatch):
     # Simuliamo la sequenza reale ri-registrando la quotazione iniziale.
     with audiobook_app._jobs_lock:
         job = audiobook_app.jobs["pj1"]
-    sig = audiobook_app._pricing_signature("gemini:flash31:Zephyr", [0], "+0%", "it", False)
+    sig = audiobook_app._pricing_signature("gemini:flash31:Zephyr", [0], "+0%", "it", False,
+                                         paren=text_reflow.paren_strip_flags({}))
     audiobook_app._quote_lock_store(job, sig, quoted)
 
     with patch("payment._paypal_create_order") as mock:
@@ -239,7 +241,8 @@ def test_quote_lock_expires(client, jb, monkeypatch):
     quoted = _server_total(client, "pj1", "gemini:flash31:Zephyr", [0], False)
     with audiobook_app._jobs_lock:
         job = audiobook_app.jobs["pj1"]
-    sig = audiobook_app._pricing_signature("gemini:flash31:Zephyr", [0], "+0%", "it", False)
+    sig = audiobook_app._pricing_signature("gemini:flash31:Zephyr", [0], "+0%", "it", False,
+                                         paren=text_reflow.paren_strip_flags({}))
     assert audiobook_app._quote_lock_lookup(job, sig) == quoted
     job["quote_locks"][sig]["ts"] -= audiobook_app._QUOTE_LOCK_TTL_SEC + 1
     assert audiobook_app._quote_lock_lookup(job, sig) is None

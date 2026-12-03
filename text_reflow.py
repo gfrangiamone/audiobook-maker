@@ -435,15 +435,45 @@ def drop_parenthetical(text, strip_round=True, strip_square=True):
     return text.replace(hole, '')
 
 
+# Default delle scelte sulle parentesi quando il client non le manda (app
+# mobile, API dirette). Dal 03/12/2026 le tonde si leggono, come nel sito; le
+# quadre restano escluse (di solito note e rimandi).
+READ_ROUND_PARENS_DEFAULT = True
+READ_SQUARE_BRACKETS_DEFAULT = False
+
+_FALSE_STRINGS = {"0", "false", "no", "off", ""}
+
+
+def _flag(value, default):
+    """Bool da un valore di job/body/query string; None = default."""
+    if value is None:
+        return default
+    if isinstance(value, str):
+        return value.strip().lower() not in _FALSE_STRINGS
+    return bool(value)
+
+
+def reads_round_parens(src):
+    """True se si legge il testo tra tonde (`read_round_parens`, default
+    `READ_ROUND_PARENS_DEFAULT`)."""
+    return _flag((src or {}).get("read_round_parens"), READ_ROUND_PARENS_DEFAULT)
+
+
+def reads_square_brackets(src):
+    """True se si legge il testo tra quadre (`read_square_brackets`, default
+    `READ_SQUARE_BRACKETS_DEFAULT`)."""
+    return _flag((src or {}).get("read_square_brackets"), READ_SQUARE_BRACKETS_DEFAULT)
+
+
 def paren_strip_flags(src):
     """`{"strip_round", "strip_square"}` dalle scelte dell'utente
-    `read_round_parens` / `read_square_brackets` di un job, di un descrittore
-    o del body di una richiesta: assenti = testo tra parentesi tolto (il
-    default). Da passare con `**` a `_plan_chunks`, `prepare_tts_text` e alle
-    stime di prezzo, che cosi' leggono e fatturano lo stesso testo."""
-    src = src or {}
-    return {"strip_round": not bool(src.get("read_round_parens", False)),
-            "strip_square": not bool(src.get("read_square_brackets", False))}
+    `read_round_parens` / `read_square_brackets` di un job, di un descrittore,
+    del body o della query string di una richiesta; assenti = i default qui
+    sopra (tonde lette, quadre tolte). Da passare con `**` a `_plan_chunks`,
+    `prepare_tts_text` e alle stime di prezzo, che cosi' leggono e fatturano
+    lo stesso testo."""
+    return {"strip_round": not reads_round_parens(src),
+            "strip_square": not reads_square_brackets(src)}
 
 
 def _strip_parenthetical(text, strip_round=True, strip_square=True, flatten=True):
