@@ -28,7 +28,7 @@ def test_email_details_speechify_is_premium_with_friendly_voice_and_model():
     assert "PREMIUM" in html, "voce Speechify non marcata come PREMIUM"
     assert "Harper" in html, "nome voce amichevole assente"
     # Modello accanto al tipo di voci, parentesi dell'etichetta sciolte.
-    assert "PREMIUM Voices (Simba 3.5)" in html, "label modello assente"
+    assert "PREMIUM Voices (Speechify.AI Simba 3.5)" in html, "label modello assente"
     assert "3.2:harper_32" not in html, "frammento grezzo dell'id ancora presente"
     assert "harper_32" not in html, "id voce grezzo ancora presente"
 

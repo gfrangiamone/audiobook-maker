@@ -1581,7 +1581,7 @@ def _generate_optimized_abm(job_id):
 _EMAIL_MODEL_LABELS = {
     "flash31": "Gemini 3.1 Flash TTS",
     "flash38": "Gemini 3.8 (PREMIUM+)",
-    "simba-3.5": "Simba 3.5",
+    "simba-3.5": "Speechify.AI Simba 3.5",
 }
 
 _email_details_i18n = {

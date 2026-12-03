@@ -71,7 +71,7 @@ def slot(timeout=None):
 
 
 MODEL_ID = "simba-3.5"
-MODEL_LABEL = "Simba 3.5"
+MODEL_LABEL = "Speechify.AI Simba 3.5"
 
 # Accettate (HTTP 200) dall'API ma senza effetto da Simba 3: la prova del
 # 01/12/2026 ha dato audio identico byte per byte con e senza il tag.

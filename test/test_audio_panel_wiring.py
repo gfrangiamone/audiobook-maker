@@ -168,7 +168,7 @@ def test_il_tab_spento_si_vede_che_e_spento():
 NOMI_MODELLI = {
     "lbl_model_flash31": "Gemini 3.1 TTS",
     "lbl_model_flash38": "Gemini 3.8 (PREMIUM+)",
-    "lbl_model_simba": "Simba 3.5",   # dal 01/12/2026 (Simba 3.5 multilingue)
+    "lbl_model_simba": "Speechify.AI Simba 3.5",   # dal 01/12/2026 (Simba 3.5 multilingue)
     "lbl_model_voxcpm": "ABM TTS (fast)",
     # Decisione dell'utente del 13/11/2026: il modello Pocket si chiama cosi'.
     "lbl_model_pocket": "ABM TTS (batch)",

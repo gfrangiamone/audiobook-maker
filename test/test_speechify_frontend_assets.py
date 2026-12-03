@@ -101,4 +101,4 @@ def test_i18n_simba_label():
     assert "lbl_emotion" not in js and "emotion_none" not in js
     # In tutte e sette le lingue: il ripiego su L.en farebbe trapelare
     # un'etichetta diversa.
-    assert js.count('lbl_model_simba:"Simba 3.5"') == 7
+    assert js.count('lbl_model_simba:"Speechify.AI Simba 3.5"') == 7

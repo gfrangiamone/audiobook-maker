@@ -1202,7 +1202,7 @@ function _modelLabel(m){
   if(m==='pocket')return _tOr('lbl_model_pocket','ABM TTS (batch)');
   if(m==='flash31')return _tOr('lbl_model_flash31','Gemini 3.1 TTS');
   if(m==='flash38')return _tOr('lbl_model_flash38','Gemini 3.8 (PREMIUM+)');
-  if(m==='simba-3.5')return _tOr('lbl_model_simba','Simba 3.5');
+  if(m==='simba-3.5')return _tOr('lbl_model_simba','Speechify.AI Simba 3.5');
   return m;
 }
 
