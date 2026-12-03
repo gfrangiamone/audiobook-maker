@@ -1354,3 +1354,110 @@ def test_il_posto_si_lascia_anche_se_il_job_fallisce(tmp_path, monkeypatch):
                                       sleep=lambda _s: None,
                                       posto=PostoSpia(eventi))
     assert eventi == ["prendi", "job", "lascia"]
+
+
+# --- Rattoppo dei silenzi (03/12/2026, ie9bRXAg) ---------------------------
+# Tre parti da ~255 chunk rifatte per intero tre volte per 13-45 chunk a
+# silenzio, sempre diversi: il libro rimborsato con 39.178 s d'audio gia'
+# pronti. Ora si rimandano solo i caduti e il loro audio si ricuce al posto
+# del secondo di silenzio, coi `chunk_samples`.
+
+def _pcm(*pezzi):
+    return b"".join(bytes([b, 0]) * n for b, n in pezzi)
+
+
+def esito_bucato(failed=(1,), **extra):
+    # Chunk 0 e 2 sani (100 campioni), il caduto e' un segnaposto di 50 zeri.
+    pcm = _pcm((1, 100), (0, 50), (3, 100))
+    return esito_ok(pcm=pcm, failed_indices=list(failed),
+                    chunk_samples=[100, 50, 100], **extra)
+
+
+def test_i_soli_chunk_a_silenzio_si_ricuciono(tmp_path, monkeypatch):
+    toppa = esito_ok(pcm=_pcm((7, 80)), chunk_samples=[80])
+    finto = FintoRunJob(esito_bucato(), toppa)
+    stats, dest = sintetizza(finto, tmp_path, monkeypatch)
+    # Il secondo job porta solo il chunk caduto, a concorrenza stretta.
+    assert finto.payload[1]["input"]["chunks"] == ["Seconda frase."]
+    assert [p["input"]["concurrency"] for p in finto.payload] == [32, 24]
+    with open(dest, "rb") as f:
+        assert f.read() == _pcm((1, 100), (7, 80), (3, 100))
+    assert stats["chunk_samples"] == [100, 80, 100]
+    assert stats["silenzi_rattoppati"] == 1
+    assert stats["redone"] == 0 and stats["jobs"] == 2
+    assert stats["bytes"] == 2 * 280
+    assert stats["audio_seconds"] == round(280 / 48000, 2)
+    assert not os.path.exists(dest + ".rattoppo")
+
+
+def test_il_rattoppo_ritenta_solo_chi_e_ancora_caduto(tmp_path, monkeypatch):
+    pcm = _pcm((1, 100), (0, 50), (0, 50))
+    primo = esito_ok(pcm=pcm, failed_indices=[1, 2],
+                     chunk_samples=[100, 50, 50])
+    toppa1 = esito_ok(pcm=_pcm((7, 60), (0, 50)), failed_indices=[1],
+                      chunk_samples=[60, 50])
+    toppa2 = esito_ok(pcm=_pcm((8, 70)), chunk_samples=[70])
+    finto = FintoRunJob(primo, toppa1, toppa2)
+    stats, dest = sintetizza(finto, tmp_path, monkeypatch)
+    assert finto.payload[1]["input"]["chunks"] == ["Seconda frase.",
+                                                   "Terza frase."]
+    assert finto.payload[2]["input"]["chunks"] == ["Terza frase."]
+    assert [p["input"]["concurrency"] for p in finto.payload] == [32, 24, 18]
+    with open(dest, "rb") as f:
+        assert f.read() == _pcm((1, 100), (7, 60), (8, 70))
+    assert stats["silenzi_rattoppati"] == 2
+
+
+def test_rattoppo_esaurito_rifa_il_capitolo(tmp_path, monkeypatch):
+    toppe = [esito_ok(pcm=_pcm((0, 50)), failed_indices=[0],
+                      chunk_samples=[50])
+             for _ in range(voxcpm_tts.SILENCE_PATCH_RETRIES)]
+    finto = FintoRunJob(esito_bucato(), *toppe, esito_ok())
+    stats, dest = sintetizza(finto, tmp_path, monkeypatch)
+    assert len(finto.payload) == 2 + voxcpm_tts.SILENCE_PATCH_RETRIES
+    assert len(finto.payload[-1]["input"]["chunks"]) == 3
+    assert stats["redone"] == 1
+    with open(dest, "rb") as f:
+        assert f.read() == b"\x01\x02" * 100
+
+
+def test_rattoppo_caduto_rifa_il_capitolo(tmp_path, monkeypatch, caplog):
+    finto = FintoRunJob(
+        esito_bucato(),
+        voxcpm_tts.VoxcpmMotoreCompromesso("engine_dead OOM", "jM"),
+        esito_ok())
+    with caplog.at_level("WARNING", logger="voxcpm_tts"):
+        stats, _ = sintetizza(finto, tmp_path, monkeypatch)
+    assert len(finto.payload[-1]["input"]["chunks"]) == 3
+    assert stats["redone"] == 1
+    assert any("rattoppo dei silenzi caduto" in r.getMessage()
+               for r in caplog.records)
+
+
+def test_worker_senza_chunk_samples_rifa_il_capitolo(tmp_path, monkeypatch):
+    finto = FintoRunJob(esito_ok(failed_indices=[1]), esito_ok())
+    stats, _ = sintetizza(finto, tmp_path, monkeypatch)
+    assert len(finto.payload) == 2
+    assert len(finto.payload[1]["input"]["chunks"]) == 3
+    assert stats["silenzi_rattoppati"] == 0
+
+
+def test_le_cause_dei_silenzi_arrivano_nel_log(tmp_path, monkeypatch, caplog):
+    primo = esito_bucato(failed=(1,), timeout_indices=[1],
+                         failed_errors={"1": "ChunkScaduto: oltre i 180s"})
+    finto = FintoRunJob(primo, esito_ok(pcm=_pcm((7, 80)), chunk_samples=[80]))
+    with caplog.at_level("WARNING", logger="voxcpm_tts"):
+        stats, _ = sintetizza(finto, tmp_path, monkeypatch)
+    righe = [r.getMessage() for r in caplog.records]
+    assert any("1 chunk su 3 a silenzio" in r and "scaduti 1 su 1" in r
+               for r in righe)
+    assert stats["chunk_scaduti"] == 1
+
+
+def test_cause_silenzio_con_errori_e_worker_vecchio():
+    riga, n = voxcpm_tts._cause_silenzio(
+        {"timeout_indices": [], "failed_errors": {"4": "RuntimeError: boh"}},
+        [4])
+    assert n == 0 and "4: RuntimeError: boh" in riga
+    riga, n = voxcpm_tts._cause_silenzio({}, [4])
+    assert n == 0 and "non riportata" in riga

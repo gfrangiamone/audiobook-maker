@@ -498,6 +498,15 @@ BOUNCE_RETRIES = 6
 DELIVERY_RETRIES = 2
 SUBMIT_CHAPTER_RETRIES = 2
 
+# Quanti giri si spendono a rimandare al worker i SOLI chunk usciti a silenzio,
+# prima di rifare il capitolo intero. Il 03/12/2026 (ie9bRXAg, Arifureta 13)
+# tre parti da ~255 chunk sono state rifatte per intero a 32, 24 e 18 di
+# concorrenza: ogni volta 13-45 chunk a silenzio, sempre diversi, e il libro
+# e' stato rimborsato con 39.178 s d'audio gia' sintetizzati. Rifare il
+# capitolo rimette in gioco 255 chunk per salvarne 20; rimandare solo quei 20
+# ne espone 20.
+SILENCE_PATCH_RETRIES = 2
+
 # Sottostringhe che, nel messaggio d'errore, dicono "la GPU non ce l'ha
 # fatta". Sono i casi in cui rifare piu' stretti ha senso: una firma scaduta
 # o un testo malformato non migliorano certo a concorrenza 4.
@@ -1839,6 +1848,12 @@ def _stats_vuote():
             # 2026): dal worker 73a455c il loop si toglie prima del
             # confronto, e qui si conta quante volte e' servito.
             "verifica_ripetizioni": 0,
+            # Chunk caduti a silenzio e poi ricuciti nel capitolo rimandando
+            # al worker solo loro (`_rattoppa_silenzi`), e quanti dei caduti
+            # erano scaduti (oltre CHUNK_TIMEOUT) anziche' in errore: la
+            # differenza dice se il guasto e' il tempo o il motore.
+            "silenzi_rattoppati": 0,
+            "chunk_scaduti": 0,
             # Una riga per job SOTTOMESSO, non per job riuscito: i tentativi
             # buttati via sono GPU comprata, ed e' il conto sui caratteri a
             # non vederli.
@@ -2211,13 +2226,37 @@ def synthesize_chapter(chunks, voice_id, dest_path, *, key="", session=None,
                 # un audiolibro pero' quel silenzio e' una frase persa, e a
                 # valle passerebbe ogni verifica: l'M4B corrisponderebbe
                 # esattamente ai frammenti, silenzi compresi.
+                cause, n_scaduti = _cause_silenzio(out, bad)
+                stats["chunk_scaduti"] += n_scaduti
+                _LOG.warning(
+                    "capitolo %s: %d chunk su %d a silenzio (%s): li rimando "
+                    "da soli", capitolo, len(bad), len(chunks), cause)
+                try:
+                    restano = _rattoppa_silenzi(
+                        out, bad, pronti, dest_path, key=key, su_r2=su_r2,
+                        conc=conc, clone=clone, lingua=lingua, speed=speed,
+                        stats=stats, capitolo=capitolo, posto=posto,
+                        cancelled=cancelled,
+                        run_kw={"session": session, "sleep": riposa,
+                                "on_queue": on_queue, "cancelled": cancelled})
+                except VoxcpmConsegnaFallita as e:
+                    _riconsegna(e)
+                    continue
+                if restano == []:
+                    stats["bytes"] = os.path.getsize(dest_path)
+                    stats["audio_seconds"] = round(
+                        stats["bytes"] / 2.0 / (stats["sample_rate"] or 48000),
+                        2)
+                    return stats
+                if restano:
+                    bad = restano
                 if su_r2:
                     _cancella_intermedio(key)
                 if ultimo:
                     raise VoxcpmJobError(
                         f"{len(bad)} chunk su {len(chunks)} a silenzio anche a "
-                        f"concorrenza {conc}: il capitolo sarebbe bucato, non "
-                        f"lo si tiene")
+                        f"concorrenza {conc} ({cause}): il capitolo sarebbe "
+                        f"bucato, non lo si tiene")
                 motivo_rifaccio = "%d chunk su %d a silenzio (chunk %s)" % (
                     len(bad), len(chunks),
                     ", ".join(str(i) for i in bad[:10]))
@@ -2284,6 +2323,148 @@ def _consegna(out, dest_path, key, su_r2, conc, n_chunk):
         f.write(dati)
     os.replace(tmp, dest_path)
     return len(dati)
+
+
+def _cause_silenzio(out, bad):
+    """Perche' i chunk `bad` sono caduti, in una riga, e quanti erano scaduti.
+
+    `timeout_indices` c'e' dal worker che distingue il tetto dall'errore;
+    `failed_errors` ({indice: "Tipo: messaggio"}) dal worker 2026-12. Senza,
+    la riga lo dice: la causa sta solo nel log di RunPod.
+    """
+    caduti = set(bad)
+    scaduti = sorted(int(i) for i in (out.get("timeout_indices") or [])
+                     if int(i) in caduti)
+    riga = "scaduti %d su %d" % (len(scaduti), len(bad))
+    if scaduti:
+        riga += " (chunk %s)" % ", ".join(str(i) for i in scaduti[:10])
+    errori = out.get("failed_errors")
+    if isinstance(errori, dict):
+        altri = ["%s: %s" % (i, str(errori[str(i)])[:160]) for i in bad
+                 if str(i) in errori and i not in scaduti]
+        if altri:
+            riga += "; errori " + "; ".join(altri[:5])
+    elif "timeout_indices" not in out:
+        riga = "causa non riportata dal worker"
+    return riga, len(scaduti)
+
+
+def _ricuci_pcm(dest_path, campioni, sostituti):
+    """Riscrive il PCM del capitolo con `sostituti` ({indice: byte PCM}) al
+    posto dei chunk omonimi; `campioni` sono i `chunk_samples` del PCM su
+    disco. Copia a blocchi: un capitolo pesa anche centinaia di MB."""
+    def _produci(tmp):
+        with open(dest_path, "rb") as src, open(tmp, "wb") as dst:
+            for i, n in enumerate(campioni):
+                nbyte = 2 * n
+                if i in sostituti:
+                    src.seek(nbyte, os.SEEK_CUR)
+                    dst.write(sostituti[i])
+                    continue
+                while nbyte:
+                    blocco = src.read(min(nbyte, 1 << 20))
+                    if not blocco:
+                        raise VoxcpmJobError(
+                            "PCM del capitolo piu' corto dei chunk_samples")
+                    dst.write(blocco)
+                    nbyte -= len(blocco)
+        return True
+
+    if not fileio.atomic_produce(dest_path, _produci):
+        raise VoxcpmJobError("ricucitura del capitolo non scritta")
+
+
+def _rattoppa_silenzi(out, bad, pronti, dest_path, *, key, su_r2, conc, clone,
+                      lingua, speed, stats, capitolo, posto, cancelled, run_kw):
+    """Rimanda al worker solo i chunk `bad` e ne ricuce l'audio nel capitolo.
+
+    Il capitolo arriva in `dest_path` coi suoi silenzi, poi fino a
+    `SILENCE_PATCH_RETRIES` job coi soli chunk caduti, a concorrenza piu'
+    stretta; ogni chunk tornato sano prende il posto del suo secondo di
+    silenzio, ritagliato coi `chunk_samples` dei due job. Le giunzioni dei
+    chunk ricuciti restano quelle grezze del modello: una pausa un po' piu'
+    lunga vale piu' di una frase persa.
+
+    Returns:
+        gli indici ancora a silenzio (lista vuota = capitolo sano in
+        `dest_path`, con `stats["chunk_samples"]` aggiornati), oppure None se
+        il rattoppo non si puo' fare (worker senza `chunk_samples`, job del
+        rattoppo caduto) e il capitolo va rifatto intero.
+
+    Raises:
+        VoxcpmConsegnaFallita: l'audio del capitolo non e' arrivato.
+    """
+    campioni = [int(n) for n in (out.get("chunk_samples") or [])]
+    if len(campioni) != len(pronti):
+        return None
+    _consegna(out, dest_path, key, su_r2, conc, len(pronti))
+    if os.path.getsize(dest_path) != 2 * sum(campioni):
+        _LOG.warning("capitolo %s: PCM di %d byte, chunk_samples per %d: "
+                     "niente rattoppo", capitolo, os.path.getsize(dest_path),
+                     2 * sum(campioni))
+        return None
+    chiave = (key + ".rattoppo") if su_r2 else ""
+    restano = list(bad)
+    for giro in range(1, SILENCE_PATCH_RETRIES + 1):
+        if cancelled is not None and cancelled():
+            raise VoxcpmJobError("job annullato: nessun altro worker acceso")
+        conc = max(_CONCURRENCY_FLOOR, int(conc * _CONCURRENCY_SHRINK))
+        sub = [pronti[i] for i in restano]
+        try:
+            with _in_volo(posto, cancelled):
+                payload = _payload_capitolo(sub, clone, conc, lingua, speed,
+                                            chiave)
+                out2 = run_job(payload, on_billing=stats["runpod"].append,
+                               **run_kw)
+            stats["jobs"] += 1
+            stats["tts_seconds"] += float(out2.get("tts_seconds") or 0.0)
+            c2 = [int(n) for n in (out2.get("chunk_samples") or [])]
+            if "failed_indices" not in out2 or len(c2) != len(sub):
+                raise VoxcpmJobError("risposta del rattoppo senza "
+                                     "failed_indices o chunk_samples")
+            cad2 = {int(i) for i in out2["failed_indices"]}
+            tmp = dest_path + ".rattoppo"
+            try:
+                _consegna(out2, tmp, chiave, su_r2, conc, len(sub))
+                if os.path.getsize(tmp) != 2 * sum(c2):
+                    raise VoxcpmJobError("PCM del rattoppo diverso dai "
+                                         "suoi chunk_samples")
+                sostituti = {}
+                with open(tmp, "rb") as f:
+                    for j, n in enumerate(c2):
+                        dati = f.read(2 * n)
+                        if j not in cad2:
+                            sostituti[restano[j]] = dati
+            finally:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        except VoxcpmJobError as e:
+            if su_r2:
+                _cancella_intermedio(chiave)
+            _LOG.warning("capitolo %s: rattoppo dei silenzi caduto al giro %d "
+                         "(%s): si rifa' il capitolo intero", capitolo, giro,
+                         _breve(e))
+            return None
+        if sostituti:
+            _ricuci_pcm(dest_path, campioni, sostituti)
+            for i, dati in sostituti.items():
+                campioni[i] = len(dati) // 2
+            stats["silenzi_rattoppati"] += len(sostituti)
+        restano = [restano[j] for j in sorted(cad2)]
+        cause, n_scaduti = _cause_silenzio(
+            out2, sorted(cad2))
+        stats["chunk_scaduti"] += n_scaduti
+        _LOG.warning(
+            "capitolo %s: rattoppo giro %d di %d a concorrenza %d, %d chunk "
+            "ricuciti, %d ancora a silenzio%s", capitolo, giro,
+            SILENCE_PATCH_RETRIES, conc, len(sostituti), len(restano),
+            (" (%s)" % cause) if restano else "")
+        if not restano:
+            break
+    stats["chunk_samples"] = campioni
+    return restano
 
 
 # --- Trasporto batch -------------------------------------------------------

@@ -4734,7 +4734,9 @@ def _voxcpm_pre_pass(plan, voice, rate, work_dir, job_id, reusable,
                                        "verifica_falsi_grafia",
                                        "verifica_dubbi",
                                        "verifica_dubbi_chiariti",
-                                       "verifica_ripetizioni"):
+                                       "verifica_ripetizioni",
+                                       "silenzi_rattoppati",
+                                       "chunk_scaduti"):
                                 _va[_k] = int(_va.get(_k, 0) or 0) + int(
                                     stats.get(_k, 0) or 0)
                             # I rientri si sommano posizione per posizione, non si
@@ -5998,6 +6000,11 @@ def _write_voxcpm_audit(job_id, job, voice_id, language, outcome):
             # mancante. Conta le trascrizioni, rigenerazioni comprese.
             "worker_verify_ripetizioni": int(
                 actual.get("verifica_ripetizioni", 0) or 0),
+            # Chunk a silenzio ricuciti rimandando solo loro, e quanti dei
+            # caduti erano scaduti (oltre il tetto del chunk) e non in errore.
+            "worker_silences_patched": int(
+                actual.get("silenzi_rattoppati", 0) or 0),
+            "worker_chunk_timeouts": int(actual.get("chunk_scaduti", 0) or 0),
         }
         _common_audit_tail(rec, job)
         _finish_audit(job_id, job, rec, "voxcpm", _vox_est, voxcpm_tts.free_threshold_eur(),
