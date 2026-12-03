@@ -2358,13 +2358,18 @@ _BATCH_FINITO = ("COMPLETED", "FAILED", "CANCELLED")
 _RICHIESTA_FINITA = ("COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT")
 
 
-def transport():
+def transport(voice=None):
     """Come si sottomettono i lotti: `run` (default) o `batch`.
 
-    Il batch fa aspettare ore in coda: e' solo per l'istanza locale che genera
-    il catalogo gratuito. In produzione (`ABM_BASE_URL` https pubblico) resta
-    `run` anche con l'env impostata: il risparmio non vale il ritardo sul
-    libro del cliente (decisione 05/11/2026)."""
+    Una voce del modello «ABM TTS (batch)» (`voxcpm:batch:`) va sempre in
+    batch, anche in produzione: il cliente l'ha scelto e pagato per questo
+    (02/12/2026). Per le altre voci il batch fa aspettare ore in coda ed e'
+    solo per l'istanza locale che genera il catalogo gratuito
+    (`ABM_VOXCPM_TRANSPORT=batch`); in produzione (`ABM_BASE_URL` https
+    pubblico) resta `run` anche con l'env impostata: il risparmio non vale il
+    ritardo sul libro del cliente (decisione 05/11/2026)."""
+    if is_voxcpm_batch_voice(voice):
+        return "batch"
     return "batch" if batch_transport("ABM_VOXCPM_TRANSPORT") else "run"
 
 
@@ -2454,15 +2459,17 @@ def batch_cancel(batch_id, *, session=None):
         _LOG.warning("batch %s non cancellato: %s", batch_id, e)
 
 
-def _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts):
+def _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts, t0=None):
     """Aspetta che il batch finisca, a letture di `batch_poll_seconds`.
 
     Annullamento: il batch si cancella e sale `VoxcpmAnnullato`. Oltre
-    `batch_timeout_s` si cancella e si torna: quello che e' finito si raccoglie
-    lo stesso, il resto lo rifa' `/run`. Una lettura che non passa non ferma
-    niente: il batch vive per conto suo, si riprova al giro dopo.
+    `batch_timeout_s` da `t0` (default: adesso) si cancella e si torna: quello
+    che e' finito si raccoglie lo stesso, il resto lo rifa' `/run`. Una lettura
+    che non passa non ferma niente: il batch vive per conto suo, si riprova al
+    giro dopo.
     """
-    t0 = clock()
+    if t0 is None:
+        t0 = clock()
     while True:
         if cancelled is not None and cancelled():
             batch_cancel(batch_id, session=ses)
@@ -2493,7 +2500,8 @@ def _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts):
 
 def synthesize_batch(items, voice_id, *, speed=None, batch_id=None,
                      on_batch_id=None, cancelled=None, on_counts=None,
-                     session=None, sleep=time.sleep, clock=time.time):
+                     started_at=None, session=None, sleep=time.sleep,
+                     clock=time.time):
     """Sintetizza piu' lotti in un batch RunPod. Scrive il PCM di ogni lotto.
 
     Args:
@@ -2509,6 +2517,9 @@ def synthesize_batch(items, voice_id, *, speed=None, batch_id=None,
         cancelled: predicato senza argomenti; vero -> batch cancellato e
             `VoxcpmAnnullato`.
         on_counts: callback `(finite, totali)` a ogni lettura dello stato.
+        started_at: epoch della creazione di `batch_id`, persistito dal
+            chiamante: il tetto `batch_timeout_s` conta da li' anche dopo un
+            riavvio, invece di ripartire a ogni deploy.
 
     Returns:
         `(esiti, scartate)`: `esiti` allineata a `items`, con le misure del
@@ -2538,6 +2549,7 @@ def synthesize_batch(items, voice_id, *, speed=None, batch_id=None,
             batch_cancel(batch_id, session=ses)
             batch_id = None
     if not batch_id:
+        started_at = None
         clone = clone_block(voice_id)
         lingua = _lingua_voce(voice_id)
         payloads = []
@@ -2548,7 +2560,7 @@ def synthesize_batch(items, voice_id, *, speed=None, batch_id=None,
             payloads.append(p)
         batch_id = batch_create(payloads, session=ses, sleep=sleep,
                                 on_batch_id=on_batch_id)
-    _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts)
+    _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts, started_at)
 
     esiti, scartate = [None] * len(items), []
     for riga in batch_requests(batch_id, session=ses, sleep=sleep):

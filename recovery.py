@@ -318,8 +318,11 @@ def _reenqueue_orphan(job_id, rec):
         "speechify_emotion": rec.get("speechify_emotion", ""),
         free_intro.SUBSCRIBER_KEY: bool(rec.get(free_intro.SUBSCRIBER_KEY)),
         "voxcpm_voice_pace": rec.get("voxcpm_voice_pace"),
-        # Il batch gia' creato si riprende, non si ripaga.
+        # Il batch gia' creato si riprende, non si ripaga; il libro ancora in
+        # coda di ammissione ci torna al suo posto.
         "voxcpm_batch_id": rec.get("voxcpm_batch_id"),
+        "voxcpm_batch_queued_at": rec.get("voxcpm_batch_queued_at"),
+        "voxcpm_batch_created_at": rec.get("voxcpm_batch_created_at"),
         "gemini_batches": rec.get("gemini_batches"),
         "email_registered": True,
         "client_id": rec.get("client_id", ""),

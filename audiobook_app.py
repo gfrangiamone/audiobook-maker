@@ -1514,8 +1514,14 @@ def _client_gen_cap_reached(client_id, exclude_job_id=None):
 
 
 def _active_generating_total_unlocked():
-    """Internal: caller MUST hold _jobs_lock. Generazioni attive sull'istanza."""
-    return sum(1 for j in jobs.values() if j.get("status") == "generating")
+    """Internal: caller MUST hold _jobs_lock. Generazioni attive sull'istanza.
+
+    Un libro fermo in una coda esterna (worker a coda, batch VoxCPM) non
+    conta: ci resta anche ore senza caricare la macchina, e otto batch in
+    attesa terrebbero chiusa la corsia gratuita. Quando torna a lavorare qui
+    l'assemblaggio lo regola `assembly_queue`."""
+    return sum(1 for j in jobs.values() if j.get("status") == "generating"
+               and not generation_engine.waiting_in_book_queue(j))
 
 
 def _server_at_capacity():
@@ -1692,7 +1698,11 @@ def _build_job_descriptor(job, phase):
         # campionata): il recovery non deve rileggere quella corrente.
         "voxcpm_voice_pace": job.get("voxcpm_voice_pace"),
         # Batch RunPod in corso (trasporto batch): il recovery lo riprende.
+        # Ingresso in coda e creazione: ordine della coda di ammissione e
+        # tetto d'attesa contano dai tempi veri anche dopo un riavvio.
         "voxcpm_batch_id": job.get("voxcpm_batch_id"),
+        "voxcpm_batch_queued_at": job.get("voxcpm_batch_queued_at"),
+        "voxcpm_batch_created_at": job.get("voxcpm_batch_created_at"),
         "gemini_batches": job.get("gemini_batches"),
         "original_filename": fname,
         "client_id": job.get("client_id", ""),

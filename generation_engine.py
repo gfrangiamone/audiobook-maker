@@ -70,6 +70,7 @@ import optimization_cost_audit
 import speechify_tts
 import pocket_tts
 import voxcpm_tts
+import voxcpm_batch_queue
 import tts_engines as _tts_engines
 import voxcpm_ranking
 from cover_utils import _include_cover_in_dir
@@ -4280,6 +4281,18 @@ def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job):
     entra comunque nel conto del job. L'id del batch si persiste nel job e nel
     descrittore appena esiste: dopo un riavvio si riprende quel batch invece di
     pagarne un altro.
+
+    Prima del batch il libro prende un posto fra i batch attivi dell'endpoint
+    (`voxcpm_batch_queue`), in ordine di arrivo; un batch ripreso entra
+    subito. Ingresso in coda e creazione del batch si persistono con l'id:
+    dopo un riavvio l'ordine della coda e il tetto `batch_timeout_s` contano
+    dai tempi veri. A batch chiuso (consegnato, annullato o inutilizzabile) i
+    tre campi si azzerano: una rigenerazione dello stesso job deve fare la sua
+    coda e il suo batch, non riprendere quello vecchio.
+
+    Durante l'attesa `job["book_queue"]` dice dove sta il libro: `queued` con
+    la posizione mentre aspetta il posto, `batch` con i lotti finiti mentre
+    gira su RunPod. Il messaggio e' `BOOK_QUEUED_MSG`, tradotto dalla SPA.
     """
     items = []
     for lotto in lotti:
@@ -4288,33 +4301,80 @@ def _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id, cancelled, job):
                 else work_dir / f"lotto_{tutti[0]:06d}.pcm")
         items.append({"chunks": [plan[i]["text"] for i in tutti], "dest": str(dest),
                       "key": _voxcpm_chiave(job_id, lotto[0][0])})
+    stato = job if job is not None else {}
 
-    def _salva_id(batch_id):
-        print(f"[{job_id}] VoxCPM: batch {batch_id} con {len(items)} lotti", flush=True)
+    def _salva(campi):
+        stato.update(campi)
         if job is None:
             return
-        job["voxcpm_batch_id"] = batch_id
         try:
-            pending_jobs.patch(job_id, {"voxcpm_batch_id": batch_id})
+            pending_jobs.patch(job_id, campi)
         except Exception as _e:
-            print(f"[{job_id}] pending_jobs.patch (voxcpm_batch_id) failed (non-fatal): {_e}",
-                  flush=True)
+            print(f"[{job_id}] pending_jobs.patch ({', '.join(campi)}) failed "
+                  f"(non-fatal): {_e}", flush=True)
+
+    batch_id = stato.get("voxcpm_batch_id")
+    if not stato.get("voxcpm_batch_queued_at"):
+        _salva({"voxcpm_batch_queued_at": time.time()})
+    tipica = voxcpm_batch_queue.typical_duration_s()
+
+    def _in_coda(pos, attivi, tetto):
+        if job is None:
+            return
+        turni = (pos + tetto - 1) // tetto
+        _note_book_queue(job, {
+            "state": "queued", "position": pos - 1,
+            "wait_s": round(tipica * turni) if tipica else None,
+            "eta_s": round(tipica * (turni + 1)) if tipica else None})
+        print(f"[{job_id}] VoxCPM: batch in coda di ammissione (posizione {pos}, "
+              f"{attivi}/{tetto} attivi)", flush=True)
+
+    def _salva_id(nuovo_id):
+        print(f"[{job_id}] VoxCPM: batch {nuovo_id} con {len(items)} lotti", flush=True)
+        _salva({"voxcpm_batch_id": nuovo_id, "voxcpm_batch_created_at": time.time()})
 
     def _conta(finiti, totali):
-        if job is not None:
-            job["progress_message"] = (f"Sintesi vocale in coda di lavorazione: "
-                                       f"{finiti} di {totali} lotti")
+        if job is None:
+            return
+        trascorsi = time.time() - float(stato.get("voxcpm_batch_created_at") or time.time())
+        _note_book_queue(job, {
+            "state": "batch", "done": finiti, "total": totali,
+            "eta_s": round(max(60.0, tipica - trascorsi)) if tipica else None})
 
     try:
+        posto = voxcpm_batch_queue.acquire(
+            job_id, stato["voxcpm_batch_queued_at"], resumed=bool(batch_id),
+            cancelled=cancelled, on_wait=_in_coda)
+    except voxcpm_batch_queue.Annullato:
+        _salva({"voxcpm_batch_queued_at": None})
+        raise _CancelledError("Job cancelled") from None
+    try:
         esiti, scartate = voxcpm_tts.synthesize_batch(
-            items, voice, speed=passo, batch_id=(job or {}).get("voxcpm_batch_id"),
+            items, voice, speed=passo, batch_id=batch_id,
+            started_at=stato.get("voxcpm_batch_created_at") if batch_id else None,
             on_batch_id=_salva_id, cancelled=cancelled, on_counts=_conta)
+        if stato.get("voxcpm_batch_created_at"):
+            stato["voxcpm_batch_seconds"] = round(
+                time.time() - float(stato["voxcpm_batch_created_at"]))
+            voxcpm_batch_queue.record_done(
+                job_id, stato["voxcpm_batch_created_at"], time.time(), len(items),
+                sum(1 for e in esiti if e is not None))
     except voxcpm_tts.VoxcpmAnnullato:
         raise _CancelledError("Job cancelled") from None
     except voxcpm_tts.VoxcpmJobError as e:
         print(f"[{job_id}] VoxCPM: batch non utilizzabile ({e}): tutti i lotti via /run",
               flush=True)
         return {}
+    finally:
+        posto.release()
+        if stato.get("voxcpm_batch_queued_at") and stato.get("voxcpm_batch_created_at"):
+            stato["voxcpm_batch_queue_seconds"] = round(
+                float(stato["voxcpm_batch_created_at"])
+                - float(stato["voxcpm_batch_queued_at"]))
+        _salva({"voxcpm_batch_id": None, "voxcpm_batch_queued_at": None,
+                "voxcpm_batch_created_at": None})
+        if job is not None and isinstance(job.get("book_queue"), dict):
+            job["book_queue"]["state"] = "active"
 
     fuori, persi = {}, list(scartate)
     for lotto, item, stats in zip(lotti, items, esiti):
@@ -4653,11 +4713,18 @@ def _voxcpm_pre_pass(plan, voice, rate, work_dir, job_id, reusable,
     # si rilancia solo dopo aver drenato tutte le future. L'ordine lo scrive il
     # callback di chiusura in `chiusi`, non `as_completed`, che le future gia'
     # chiuse quando lo si chiama le restituisce da un set, in ordine casuale.
-    # Trasporto batch (`ABM_VOXCPM_TRANSPORT=batch`, catalogo): tutti i lotti in
-    # un batch RunPod prima del giro qui sotto, che per i lotti consegnati
-    # raccoglie soltanto e per gli altri ripiega su `/run`.
+    # Trasporto batch (voce del modello «ABM TTS (batch)», o
+    # `ABM_VOXCPM_TRANSPORT=batch` per il catalogo): tutti i lotti in un batch
+    # RunPod prima del giro qui sotto, che per i lotti consegnati raccoglie
+    # soltanto e per gli altri ripiega su `/run`.
     dal_batch = {}
-    if voxcpm_tts.transport() == "batch" and lotti:
+    trasporto = voxcpm_tts.transport(voice)
+    if job is not None:
+        # Per l'audit; il job puo' essere una rigenerazione con un'altra voce.
+        job["voxcpm_transport"] = trasporto
+        job.pop("voxcpm_batch_queue_seconds", None)
+        job.pop("voxcpm_batch_seconds", None)
+    if trasporto == "batch" and lotti:
         dal_batch = _voxcpm_batch(lotti, plan, voice, passo, work_dir, job_id,
                                   cancelled, job)
     # I job su RunPod sono `jobs_in_flight()`, i thread il doppio: chi ha
@@ -5452,10 +5519,20 @@ def _note_direct_sample_rate(job, engine, result):
 BOOK_QUEUED_MSG = "Queued for synthesis..."
 
 
+def waiting_in_book_queue(job):
+    """Vero se il libro aspetta il suo turno fuori da qui: nella coda del
+    worker (Pocket) o fra i batch VoxCPM, in ammissione o su RunPod. Non usa
+    CPU ne' banda dell'istanza, e puo' restarci ore: il tetto globale delle
+    generazioni non lo conta (`_active_generating_total_unlocked`)."""
+    q = job.get("book_queue")
+    return isinstance(q, dict) and q.get("state") in ("queued", "batch")
+
+
 def _note_book_queue(job, state):
-    """Posto del libro nella coda del worker (motori `book_queue`), per la
-    UI e l'admin: stato, posizione (da 1), attesa e consegna stimate in
-    secondi da `at`."""
+    """Posto del libro nella coda del worker (motori `book_queue`) o dei batch
+    VoxCPM (`_voxcpm_batch`), per la UI e l'admin: stato, posizione (da 1),
+    attesa e consegna stimate in secondi da `at`; per il batch su RunPod
+    anche le richieste finite (`done`) su quelle totali (`total`)."""
     if not isinstance(state, dict):
         return
     pos = state.get("position")
@@ -5464,6 +5541,9 @@ def _note_book_queue(job, state):
         "position": pos + 1 if isinstance(pos, int) else None,
         "wait_s": state.get("wait_s"), "eta_s": state.get("eta_s"), "at": round(time.time()),
     }
+    for k in ("done", "total"):
+        if k in state:
+            job["book_queue"][k] = state[k]
     if state.get("state") != "active":
         job["progress_message"] = BOOK_QUEUED_MSG
 
@@ -5905,6 +5985,12 @@ def _write_voxcpm_audit(job_id, job, voice_id, language, outcome):
             "voice_clone_id": voice_clone_id,
             # "v2" il fast, "batch" il modello batch (anche con voce campionata).
             "model_key": voxcpm_tts.model_id(voice_id),
+            # Come sono partiti i lotti, e per il batch quanto ha aspettato il
+            # posto in ABM e quanto e' durato su RunPod: la base della stima
+            # di consegna e del tetto `ABM_VOXCPM_BATCH_MAX_ACTIVE`.
+            "transport": job.get("voxcpm_transport") or "run",
+            "batch_queue_seconds": job.get("voxcpm_batch_queue_seconds"),
+            "batch_seconds": job.get("voxcpm_batch_seconds"),
             "language": language or "",
             **_rate_audit_fields(job),
             "chars_total": chars,

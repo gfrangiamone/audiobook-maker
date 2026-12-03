@@ -61,6 +61,8 @@ def ambiente(monkeypatch, tmp_path):
     monkeypatch.setenv("ABM_VOXCPM_ENDPOINT_ID", "ep-di-prova")
     monkeypatch.setenv("ABM_VOXCPM_API_KEY", "chiave-di-prova")
     monkeypatch.setenv("ABM_VOXCPM_BATCH_POLL_S", "5")
+    # Le durate dei batch finiti (`voxcpm_batch_queue.record_done`).
+    monkeypatch.setenv("ABM_DATA_DIR", str(tmp_path / "dati"))
     voxcpm_catalog.invalidate_cache()
     voxcpm_tts.invalidate_clone_cache()
     # R2 acceso e finto: gli oggetti caricati dal "worker" stanno in `r2`.
@@ -322,7 +324,9 @@ def test_la_pre_sintesi_in_batch_ripiega_su_run_per_i_lotti_persi(tmp_path, monk
     monkeypatch.setenv("ABM_BASE_URL", "http://localhost:5621")
     monkeypatch.setenv("ABM_VOXCPM_BATCH_CHARS", "2")      # lotti: [cap 0], [cap 1, cap 2]
     monkeypatch.setenv("ABM_VOXCPM_JOBS", "1")
-    monkeypatch.setattr(generation_engine.pending_jobs, "patch", lambda *a, **k: None)
+    salvati = []
+    monkeypatch.setattr(generation_engine.pending_jobs, "patch",
+                        lambda jid, campi: salvati.append(dict(campi)))
     batch = FintoBatch(persi={"voxcpm/job-1/ch000000.pcm"})
     run = FintaSintesi()
     monkeypatch.setattr(voxcpm_tts, "synthesize_batch", batch)
@@ -333,7 +337,9 @@ def test_la_pre_sintesi_in_batch_ripiega_su_run_per_i_lotti_persi(tmp_path, monk
     assert [it["key"] for it in batch.items] == ["voxcpm/job-1/ch000000.pcm",
                                                 "voxcpm/job-1/ch000001.pcm"]
     assert run.chiamate == ["voxcpm/job-1/ch000000.pcm"]   # solo il lotto perso
-    assert job["voxcpm_batch_id"] == "b-42"
+    # L'id si persiste appena nasce e si azzera a batch chiuso.
+    assert any(s.get("voxcpm_batch_id") == "b-42" for s in salvati)
+    assert job["voxcpm_batch_id"] is None and job["voxcpm_transport"] == "batch"
     # Il lotto perso rifatto via /run; quello di due capitoli ritagliato.
     leggi = lambda i: (tmp_path / f"chunk_{i:06d}.pcm").read_bytes()
     assert leggi(0) == b"		" * 2 and leggi(1) == b""
