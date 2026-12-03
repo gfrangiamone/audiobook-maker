@@ -50,23 +50,24 @@ _FRAGMENT_ORDER = [
 ]
 
 def _i18n_fragment(lang: str) -> str:
-    """i18n della home di `lang` piu' `I18N_SRC`, gli URL delle lingue non
-    incluse. L'impronta del contenuto nell'URL permette la cache di un anno.
+    """i18n della home di `lang` piu' `I18N_V`, l'impronta del contenuto di
+    ogni lingua non inclusa: app.js (_loadLang) ne ricava /i18n/<lang>.js?v=
+    con la cache di un anno.
 
-    Nell'URL sta solo l'impronta, non la versione dell'app: con la versione
-    ogni deploy creava sei URL nuovi a contenuto identico, che i browser
-    riscaricavano e Google riscansionava (97 delle 129 pagine "scansionate ma
-    non indicizzate" in Search Console, 16/11/2026)."""
+    Solo l'impronta, non la versione dell'app: con la versione ogni deploy
+    creava sei URL nuovi a contenuto identico (Search Console 16/11/2026).
+    E nell'HTML mai l'URL intero: Google lo estrae dallo script inline e lo
+    mette fra le "scansionate ma non indicizzate" malgrado l'X-Robots-Tag
+    noindex (125 su 154 al 30/11/2026)."""
     from templates import seo_i18n
     page = seo_i18n.i18n_page_js(lang)
-    src = {}
+    ver = {}
     for lc in seo_i18n._LANGS:
         js = seo_i18n.i18n_lang_js(lc)
         if js is None or f"\nL.{lc}={{" in page:
             continue
-        digest = hashlib.sha1(js.encode("utf-8")).hexdigest()[:8]
-        src[lc] = f"/i18n/{lc}.js?v={digest}"
-    return page + "var I18N_SRC=" + json.dumps(src) + ";\n"
+        ver[lc] = hashlib.sha1(js.encode("utf-8")).hexdigest()[:8]
+    return page + "var I18N_V=" + json.dumps(ver) + ";\n"
 
 
 # Mappe hreflang / og:locale e relativi tag: page_brand (foglia).

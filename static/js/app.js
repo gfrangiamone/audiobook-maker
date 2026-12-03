@@ -290,13 +290,15 @@ function _renderParenState(){
 // personale deve seguire la lingua scelta nell'app, non quella del browser.
 function _setLangCookie(l){try{document.cookie='abm_lang='+l+';path=/;max-age=31536000;SameSite=Lax'+(location.protocol==='https:'?';Secure':'')}catch(e){}}
 // La home incorpora solo la sua lingua e l'inglese: le altre stanno in
-// I18N_SRC (templates/index_page.py) e si caricano alla prima scelta. Vince
-// l'ultima lingua chiesta; se lo script non arriva resta quella attuale.
+// /i18n/<lang>.js con l'impronta di I18N_V (templates/index_page.py) e si
+// caricano alla prima scelta. L'URL si compone qui perche' nell'HTML Google
+// lo troverebbe e lo scansionerebbe come pagina. Vince l'ultima lingua
+// chiesta; se lo script non arriva resta quella attuale.
 let _langWanted=null;
 function _loadLang(l){
-  const url=typeof I18N_SRC!=='undefined'&&I18N_SRC[l];if(!url)return;
+  const v=typeof I18N_V!=='undefined'&&I18N_V[l];if(!v)return;
   _langWanted=l;
-  const s=document.createElement('script');s.src=url;
+  const s=document.createElement('script');s.src='/i18n/'+l+'.js?v='+v;
   s.onload=()=>{if(_langWanted===l&&L[l])setLang(l);};
   document.head.appendChild(s);
 }

@@ -123,14 +123,17 @@ def test_home_inline_solo_la_sua_lingua_e_inglese():
     html = build_html_template("it", {"title": "x"}, "https://audiobook-maker.com", "1.0", "", "")
     assert "const L={};" in html
     assert "L.it={" in html and "L.en={" in html and "L.fr={" not in html
-    m = re.search(r"var I18N_SRC=(\{.*?\});", html)
-    src = json.loads(m.group(1))
-    assert sorted(src) == ["de", "es", "fr", "hi", "zh"]
-    assert all(re.fullmatch(r"/i18n/[a-z]{2}\.js\?v=[0-9a-f]{8}", u) for u in src.values())
+    m = re.search(r"var I18N_V=(\{.*?\});", html)
+    ver = json.loads(m.group(1))
+    assert sorted(ver) == ["de", "es", "fr", "hi", "zh"]
+    assert all(re.fullmatch(r"[0-9a-f]{8}", v) for v in ver.values())
+    # Nessun URL intero nell'HTML: Google lo estrarrebbe dallo script inline
+    # (Search Console 30/11/2026: 125 /i18n/*.js fra le "non indicizzate").
+    assert not re.search(r"/i18n/[a-z]{2}\.js", html)
     # Solo l'impronta del contenuto: un deploy che non tocca le traduzioni non
     # cambia l'URL (Search Console 16/11/2026: 97 varianti scansionate).
     altra = build_html_template("it", {"title": "x"}, "https://audiobook-maker.com", "2.0", "", "")
-    assert json.loads(re.search(r"var I18N_SRC=(\{.*?\});", altra).group(1)) == src
+    assert json.loads(re.search(r"var I18N_V=(\{.*?\});", altra).group(1)) == ver
 
 
 def test_scaffale_catalogo_a_rotazione():
@@ -179,6 +182,9 @@ def test_set_lang_carica_la_lingua_mancante():
     fn = app[app.index("function setLang(l)"):]
     fn = fn[:fn.index("\n}\n")]
     assert "_loadLang(l)" in fn, "setLang deve caricare /i18n/<lang>.js se L[l] manca"
+    load = app[app.index("function _loadLang(l)"):]
+    load = load[:load.index("\n}\n")]
+    assert "I18N_V[l]" in load and "'/i18n/'+l+'.js?v='+v" in load
 
 
 def test_gtag_caricato_dopo_il_load():
