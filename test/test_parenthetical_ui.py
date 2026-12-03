@@ -74,3 +74,19 @@ def test_i18n_keys_all_langs():
             if f"{k}:" not in b:
                 missing.append(f"{lang}.{k}")
     assert not missing, f"missing i18n keys: {missing}"
+
+
+def test_default_tonde_lette_quadre_escluse_e_pannello_aperto():
+    """03/12/2026 (ticket Finding River): pannello aperto e in evidenza,
+    tonde lette di default, quadre escluse."""
+    assert re.search(r'<details class="adv-options" id="advOptions" open>', HEAD)
+    assert re.search(r'<input type="checkbox" id="readRoundParens" checked>', HEAD)
+    sq = re.search(r'<input type="checkbox" id="readSquareBrackets"[^>]*>', HEAD).group(0)
+    assert "checked" not in sq
+
+
+def test_il_suggerimento_spiega_i_due_default():
+    for lang in LANGS:
+        block = re.search(rf"\b{lang}:\{{(.*?)\n", I18N, re.S).group(1)
+        hint = re.search(r'adv_paren_hint:"([^"]*)"', block).group(1)
+        assert len(hint) > 60, lang

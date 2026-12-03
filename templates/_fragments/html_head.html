@@ -559,11 +559,15 @@ __REVIEWS_LD__
         </div>
       </div>
 
-      <details class="adv-options" id="advOptions">
-        <summary data-t="adv_options_title">Opzioni avanzate</summary>
+      <!-- Aperte di default e in evidenza (03/12/2026): un romanzo con i
+           dialoghi di un personaggio tra [ ] e' stato letto senza quelle
+           battute, perche' l'opzione stava chiusa e passava inosservata.
+           Default: tonde lette, quadre escluse (note e rimandi). -->
+      <details class="adv-options" id="advOptions" open>
+        <summary data-t="adv_options_title">Testo tra parentesi: cosa leggere</summary>
         <div class="adv-options-body">
           <label class="adv-check">
-            <input type="checkbox" id="readRoundParens">
+            <input type="checkbox" id="readRoundParens" checked>
             <span data-t="adv_read_round">Leggi il testo tra parentesi tonde ( )</span>
           </label>
           <label class="adv-check">
