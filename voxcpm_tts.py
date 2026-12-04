@@ -86,33 +86,21 @@ _USD_PER_HOUR_BY_GPU = (
     ("4090", 1.10),
 )
 
-# Quanto costa accendere un worker, in secondi fatturati.
+# Secondi fatturati fuori dall'`executionTime` dei job `/run`: l'avvio di
+# ogni worker visto dal libro (container fino al primo job, piu' la pausa
+# prima della sospensione) e lo stacco fra un job e il successivo sullo
+# stesso worker.
 #
-# Non compare da nessuna parte nella risposta di RunPod, ed e' la ragione per
-# cui un conto sui soli `executionTime` e' sempre ottimista: quello misura il
-# solo handler, mentre la fattura parte da quando il container si accende e
-# comprende il pull, l'avvio e il caricamento del modello. Sommare i soli
-# tempi di esecuzione sottostima percio' di un'accensione per worker acceso —
-# su un libro corto puo' valere piu' della sintesi stessa.
-#
-# Misurati sul banco del worker: 148 s sulla MIG, 128 s sull'A40.
-_COLD_START_SECONDS = 148.0
-_COLD_START_BY_GPU = (
-    ("mig 1g.24gb", 148.0),
-    ("a40", 128.0),
-    ("4090", 128.0),
-)
-
-# Sotto questa attesa in coda si considera che il worker fosse gia' acceso.
-#
-# E' una stima dichiarata, non una misura: il solo segnale disponibile e'
-# `delayTime`, che pero' mescola due cose diverse, l'accensione e il turno
-# dietro ad altri job. L'avvio si addebita percio' al primo job che arriva su
-# un worker mai visto, e solo se ha aspettato abbastanza da giustificarlo.
-# Sbaglia in due modi noti, uno per verso: non addebita nulla a un worker
-# rimesso in piedi in fretta da FlashBoot, e addebita un avvio di troppo al
-# primo job che si e' preso una coda lunga su un worker gia' caldo.
-_COLD_DELAY_FLOOR = 30.0
+# Il caricamento del modello NON e' fra questi: il worker costruisce il pool
+# dentro il primo job (`_pool()`, pigro dal primo commit), quindi i ~170 s
+# del build stanno gia' nell'executionTime, anche dopo una ripresa FlashBoot.
+# Fino al 04/12/2026 qui si aggiungevano 148 s per worker acceso, cioe' lo
+# stesso build contato due volte: l'audit gonfiava del 30-50% il costo dei
+# libri corti. Misura del 04/12/2026, Billing Explorer orario contro il log
+# dei worker: ~12-25 s per worker oltre l'esecuzione, ~3 s fra un job e
+# l'altro; i minuti fino alla chiusura del container non si pagano.
+_AVVIO_WORKER_S = 20.0
+_STACCO_FRA_JOB_S = 3.0
 
 
 def endpoint_id():
@@ -179,23 +167,14 @@ def _tariffa_scheda(gpu, default, dichiarata):
     return default
 
 
-def _avvio_scheda(gpu):
-    """Secondi fatturati per accendere un worker su quella scheda."""
-    testo = (gpu or "").lower()
-    for chiave, secondi in _COLD_START_BY_GPU:
-        if chiave in testo:
-            return secondi
-    return _COLD_START_SECONDS
-
-
 def gpu_cost_usd(rows):
     """Costo in USD dei job RunPod descritti da `rows`.
 
     Il costo di un job e' il suo tempo di esecuzione alla tariffa della sua
-    scheda, piu' l'accensione del worker quando quel job e' il primo ad averlo
-    usato e ha aspettato abbastanza da far pensare che l'abbia svegliato. E' la
-    stessa formula del libro mastro del worker (`voxcpm_book.py`), cosi' i due
-    conti si confrontano riga per riga invece di essere due opinioni.
+    scheda, piu' i pochi secondi che RunPod fattura attorno: `_AVVIO_WORKER_S`
+    al primo job di ogni worker, `_STACCO_FRA_JOB_S` ai successivi sullo
+    stesso worker. Il caricamento del modello e' gia' nell'esecuzione del
+    primo job (vedi `_AVVIO_WORKER_S`).
 
     Perche' non basta il conto sui caratteri: quello moltiplica una costante
     misurata una volta sola, su una scheda sola, con una forma di libro sola.
@@ -205,19 +184,19 @@ def gpu_cost_usd(rows):
     job che costano di piu'.
 
     Le righe delle richieste batch (`batch: True`) girano su worker dedicati
-    e si contano diversamente: niente accensione, perche' il loro `delayTime`
-    e' l'attesa del batch e non un container che si sveglia, e il log dei
-    worker (04/12/2026) mostra il modello costruito dentro la prima richiesta,
-    cioe' gia' nel suo `executionTime`; e la tariffa per `batch_cost_factor`.
+    e si contano diversamente: solo l'esecuzione, alla tariffa per
+    `batch_cost_factor` (la fattura del 04/12/2026 torna cosi' al minuto).
 
     Args:
         rows: righe `{"exec_s", "queue_s", "worker", "gpu"[, "batch"]}`, una
             per job SOTTOMESSO: i tentativi buttati via compresi.
 
     Returns:
-        dict con `cost_usd`, `exec_seconds`, `cold_start_seconds`,
-        `gpu_seconds` (la somma dei due, cioe' quello che si paga),
-        `queue_seconds`, `cold_starts`, `jobs`, `gpu` (la scheda vista),
+        dict con `cost_usd`, `exec_seconds`, `cold_start_seconds` (i secondi
+        fatturati fuori dall'esecuzione: avvii e stacchi; fino al 04/12/2026
+        erano 148 s per accensione), `gpu_seconds` (la somma dei due, cioe'
+        quello che si paga), `queue_seconds`, `cold_starts` (i worker visti
+        dai job `/run`), `jobs`, `gpu` (la scheda vista),
         `usd_per_hour` (la tariffa che le e' stata applicata),
         `batch_exec_seconds` e `batch_cost_factor` (None senza righe batch).
     """
@@ -244,13 +223,16 @@ def gpu_cost_usd(rows):
             costo += exec_s / 3600.0 * tariffa * fattore
             in_batch += exec_s
             continue
+        # Un job caduto prima di rispondere non dice il worker: niente di
+        # attribuibile oltre la sua esecuzione.
         avvio = 0.0
         worker = (r.get("worker") or "").strip()
-        if worker and worker not in visti:
+        if worker in visti:
+            avvio = _STACCO_FRA_JOB_S
+        elif worker:
             visti.add(worker)
-            if coda_s >= _COLD_DELAY_FLOOR:
-                avvio = _avvio_scheda(scheda)
-                avvii += 1
+            avvio = _AVVIO_WORKER_S
+            avvii += 1
         costo += (exec_s + avvio) / 3600.0 * tariffa
         accensioni += avvio
     return {

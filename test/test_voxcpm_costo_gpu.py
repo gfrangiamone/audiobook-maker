@@ -30,7 +30,9 @@ def tariffa_di_default(monkeypatch):
     monkeypatch.delenv("ABM_VOXCPM_USD_PER_HOUR", raising=False)
 
 
-def riga(exec_s=60.0, queue_s=0.0, worker="w1", gpu=MIG):
+def riga(exec_s=60.0, queue_s=0.0, worker="", gpu=MIG):
+    """Senza `worker` la riga costa la sola esecuzione: i test delle tariffe
+    non si portano dietro l'avvio del worker."""
     return {"exec_s": exec_s, "queue_s": queue_s, "worker": worker, "gpu": gpu}
 
 
@@ -58,35 +60,46 @@ def test_una_scheda_sconosciuta_ripiega_sulla_tariffa_dichiarata():
     assert c["cost_usd"] == pytest.approx(0.75)
 
 
-def test_l_accensione_si_paga_una_volta_sola_per_worker():
-    # 148 s di container sulla MIG, addebitati al primo job che ha trovato
-    # quel worker spento. Il secondo job lo trova gia' caldo.
+def test_l_avvio_si_paga_una_volta_sola_per_worker():
+    # Il build del modello (~170 s) e' gia' nell'esecuzione del primo job:
+    # fuori restano l'avvio del worker e lo stacco fra un job e l'altro.
+    # Fino al 04/12/2026 qui c'erano 148 s, lo stesso build contato due volte.
     righe = [riga(exec_s=100.0, queue_s=160.0, worker="w1"),
              riga(exec_s=100.0, queue_s=160.0, worker="w1")]
     c = voxcpm_tts.gpu_cost_usd(righe)
     assert c["cold_starts"] == 1
-    assert c["cold_start_seconds"] == pytest.approx(148.0)
+    assert c["cold_start_seconds"] == pytest.approx(20.0 + 3.0)
     assert c["exec_seconds"] == pytest.approx(200.0)
-    assert c["gpu_seconds"] == pytest.approx(348.0)
-    assert c["cost_usd"] == pytest.approx(348.0 / 3600.0 * 0.75)
+    assert c["gpu_seconds"] == pytest.approx(223.0)
+    # Il costo si arrotonda al micro-dollaro: sotto quella cifra non c'e'
+    # fattura, e confrontare oltre misurerebbe l'arrotondamento.
+    assert c["cost_usd"] == pytest.approx(223.0 / 3600.0 * 0.75, abs=1e-6)
 
 
-def test_due_worker_sono_due_accensioni():
+def test_due_worker_sono_due_avvii():
     righe = [riga(exec_s=10.0, queue_s=160.0, worker="w1"),
              riga(exec_s=10.0, queue_s=160.0, worker="w2")]
     c = voxcpm_tts.gpu_cost_usd(righe)
     assert c["cold_starts"] == 2
-    assert c["cold_start_seconds"] == pytest.approx(296.0)
+    assert c["cold_start_seconds"] == pytest.approx(40.0)
 
 
-def test_una_coda_breve_non_e_un_accensione():
-    # Sotto la soglia il worker c'era gia': quei secondi sono il turno dietro
-    # a un altro job, non il container che si accende.
-    c = voxcpm_tts.gpu_cost_usd([riga(exec_s=100.0, queue_s=5.0)])
-    assert c["cold_starts"] == 0
-    # Il costo si arrotonda al micro-dollaro: sotto quella cifra non c'e'
-    # fattura, e confrontare oltre misurerebbe l'arrotondamento.
-    assert c["cost_usd"] == pytest.approx(100.0 / 3600.0 * 0.75, abs=1e-6)
+def test_anche_un_worker_senza_coda_paga_l_avvio():
+    # Un worker ripreso da FlashBoot non aspetta in coda, ma il suo avvio e
+    # la pausa prima della sospensione sono fatturati lo stesso.
+    c = voxcpm_tts.gpu_cost_usd([riga(exec_s=100.0, queue_s=0.0, worker="w1")])
+    assert c["cold_starts"] == 1
+    assert c["cost_usd"] == pytest.approx(120.0 / 3600.0 * 0.75, abs=1e-6)
+
+
+def test_il_conto_torna_con_la_fattura_del_04_12():
+    # Rifacimento /run del 04/12/2026: 2 worker nuovi, 17 job ciascuno, 2533 s
+    # di esecuzione; RunPod ha fatturato 44,1 min. Il conto di prima dava
+    # 47,1 min (+148 s per worker). Ora torna entro mezzo minuto.
+    righe = ([riga(exec_s=2533.0 / 34, queue_s=60.0, worker="w1") for _ in range(17)]
+             + [riga(exec_s=2533.0 / 34, queue_s=60.0, worker="w2") for _ in range(17)])
+    c = voxcpm_tts.gpu_cost_usd(righe)
+    assert c["gpu_seconds"] / 60 == pytest.approx(44.1, abs=0.5)
 
 
 def test_la_tariffa_dichiarata_vince_sul_listino(monkeypatch):
@@ -143,8 +156,8 @@ def test_il_fattore_batch_si_regola_dall_ambiente(monkeypatch):
 
 def test_batch_e_run_nello_stesso_libro(monkeypatch):
     # I lotti persi dal batch rifatti via /run: quelli pagano tariffa piena e
-    # accensione, il batch no. Lo stesso nome di worker non e' un worker gia'
-    # caldo per il /run: il batch gira su worker suoi.
+    # avvio del worker, il batch no. Lo stesso nome di worker non e' un worker
+    # gia' caldo per il /run: il batch gira su worker suoi.
     monkeypatch.delenv("ABM_VOXCPM_BATCH_COST_FACTOR", raising=False)
     righe = [riga_batch(exec_s=3600.0, queue_s=5000.0, worker="w1"),
              riga(exec_s=100.0, queue_s=160.0, worker="w1")]
@@ -152,7 +165,7 @@ def test_batch_e_run_nello_stesso_libro(monkeypatch):
     assert c["cold_starts"] == 1
     assert c["batch_exec_seconds"] == pytest.approx(3600.0)
     assert c["exec_seconds"] == pytest.approx(3700.0)
-    assert c["cost_usd"] == pytest.approx(0.75 * 0.71 + 248.0 / 3600.0 * 0.75, abs=1e-6)
+    assert c["cost_usd"] == pytest.approx(0.75 * 0.71 + 120.0 / 3600.0 * 0.75, abs=1e-6)
 
 
 def test_senza_righe_batch_nessun_fattore():

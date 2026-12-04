@@ -63,22 +63,23 @@ def job_con_fattura(charged=1.00):
 
 
 def test_il_costo_viene_dai_secondi_quando_ci_sono(audit_isolato, monkeypatch):
-    # 1200 s di esecuzione piu' 148 s di accensione, a 0,75 $/h. Il conto sui
-    # caratteri darebbe $0,2275 per gli stessi 250.000 caratteri: sono due
-    # numeri diversi, e questo e' quello che RunPod fattura.
+    # 1200 s di esecuzione, 20 s di avvio del worker e 3 s di stacco fra i
+    # due job, a 0,75 $/h. Il conto sui caratteri darebbe $0,2275 per gli
+    # stessi 250.000 caratteri: sono due numeri diversi, e questo e' quello
+    # che RunPod fattura.
     monkeypatch.delenv("ABM_VOXCPM_USD_PER_HOUR", raising=False)
     monkeypatch.setenv("ABM_GEMINI_USD_EUR_RATE", "0.86")
     generation_engine._write_voxcpm_audit("job-1", job_con_fattura(), VOCE,
                                           "it", "completed")
     r = leggi(audit_isolato)[0]
     assert r["cost_basis"] == "gpu_seconds"
-    assert r["gpu_seconds"] == 1348.0
+    assert r["gpu_seconds"] == 1223.0
     assert r["gpu_exec_seconds"] == 1200.0
-    assert r["gpu_cold_start_seconds"] == 148.0
+    assert r["gpu_cold_start_seconds"] == 23.0
     assert r["gpu_cold_starts"] == 1
     assert r["gpu_card"] == MIG
     assert r["gpu_usd_per_hour"] == 0.75
-    atteso_usd = 1348.0 / 3600.0 * 0.75
+    atteso_usd = 1223.0 / 3600.0 * 0.75
     assert r["cost_usd_actual"] == round(atteso_usd, 6)
     assert r["google_cost_eur_actual"] == round(atteso_usd * 0.86, 4)
     assert r["margin_eur_actual"] == round(1.00 - r["google_cost_eur_actual"], 4)
@@ -92,7 +93,7 @@ def test_la_tariffa_dichiarata_finisce_nel_record(audit_isolato, monkeypatch):
                                           "it", "completed")
     r = leggi(audit_isolato)[0]
     assert r["gpu_usd_per_hour"] == 1.22
-    assert r["cost_usd_actual"] == round(1348.0 / 3600.0 * 1.22, 6)
+    assert r["cost_usd_actual"] == round(1223.0 / 3600.0 * 1.22, 6)
 
 
 def test_senza_righe_si_ripiega_sui_caratteri(audit_isolato):
@@ -117,7 +118,7 @@ def test_i_secondi_dell_handler_restano_a_parte(audit_isolato, monkeypatch):
                                           "it", "completed")
     r = leggi(audit_isolato)[0]
     assert r["gpu_handler_seconds"] == 315.0
-    assert r["gpu_seconds"] == 1348.0
+    assert r["gpu_seconds"] == 1223.0
 
 
 def test_il_record_dichiara_il_provider(audit_isolato):

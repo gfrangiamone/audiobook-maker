@@ -5933,9 +5933,10 @@ def _write_voxcpm_audit(job_id, job, voice_id, language, outcome):
     sostenuto dal backend".
 
     Il costo e' quello che RunPod fattura: i secondi di `executionTime` di
-    ogni job alla tariffa della scheda, piu' l'accensione dei worker che
-    questo libro ha svegliato (§17.7); le richieste batch senza accensione e
-    con lo sconto `batch_cost_factor`. Ci finiscono dentro anche i tentativi
+    ogni job alla tariffa della scheda, piu' i pochi secondi di avvio e di
+    stacco dei worker che RunPod fattura attorno ai job `/run` (§17.7; il
+    build del modello e' gia' nell'esecuzione); le richieste batch con lo
+    sconto `batch_cost_factor`. Ci finiscono dentro anche i tentativi
     rimbalzati o falliti, che bruciano GPU senza consegnare un carattere —
     proprio il punto cieco del conto sui caratteri, che resta come ripiego
     per i job che le righe di fattura non ce l'hanno.
