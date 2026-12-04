@@ -148,6 +148,16 @@ def usd_per_hour():
     return _f("ABM_VOXCPM_USD_PER_HOUR", _USD_PER_HOUR)
 
 
+def batch_cost_factor():
+    """Quota della tariffa oraria che RunPod fattura alle richieste batch.
+
+    Misurata il 04/12/2026 dal Billing Explorer: 0,53 $/h nelle ore dei batch
+    contro 0,75 $/h del `/run` sulla stessa MIG, tre batch su due fasce
+    orarie. RunPod non pubblica lo sconto («contact sales»): e' una misura, da
+    rifare se la fattura cambia. 1 = nessuno sconto."""
+    return _f("ABM_VOXCPM_BATCH_COST_FACTOR", 0.71, floor=0.0)
+
+
 def _tariffa_dichiarata():
     """Vero se la tariffa e' stata scritta a mano nell'ambiente.
 
@@ -194,20 +204,28 @@ def gpu_cost_usd(rows):
     e i rimbalzi — GPU comprata che non produce un carattere, cioe' proprio i
     job che costano di piu'.
 
+    Le righe delle richieste batch (`batch: True`) girano su worker dedicati
+    e si contano diversamente: niente accensione, perche' il loro `delayTime`
+    e' l'attesa del batch e non un container che si sveglia, e il log dei
+    worker (04/12/2026) mostra il modello costruito dentro la prima richiesta,
+    cioe' gia' nel suo `executionTime`; e la tariffa per `batch_cost_factor`.
+
     Args:
-        rows: righe `{"exec_s", "queue_s", "worker", "gpu"}`, una per job
-            SOTTOMESSO: i tentativi buttati via compresi.
+        rows: righe `{"exec_s", "queue_s", "worker", "gpu"[, "batch"]}`, una
+            per job SOTTOMESSO: i tentativi buttati via compresi.
 
     Returns:
         dict con `cost_usd`, `exec_seconds`, `cold_start_seconds`,
         `gpu_seconds` (la somma dei due, cioe' quello che si paga),
-        `queue_seconds`, `cold_starts`, `jobs`, `gpu` (la scheda vista) e
-        `usd_per_hour` (la tariffa che le e' stata applicata).
+        `queue_seconds`, `cold_starts`, `jobs`, `gpu` (la scheda vista),
+        `usd_per_hour` (la tariffa che le e' stata applicata),
+        `batch_exec_seconds` e `batch_cost_factor` (None senza righe batch).
     """
     default = usd_per_hour()
     dichiarata = _tariffa_dichiarata()
+    fattore = batch_cost_factor()
     visti = set()
-    costo = esecuzione = accensioni = coda = 0.0
+    costo = esecuzione = accensioni = coda = in_batch = 0.0
     avvii = 0
     scheda = ""
     righe = list(rows or [])
@@ -219,6 +237,13 @@ def gpu_cost_usd(rows):
         scheda = (r.get("gpu") or "").strip() or scheda
         exec_s = float(r.get("exec_s") or 0.0)
         coda_s = float(r.get("queue_s") or 0.0)
+        tariffa = _tariffa_scheda(scheda, default, dichiarata)
+        esecuzione += exec_s
+        coda += coda_s
+        if r.get("batch"):
+            costo += exec_s / 3600.0 * tariffa * fattore
+            in_batch += exec_s
+            continue
         avvio = 0.0
         worker = (r.get("worker") or "").strip()
         if worker and worker not in visti:
@@ -226,11 +251,8 @@ def gpu_cost_usd(rows):
             if coda_s >= _COLD_DELAY_FLOOR:
                 avvio = _avvio_scheda(scheda)
                 avvii += 1
-        costo += (exec_s + avvio) / 3600.0 * _tariffa_scheda(
-            scheda, default, dichiarata)
-        esecuzione += exec_s
+        costo += (exec_s + avvio) / 3600.0 * tariffa
         accensioni += avvio
-        coda += coda_s
     return {
         "cost_usd": round(costo, 6),
         "exec_seconds": round(esecuzione, 2),
@@ -241,6 +263,8 @@ def gpu_cost_usd(rows):
         "jobs": len(righe),
         "gpu": scheda,
         "usd_per_hour": _tariffa_scheda(scheda, default, dichiarata),
+        "batch_exec_seconds": round(in_batch, 2),
+        "batch_cost_factor": fattore if any(r.get("batch") for r in righe) else None,
     }
 
 
@@ -901,14 +925,14 @@ def run_job(payload, *, session=None, sleep=time.sleep, poll=None, timeout=None,
         raise
 
 
-def _dormi_annullabile(sleep, attesa, cancelled, job_id, ses):
+def _pausa_annullabile(sleep, attesa, cancelled, annulla):
     """Dorme `attesa` secondi in tick di al piu' `_TICK_ANNULLAMENTO_S`,
     controllando `cancelled` dopo ogni tick (e prima, se `attesa` e' 0).
 
-    Se l'annullamento arriva a meta' dell'attesa, non si sta ad aspettare il
-    resto: si cancella subito il job (RunPod lo fattura a secondi finche'
-    gira) e si solleva `VoxcpmAnnullato`, invece di lasciare il chiamante in
-    sonno fino al prossimo poll.
+    Se l'annullamento arriva a meta' dell'attesa non si aspetta il resto:
+    `annulla()` cancella su RunPod quello che sta girando e solleva
+    `VoxcpmAnnullato`, invece di lasciare il chiamante in sonno fino al
+    prossimo poll.
     """
     if cancelled is None:
         sleep(attesa)
@@ -916,14 +940,21 @@ def _dormi_annullabile(sleep, attesa, cancelled, job_id, ses):
     rimanente = attesa
     while True:
         if cancelled():
-            cancel_job(job_id, session=ses)
-            raise VoxcpmAnnullato(
-                f"job {job_id} annullato durante l'attesa", job_id)
+            annulla()
         if rimanente <= 0:
             return
         tick = min(_TICK_ANNULLAMENTO_S, rimanente)
         sleep(tick)
         rimanente -= tick
+
+
+def _dormi_annullabile(sleep, attesa, cancelled, job_id, ses):
+    """`_pausa_annullabile` per un job `/run`: annullato, si cancella subito
+    (RunPod lo fattura a secondi finche' gira)."""
+    def annulla():
+        cancel_job(job_id, session=ses)
+        raise VoxcpmAnnullato(f"job {job_id} annullato durante l'attesa", job_id)
+    _pausa_annullabile(sleep, attesa, cancelled, annulla)
 
 
 def _riga_costo(on_billing, st, out, job_id):
@@ -2556,6 +2587,14 @@ _BATCH_BODY_MAX_BYTES = 8 * 1024 * 1024
 _BATCH_PAGINA = 50
 _BATCH_FINITO = ("COMPLETED", "FAILED", "CANCELLED")
 _RICHIESTA_FINITA = ("COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT")
+# L'elenco dei risultati di un batch appena chiuso puo' arrivare incompleto e
+# con doppioni: il 04/12/2026 (batch 27a6e02c, 61 lotti tutti eseguiti una
+# volta) la prima lettura ne ha dati 27, piu' 15 righe `<id>-e1` che ripetevano
+# lotti gia' letti, e gli altri 34 si sono rifatti via `/run` a tariffa piena.
+# Prima di quel ripiego l'elenco si rilegge, a pause di qualche decina di
+# secondi, finche' compaiono tutti i lotti.
+_BATCH_RILETTURE = 3
+_BATCH_RILETTURA_PAUSA_S = 30.0
 
 
 def transport(voice=None):
@@ -2635,7 +2674,13 @@ def batch_status(batch_id, *, session=None, sleep=time.sleep):
 
 
 def batch_requests(batch_id, *, session=None, sleep=time.sleep):
-    """Le richieste del batch con i loro esiti, pagina dopo pagina."""
+    """Le richieste del batch con i loro esiti, pagina dopo pagina.
+
+    Si va avanti finche' RunPod dice `hasMore` OPPURE finche' le righe lette
+    non arrivano a `total`, e ci si ferma su una pagina vuota: la
+    documentazione non garantisce che le due indicazioni siano coerenti, e un
+    `hasMore` falso a meta' elenco lascerebbe da rifare via `/run` lotti gia'
+    consegnati."""
     ses = session or requests
     offset = 0
     while True:
@@ -2644,9 +2689,13 @@ def batch_requests(batch_id, *, session=None, sleep=time.sleep):
             f"/batch/{batch_id}/requests?offset={offset}&limit={_BATCH_PAGINA}")
         righe = pagina.get("requests") or []
         yield from righe
-        if not pagina.get("hasMore") or not righe:
+        if not righe:
             return
         offset += len(righe)
+        totale = pagina.get("total")
+        mancano = isinstance(totale, int) and offset < totale
+        if not pagina.get("hasMore") and not mancano:
+            return
 
 
 def batch_cancel(batch_id, *, session=None):
@@ -2659,6 +2708,12 @@ def batch_cancel(batch_id, *, session=None):
         _LOG.warning("batch %s non cancellato: %s", batch_id, e)
 
 
+def _annulla_batch(batch_id, ses):
+    """Cancella il batch (le richieste in coda non si pagano) e lo dice."""
+    batch_cancel(batch_id, session=ses)
+    raise VoxcpmAnnullato(f"batch {batch_id} annullato", batch_id)
+
+
 def _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts, t0=None):
     """Aspetta che il batch finisca, a letture di `batch_poll_seconds`.
 
@@ -2667,13 +2722,19 @@ def _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts, t0=None):
     che e' finito si raccoglie lo stesso, il resto lo rifa' `/run`. Una lettura
     che non passa non ferma niente: il batch vive per conto suo, si riprova al
     giro dopo.
+
+    Returns:
+        True se il batch e' finito da se', False se l'ha chiuso il tetto.
     """
     if t0 is None:
         t0 = clock()
+
+    def annulla():
+        _annulla_batch(batch_id, ses)
+
     while True:
         if cancelled is not None and cancelled():
-            batch_cancel(batch_id, session=ses)
-            raise VoxcpmAnnullato(f"batch {batch_id} annullato", batch_id)
+            annulla()
         try:
             st = batch_status(batch_id, session=ses, sleep=sleep)
         except VoxcpmSottomissioneFallita as e:
@@ -2683,19 +2744,97 @@ def _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts, t0=None):
             fatti = int(st.get("requestCompleted") or 0) + int(st.get("requestFailed") or 0)
             on_counts(fatti, int(st.get("requestTotal") or 0))
         if st.get("status") in _BATCH_FINITO:
-            return
+            return True
         if clock() - t0 > batch_timeout_s():
             _LOG.warning("batch %s non finito in %.0f h: lo cancello, il resto va "
                          "via /run", batch_id, batch_timeout_s() / 3600)
             batch_cancel(batch_id, session=ses)
+            return False
+        _pausa_annullabile(sleep, batch_poll_seconds(), cancelled, annulla)
+
+
+class _RaccoltaBatch:
+    """Gli esiti di un batch chiuso, letti dall'elenco delle sue richieste.
+
+    L'elenco si puo' leggere piu' volte: una riga gia' giudicata (stesso id)
+    non si rigiudica, e una riga di un lotto gia' consegnato e' un doppione
+    dell'elenco, non una seconda esecuzione (il 04/12/2026 il log dei worker
+    contava 61 esecuzioni per 61 richieste mentre l'elenco ripeteva 15 lotti
+    con id `<id>-e1`): non si scarica e non entra nel conto.
+
+    Attributi letti dal chiamante: `esiti` allineata ai lotti (misure del
+    lotto o None) e `scartate`, le righe di fattura delle richieste che non
+    hanno consegnato niente. Le righe di fattura del batch portano
+    `batch: True`, che `gpu_cost_usd` conta a modo suo.
+    """
+
+    def __init__(self, batch_id, items, inviati, conc):
+        self.batch_id = batch_id
+        self.items = items
+        self.inviati = inviati
+        self.conc = conc
+        self.posto = {it["key"]: i for i, it in enumerate(items)}
+        self.esiti = [None] * len(items)
+        self.scartate = []
+        self.giudicati = set()      # lotti con una riga terminale gia' giudicata
+        self.lette = set()          # id delle righe gia' giudicate
+        self.doppioni = 0
+        self.righe = 0
+
+    def assenti(self):
+        """Quanti lotti non hanno ancora nessuna riga terminale nell'elenco."""
+        return len(self.items) - len(self.giudicati)
+
+    def leggi(self, righe):
+        for riga in righe:
+            self.righe += 1
+            if riga.get("status") not in _RICHIESTA_FINITA:
+                continue
+            rid = riga.get("id", "")
+            if rid in self.lette:
+                continue
+            self.lette.add(rid)
+            chiave = ((riga.get("input") or {}).get("s3") or {}).get("key")
+            i = self.posto.get(chiave)
+            if i is not None and self.esiti[i] is not None:
+                self.doppioni += 1
+                continue
+            self._giudica(riga, rid, chiave, i)
+
+    def _giudica(self, riga, rid, chiave, i):
+        fattura = []
+        try:
+            out = _esito_terminale(riga, rid,
+                                   lambda r: fattura.append({**r, "batch": True}))
+            if i is None:
+                raise VoxcpmJobError(f"richiesta {rid} con una chiave non di questo libro")
+            stats = _stats_vuote()
+            stats["runpod"] = fattura
+            bad = _registra_esito(stats, out, self.inviati[i])
+            if bad:
+                raise VoxcpmJobError(f"{len(bad)} chunk a silenzio (chunk {bad[:10]})")
+            stats["bytes"] = _consegna(out, self.items[i]["dest"], chiave, True,
+                                       self.conc, len(self.inviati[i]))
+        except VoxcpmJobError as e:
+            _LOG.warning("batch %s: lotto %s non consegnato (%s), andra' via /run",
+                         self.batch_id, chiave, _breve(e))
+            self.scartate.extend(fattura)
+            if i is not None:
+                self.giudicati.add(i)
             return
-        rimanente = batch_poll_seconds()
-        while rimanente > 0:
-            if cancelled is not None and cancelled():
-                break
-            tick = min(_TICK_ANNULLAMENTO_S, rimanente)
-            sleep(tick)
-            rimanente -= tick
+        self.esiti[i] = stats
+        self.giudicati.add(i)
+
+    def riepilogo(self, letture):
+        """Una riga di log quando l'elenco non e' stato quello atteso."""
+        if not (self.doppioni or self.assenti() or letture > 1):
+            return
+        _LOG.warning(
+            "batch %s: elenco dei risultati letto %d volte (%d righe), %d lotti "
+            "consegnati su %d, %d doppioni ignorati, %d lotti mai comparsi: "
+            "andranno via /run", self.batch_id, letture, self.righe,
+            sum(1 for e in self.esiti if e is not None), len(self.items),
+            self.doppioni, self.assenti())
 
 
 def synthesize_batch(items, voice_id, *, speed=None, batch_id=None,
@@ -2741,7 +2880,6 @@ def synthesize_batch(items, voice_id, *, speed=None, batch_id=None,
     conc = concurrency()
     pronti = [_chunk_pronti(it["chunks"], it["key"]) for it in items]
     inviati = [[pulisci_coda(c) for c in pr] for pr in pronti]
-    posto = {it["key"]: i for i, it in enumerate(items)}
 
     if batch_id:
         stato = batch_status(batch_id, session=ses, sleep=sleep).get("status")
@@ -2760,36 +2898,27 @@ def synthesize_batch(items, voice_id, *, speed=None, batch_id=None,
             payloads.append(p)
         batch_id = batch_create(payloads, session=ses, sleep=sleep,
                                 on_batch_id=on_batch_id)
-    _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts, started_at)
+    finito = _attendi_batch(batch_id, ses, sleep, clock, cancelled, on_counts,
+                            started_at)
 
-    esiti, scartate = [None] * len(items), []
-    for riga in batch_requests(batch_id, session=ses, sleep=sleep):
-        if riga.get("status") not in _RICHIESTA_FINITA:
-            continue
-        chiave = ((riga.get("input") or {}).get("s3") or {}).get("key")
-        i = posto.get(chiave)
-        righe = []
-        try:
-            out = _esito_terminale(riga, riga.get("id", ""), righe.append)
-            if i is None or esiti[i] is not None:
-                raise VoxcpmJobError(f"richiesta {riga.get('id')} senza un lotto")
-            stats = _stats_vuote()
-            stats["runpod"] = righe
-            bad = _registra_esito(stats, out, inviati[i])
-            if bad:
-                raise VoxcpmJobError(f"{len(bad)} chunk a silenzio (chunk {bad[:10]})")
-            stats["bytes"] = _consegna(out, items[i]["dest"], chiave, True, conc,
-                                       len(inviati[i]))
-        except VoxcpmJobError as e:
-            _LOG.warning("batch %s: lotto %s non consegnato (%s), andra' via /run",
-                         batch_id, chiave, _breve(e))
-            scartate.extend(righe)
-            continue
-        esiti[i] = stats
-    for it, esito in zip(items, esiti):
+    raccolta = _RaccoltaBatch(batch_id, items, inviati, conc)
+    raccolta.leggi(batch_requests(batch_id, session=ses, sleep=sleep))
+    letture = 1
+    # Chiuso dal tetto, i lotti assenti sono quelli rimasti in coda: rileggere
+    # non li fa comparire.
+    while finito and raccolta.assenti() and letture <= _BATCH_RILETTURE:
+        _LOG.warning("batch %s: %d lotti su %d assenti dall'elenco dei risultati, "
+                     "lo rileggo fra %.0f s", batch_id, raccolta.assenti(),
+                     len(items), _BATCH_RILETTURA_PAUSA_S)
+        _pausa_annullabile(sleep, _BATCH_RILETTURA_PAUSA_S, cancelled,
+                           lambda: _annulla_batch(batch_id, ses))
+        raccolta.leggi(batch_requests(batch_id, session=ses, sleep=sleep))
+        letture += 1
+    raccolta.riepilogo(letture)
+    for it, esito in zip(items, raccolta.esiti):
         if esito is None:
             _cancella_intermedio(it["key"])
-    return esiti, scartate
+    return raccolta.esiti, raccolta.scartate
 
 
 def jobs_in_flight():

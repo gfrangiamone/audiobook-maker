@@ -5934,14 +5934,15 @@ def _write_voxcpm_audit(job_id, job, voice_id, language, outcome):
 
     Il costo e' quello che RunPod fattura: i secondi di `executionTime` di
     ogni job alla tariffa della scheda, piu' l'accensione dei worker che
-    questo libro ha svegliato (§17.7). Ci finiscono dentro anche i tentativi
+    questo libro ha svegliato (§17.7); le richieste batch senza accensione e
+    con lo sconto `batch_cost_factor`. Ci finiscono dentro anche i tentativi
     rimbalzati o falliti, che bruciano GPU senza consegnare un carattere —
     proprio il punto cieco del conto sui caratteri, che resta come ripiego
     per i job che le righe di fattura non ce l'hanno.
 
     `cost_basis` dice quale dei due ha fatto il conto, e i secondi restano
-    scritti (`gpu_seconds`, `gpu_exec_seconds`, `gpu_cold_start_seconds`)
-    con la tariffa usata: se domani cambia il prezzo della scheda, l'audit
+    scritti (`gpu_seconds`, `gpu_exec_seconds`, `gpu_cold_start_seconds`,
+    `gpu_batch_exec_seconds`) con la tariffa e il fattore batch usati: se domani cambia il prezzo della scheda, l'audit
     storico si ricalcola senza rigenerare nulla.
     """
     try:
@@ -6072,6 +6073,11 @@ def _write_voxcpm_audit(job_id, job, voice_id, language, outcome):
             "gpu_jobs_billed": int(fattura.get("jobs", 0) or 0),
             "gpu_card": fattura.get("gpu", "") or "",
             "gpu_usd_per_hour": float(fattura.get("usd_per_hour", 0.0) or 0.0),
+            # La parte eseguita in batch e lo sconto applicato: senza, un
+            # fattore rivisto non si potrebbe riportare sullo storico.
+            "gpu_batch_exec_seconds": float(
+                fattura.get("batch_exec_seconds", 0.0) or 0.0),
+            "gpu_batch_cost_factor": fattura.get("batch_cost_factor"),
             "cost_usd_actual": round(cost_usd, 6),
             "cost_basis": cost_basis,
             "cost_usd_per_mchar": cost_usd_mchar,

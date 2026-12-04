@@ -115,6 +115,52 @@ def test_una_riga_senza_scheda_eredita_quella_gia_vista():
     assert c["cost_usd"] == pytest.approx(3610.0 / 3600.0 * 1.22)
 
 
+def riga_batch(exec_s=60.0, queue_s=0.0, worker="wb", gpu=MIG):
+    return {**riga(exec_s, queue_s, worker, gpu), "batch": True}
+
+
+def test_le_righe_batch_non_pagano_accensione(monkeypatch):
+    # Il `delayTime` di una richiesta batch e' l'attesa del batch, non un
+    # container che si sveglia: il build del modello e' gia' dentro
+    # l'executionTime della prima richiesta (log dei worker del 04/12/2026).
+    monkeypatch.delenv("ABM_VOXCPM_BATCH_COST_FACTOR", raising=False)
+    c = voxcpm_tts.gpu_cost_usd([riga_batch(exec_s=3600.0, queue_s=4000.0),
+                                 riga_batch(exec_s=3600.0, queue_s=7000.0)])
+    assert c["cold_starts"] == 0
+    assert c["cold_start_seconds"] == 0.0
+    assert c["exec_seconds"] == pytest.approx(7200.0)
+    assert c["batch_exec_seconds"] == pytest.approx(7200.0)
+    # Lo sconto misurato: 0,53 $/h contro 0,75.
+    assert c["batch_cost_factor"] == pytest.approx(0.71)
+    assert c["cost_usd"] == pytest.approx(2 * 0.75 * 0.71)
+
+
+def test_il_fattore_batch_si_regola_dall_ambiente(monkeypatch):
+    monkeypatch.setenv("ABM_VOXCPM_BATCH_COST_FACTOR", "1")
+    c = voxcpm_tts.gpu_cost_usd([riga_batch(exec_s=3600.0)])
+    assert c["cost_usd"] == pytest.approx(0.75)
+
+
+def test_batch_e_run_nello_stesso_libro(monkeypatch):
+    # I lotti persi dal batch rifatti via /run: quelli pagano tariffa piena e
+    # accensione, il batch no. Lo stesso nome di worker non e' un worker gia'
+    # caldo per il /run: il batch gira su worker suoi.
+    monkeypatch.delenv("ABM_VOXCPM_BATCH_COST_FACTOR", raising=False)
+    righe = [riga_batch(exec_s=3600.0, queue_s=5000.0, worker="w1"),
+             riga(exec_s=100.0, queue_s=160.0, worker="w1")]
+    c = voxcpm_tts.gpu_cost_usd(righe)
+    assert c["cold_starts"] == 1
+    assert c["batch_exec_seconds"] == pytest.approx(3600.0)
+    assert c["exec_seconds"] == pytest.approx(3700.0)
+    assert c["cost_usd"] == pytest.approx(0.75 * 0.71 + 248.0 / 3600.0 * 0.75, abs=1e-6)
+
+
+def test_senza_righe_batch_nessun_fattore():
+    c = voxcpm_tts.gpu_cost_usd([riga(exec_s=10.0)])
+    assert c["batch_cost_factor"] is None
+    assert c["batch_exec_seconds"] == 0.0
+
+
 # --------------------------------------------------------------------------
 # Il ponte: i numeri di RunPod arrivano fin qui
 # --------------------------------------------------------------------------

@@ -169,8 +169,10 @@ def test_batch_riuscito_consegna_ogni_lotto(tmp_path, ambiente):
     assert [e["bytes"] for e in esiti] == [100, 100]
     assert (tmp_path / "k1.pcm").read_bytes() == b"\x01\x02" * 50
     assert (tmp_path / "k2.pcm").read_bytes() == b"\x03\x04" * 50
+    # `batch` dice a `gpu_cost_usd` di non contare l'accensione e lo sconto.
     assert esiti[0]["runpod"] == [{"exec_s": 60.0, "queue_s": 1.0, "worker": "w1",
-                                   "gpu": "NVIDIA RTX PRO 6000 Blackwell MIG 1g.24gb"}]
+                                   "gpu": "NVIDIA RTX PRO 6000 Blackwell MIG 1g.24gb",
+                                   "batch": True}]
     assert conti[-1] == (2, 2)
     assert ambiente == {}                              # intermedi cancellati
     # Il payload e' quello di `/run`, con link di upload da 7 giorni e la policy.
@@ -251,6 +253,117 @@ def test_oltre_il_tetto_si_cancella_e_si_raccoglie_quel_che_c_e(tmp_path, ambien
         clock=lambda: next(orologio))
     assert esiti[0] is not None and esiti[1] is None
     assert ("post", "/batch/b1/cancel", None) in ses.chiamate
+    # Chiuso dal tetto, il lotto assente e' rimasto in coda: niente riletture.
+    assert len(letture_elenco(ses, "b1")) == 1
+
+
+def letture_elenco(ses, bid):
+    return [c for c in ses.chiamate if c[1].startswith(f"/batch/{bid}/requests?offset=0")]
+
+
+def test_elenco_incompleto_e_con_doppioni_come_il_04_12(tmp_path, ambiente, monkeypatch,
+                                                         caplog):
+    # Il 04/12/2026 la prima lettura dell'elenco ha dato una parte dei lotti
+    # piu' righe `<id>-e1` che ripetevano lotti gia' letti; il resto e' andato
+    # via /run. Ora l'elenco si rilegge e il doppione non conta.
+    chiavi = ["k1", "k2", "k3", "k4"]
+    for k in chiavi:
+        ambiente[k] = b"\x01\x02" * 50
+    doppione = riga("k2")
+    doppione["id"] = "r-k2-e1"
+    scaricati = []
+    vero_scarica = voxcpm_tts._scarica
+    monkeypatch.setattr(voxcpm_tts, "_scarica",
+                        lambda url, dest: (scaricati.append(url), vero_scarica(url, dest)))
+    ses = Sessione({
+        ("get", "/batch/b1"): [Risposta({"status": "COMPLETED"})],
+        ("get", "/batch/b1/requests?offset=0&limit=50"): [
+            Risposta({"requests": [riga("k1"), riga("k2"), doppione],
+                      "hasMore": False, "total": 3}),
+            Risposta({"requests": [riga(k) for k in chiavi] + [doppione],
+                      "hasMore": False, "total": 5})],
+    })
+    pause = []
+    with caplog.at_level("WARNING", logger=voxcpm_tts._LOG.name):
+        esiti, scartate = voxcpm_tts.synthesize_batch(
+            items(tmp_path, *chiavi), VOCE, batch_id="b1", session=ses, sleep=pause.append)
+    assert all(e is not None for e in esiti)
+    assert scartate == []                          # il doppione non e' GPU spesa
+    assert len(scaricati) == 4                     # ogni lotto scaricato una volta
+    assert pause == [voxcpm_tts._BATCH_RILETTURA_PAUSA_S]
+    assert len(letture_elenco(ses, "b1")) == 2
+    riepilogo = [r.getMessage() for r in caplog.records if "letto 2 volte" in r.getMessage()]
+    assert riepilogo and "4 lotti consegnati su 4" in riepilogo[0]
+    assert "1 doppioni ignorati" in riepilogo[0]
+
+
+def test_i_lotti_mai_comparsi_dopo_le_riletture_vanno_via_run(tmp_path, ambiente):
+    ambiente["k1"] = b"\x01\x02" * 50
+    ses = Sessione({
+        ("get", "/batch/b1"): [Risposta({"status": "COMPLETED"})],
+        ("get", "/batch/b1/requests?offset=0&limit=50"): [Risposta({
+            "requests": [riga("k1")], "hasMore": False})],
+    })
+    pause = []
+    esiti, scartate = voxcpm_tts.synthesize_batch(
+        items(tmp_path, "k1", "k2"), VOCE, batch_id="b1", session=ses, sleep=pause.append)
+    assert esiti[0] is not None and esiti[1] is None
+    assert scartate == []
+    assert len(pause) == voxcpm_tts._BATCH_RILETTURE
+    assert len(letture_elenco(ses, "b1")) == 1 + voxcpm_tts._BATCH_RILETTURE
+
+
+def test_un_lotto_fallito_non_si_rilegge(tmp_path, ambiente):
+    # Una riga terminale, anche fallita, e' un esito: rileggere non serve.
+    fallita = riga("k1", status="FAILED", output={})
+    ses = Sessione({
+        ("get", "/batch/b1"): [Risposta({"status": "COMPLETED"})],
+        ("get", "/batch/b1/requests?offset=0&limit=50"): [Risposta({
+            "requests": [fallita], "hasMore": False})],
+    })
+    pause = []
+    esiti, scartate = voxcpm_tts.synthesize_batch(
+        items(tmp_path, "k1"), VOCE, batch_id="b1", session=ses, sleep=pause.append)
+    assert esiti == [None]
+    assert len(scartate) == 1 and scartate[0]["batch"] is True
+    assert pause == []
+
+
+def test_annullare_durante_la_rilettura_cancella_il_batch(tmp_path, ambiente):
+    ambiente["k1"] = b"\x01\x02" * 50
+    ses = Sessione({
+        ("get", "/batch/b1"): [Risposta({"status": "COMPLETED"})],
+        ("get", "/batch/b1/requests?offset=0&limit=50"): [Risposta({
+            "requests": [riga("k1")], "hasMore": False})],
+        ("post", "/batch/b1/cancel"): [Risposta({})],
+    })
+    with pytest.raises(voxcpm_tts.VoxcpmAnnullato):
+        voxcpm_tts.synthesize_batch(
+            items(tmp_path, "k1", "k2"), VOCE, batch_id="b1", session=ses, sleep=dormi,
+            cancelled=lambda: bool(letture_elenco(ses, "b1")))
+    assert ("post", "/batch/b1/cancel", None) in ses.chiamate
+
+
+def test_le_pagine_si_leggono_fino_al_totale_anche_senza_hasmore():
+    ses = Sessione({
+        ("get", "/batch/b1/requests?offset=0&limit=50"): [Risposta({
+            "requests": [{"id": i} for i in range(50)], "hasMore": False, "total": 61})],
+        ("get", "/batch/b1/requests?offset=50&limit=50"): [Risposta({
+            "requests": [{"id": i} for i in range(50, 61)], "hasMore": False,
+            "total": 61})],
+    })
+    assert len(list(voxcpm_tts.batch_requests("b1", session=ses, sleep=dormi))) == 61
+
+
+def test_una_pagina_vuota_chiude_l_elenco():
+    # Un `total` che promette righe che non arrivano non fa girare a vuoto.
+    ses = Sessione({
+        ("get", "/batch/b1/requests?offset=0&limit=50"): [Risposta({
+            "requests": [{"id": i} for i in range(50)], "hasMore": True, "total": 99})],
+        ("get", "/batch/b1/requests?offset=50&limit=50"): [Risposta({
+            "requests": [], "hasMore": True, "total": 99})],
+    })
+    assert len(list(voxcpm_tts.batch_requests("b1", session=ses, sleep=dormi))) == 50
 
 
 def test_le_pagine_dei_risultati_si_leggono_tutte():
