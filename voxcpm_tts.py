@@ -95,8 +95,11 @@ _USD_PER_HOUR_BY_GPU = (
 # dentro il primo job (`_pool()`, pigro dal primo commit), quindi i ~170 s
 # del build stanno gia' nell'executionTime, anche dopo una ripresa FlashBoot.
 # Fino al 04/12/2026 qui si aggiungevano 148 s per worker acceso, cioe' lo
-# stesso build contato due volte: l'audit gonfiava del 30-50% il costo dei
-# libri corti. Misura del 04/12/2026, Billing Explorer orario contro il log
+# stesso build contato due volte, ma solo se il primo job aveva atteso almeno
+# 30 s in coda: gli altri worker non pagavano nulla. I due errori quasi si
+# compensano: ricalcolato lo storico set-dic 2026 (1550 libri `/run`), il
+# costo scende del 2,7% (253,93 -> 247,03 EUR). Misura del 04/12/2026,
+# Billing Explorer orario contro il log
 # dei worker: ~12-25 s per worker oltre l'esecuzione, ~3 s fra un job e
 # l'altro; i minuti fino alla chiusura del container non si pagano.
 _AVVIO_WORKER_S = 20.0
