@@ -1403,23 +1403,51 @@ function _isPocketModelSelected(){
 function _isBatchVoiceId(id){
   return _isPocketVoiceId(id)||(typeof id==='string'&&id.indexOf('voxcpm:batch:')===0);
 }
-// Prefisso degli id del modello di catalogo selezionato. Quello del batch lo
-// dice il server (_pocket.prefix): dipende dal motore che serve il batch.
-function _catalogPrefix(){
-  if(!_isPocketModelSelected())return 'voxcpm:v2:';
+// Prefisso degli id del modello di catalogo selezionato (o di quello chiesto
+// con `batch`). Quello del batch lo dice il server (_pocket.prefix): dipende
+// dal motore che serve il batch.
+function _catalogPrefix(batch){
+  if(typeof batch!=='boolean')batch=_isPocketModelSelected();
+  if(!batch)return 'voxcpm:v2:';
   return (typeof prefissoBatch==='function')?prefissoBatch(voices):'pocket:v1:';
 }
-// La stessa voce nel modello selezionato: passando dal fast al batch (e
-// ritorno) resta scelta la voce che l'utente ha ascoltato. Le voci
-// campionate passano fra `voxcpm:mine:` e `voxcpm:batch:mine:`; se il batch
-// non le legge, la voce non c'e' e il rebuild ripiega sulla prima.
-function _sameCatalogVoice(id){
+// La stessa voce nel modello selezionato (o in quello chiesto con `batch`):
+// passando dal fast al batch (e ritorno) resta scelta la voce che l'utente ha
+// ascoltato. Le voci campionate passano fra `voxcpm:mine:` e
+// `voxcpm:batch:mine:`; se il batch non le legge, la voce non c'e' e il
+// rebuild ripiega sulla prima.
+function _sameCatalogVoice(id,batch){
   if(typeof id!=='string')return id;
+  if(typeof batch!=='boolean')batch=_isPocketModelSelected();
   const m=/^(?:voxcpm:batch:v2|voxcpm:v2|pocket:v1):(.+)$/.exec(id);
-  if(m)return _catalogPrefix()+m[1];
+  if(m)return _catalogPrefix(batch)+m[1];
   const c=/^voxcpm:(?:batch:)?mine:(.+)$/.exec(id);
-  if(c)return (_isPocketModelSelected()?'voxcpm:batch:mine:':'voxcpm:mine:')+c[1];
+  if(c)return (batch?'voxcpm:batch:mine:':'voxcpm:mine:')+c[1];
   return id;
+}
+// La voce Fast scelta, nella forma del modello batch, se il batch e' nel
+// selettore e la legge (catalogo della lingua o voce campionata): '' altrimenti.
+// Il link della card del costo passa al batch solo se la voce resta la stessa.
+function _batchVoiceForCurrent(){
+  const vm=document.getElementById('vmPremium');
+  if(!vm||vm.value!=='voxcpm'
+     ||!Array.prototype.some.call(vm.options,o=>o.value==='pocket'))return '';
+  const cur=(typeof getCurrentVoiceId==='function')?getCurrentVoiceId():'';
+  if(!_isVoxcpmVoiceId(cur)||_isBatchVoiceId(cur))return '';
+  const id=_sameCatalogVoice(cur,true);
+  const lang=bookLangState.code||'it';
+  const pool=_premiumVoicesForLang(_catalogPrefix(true))
+    .concat((typeof vociMie==='function')?vociMie(voices,lang,'','pocket'):[]);
+  return pool.some(v=>v&&v.id===id)?id:'';
+}
+// Passa al modello batch dal link della card del costo: stesso percorso di
+// una scelta nel selettore (voce, accento, velocita', capitoli e opzioni
+// restano; la stima si rifa').
+function _switchToBatchModel(){
+  const vm=document.getElementById('vmPremium');
+  if(!vm||!Array.prototype.some.call(vm.options,o=>o.value==='pocket'))return;
+  vm.value='pocket';
+  vm.dispatchEvent(new Event('change'));
 }
 
 // Selezioni VoxCPM persistite fuori dal DOM. Stessa ragione documentata per
@@ -2368,6 +2396,14 @@ function renderEstimate(data){
     labelEl.textContent=(window.t&&t(key))||fallback;
     labelEl.setAttribute('data-t',key);
   }
+  // Invito al batch: in alto a destra, all'altezza del costo.
+  const batchSlot=document.getElementById('costBatchHint');
+  if(batchSlot){
+    batchSlot.textContent='';
+    const link=data?_batchSavingLink(data):null;
+    if(link)batchSlot.appendChild(link);
+    batchSlot.hidden=!link;
+  }
   if(!data){
     if(valueEl)valueEl.textContent='—';
     if(detailEl)detailEl.textContent='';
@@ -2706,6 +2742,43 @@ function _deliveryText(est){
   if(f&&typeof f.eta_s==='number'&&f.eta_s>0)
     return (t('voxcpm_delivery_eta')||'').replace('{eta}',fmtDur(f.eta_s/60));
   return '';
+}
+
+// Libro sul Fast a pagamento e lo stesso libro piu' economico col batch
+// (voxcpm_breakdown.batch_alt_eur, il dovuto calcolato dal server con la
+// stessa voce): link breve che passa al batch, col perche' nel tooltip al
+// passaggio del mouse. null se il batch non costa meno o non legge la voce.
+function _batchSavingLink(data){
+  const f=data&&data.voxcpm_breakdown;
+  const alt=Number(f&&f.batch_alt_eur);
+  if(!f||!f.delivery||f.delivery.batch||!(alt>0)||data.is_free)return null;
+  if(!(alt<Number(data.total_eur)-0.005)||!_batchVoiceForCurrent())return null;
+  const a=document.createElement('a');
+  a.href='#';
+  a.className='cost-batch-link';
+  // Il prezzo con le sue parentesi resta intero: nella card stretta si va a
+  // capo prima di lui («Risparmia con batch» / «(€3.05)»).
+  const txt=_tOr('batch_saving_link','Save with batch (€{price})');
+  // Ideogrammi esclusi: in cinese non ci sono spazi, e il gruppo
+  // indivisibile sarebbe la frase intera.
+  const m=/[^\s　-鿿]*\{price\}[^\s　-鿿]*/.exec(txt);
+  if(m){
+    a.appendChild(document.createTextNode(txt.slice(0,m.index)));
+    const p=document.createElement('span');
+    p.className='cost-batch-price';
+    p.textContent=m[0].replace('{price}',alt.toFixed(2));
+    a.appendChild(p);
+    a.appendChild(document.createTextNode(txt.slice(m.index+m[0].length)));
+  }else{
+    a.textContent=txt;
+  }
+  const tip=document.createElement('span');
+  tip.className='tooltip-content';
+  tip.setAttribute('role','tooltip');
+  tip.textContent=_tOr('batch_saving_note','Not in a hurry? You can spend even less');
+  a.appendChild(tip);
+  a.addEventListener('click',e=>{e.preventDefault();_switchToBatchModel();});
+  return a;
 }
 
 // Posto del libro nella coda del modello batch (job["book_queue"] via SSE):

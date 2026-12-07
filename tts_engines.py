@@ -17,7 +17,8 @@ tengono i loro default (MP3, 2000 caratteri, 24 kHz).
 import importlib
 from dataclasses import dataclass
 
-from voice_utils import (POCKET_VOICE_PREFIX, VOXCPM_BATCH_PREFIX, engine_for_voice,
+from voice_utils import (POCKET_VOICE_PREFIX, VOXCPM_BATCH_PREFIX, VOXCPM_CATALOG_PREFIX,
+                         batch_voice_id, engine_for_voice, is_cloned_voice,
                          is_gemini_voice, is_pocket_voice, is_speechify_voice,
                          is_voxcpm_batch_voice, is_voxcpm_voice)
 
@@ -248,6 +249,24 @@ def batch_model_state():
             "min_price_eur": pk.min_price_eur(),
             "prefix": POCKET_VOICE_PREFIX + pocket_catalog.MODEL_ID + ":",
             "clones": False}
+
+
+def batch_voice_for(voice):
+    """La stessa voce di una voce VoxCPM fast nel modello «ABM TTS (batch)»,
+    col prefisso del motore che lo serve; None se il batch non e' acceso, se
+    la voce non e' una voce fast o se il batch non la legge (voce campionata
+    con Pocket). Ricalca `_sameCatalogVoice` di app.js: la stima del Fast vi
+    prezza il passaggio al batch che la card propone."""
+    if not is_voxcpm_voice(voice) or is_voxcpm_batch_voice(voice):
+        return None
+    state = batch_model_state()
+    if not state.get("available"):
+        return None
+    if is_cloned_voice(voice):
+        return batch_voice_id(voice) if state.get("clones") else None
+    if not voice.startswith(VOXCPM_CATALOG_PREFIX):
+        return None
+    return state["prefix"] + voice[len(VOXCPM_CATALOG_PREFIX):]
 
 
 def unavailable_exceptions():

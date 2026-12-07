@@ -151,3 +151,64 @@ def test_stima_combinata_del_batch(configurato, client):
     b = d["voxcpm_breakdown"]
     assert b["model_label"] == "ABM TTS (batch)"
     assert b["delivery"]["batch"] is True and b["delivery"]["eta_s"] is None
+
+
+# --- invito al batch dalla card del Fast ------------------------------------------
+
+CLONE = "voxcpm:mine:" + "0" * 32
+
+
+def test_voce_batch_equivalente_su_voxcpm(configurato):
+    assert tts_engines.batch_voice_for(FAST) == BATCH
+    assert tts_engines.batch_voice_for(CLONE) == "voxcpm:batch:mine:" + "0" * 32
+    # Gia' batch, o non VoxCPM: niente da proporre.
+    assert tts_engines.batch_voice_for(BATCH) is None
+    assert tts_engines.batch_voice_for("gemini:flash31:Puck") is None
+    assert tts_engines.batch_voice_for("") is None
+
+
+def test_voce_batch_equivalente_su_pocket(configurato, monkeypatch):
+    monkeypatch.setattr(tts_engines, "batch_model_state", lambda: {
+        "available": True, "prefix": "pocket:v1:", "clones": False})
+    assert tts_engines.batch_voice_for(FAST) == "pocket:v1:it-IT/Stefano"
+    # Pocket non legge le voci campionate.
+    assert tts_engines.batch_voice_for(CLONE) is None
+
+
+def test_voce_batch_equivalente_senza_batch(configurato, monkeypatch):
+    import storage_backend
+    monkeypatch.setattr(storage_backend, "is_enabled", lambda: False)
+    monkeypatch.setenv("ABM_BATCH_ENGINE", "voxcpm")
+    assert tts_engines.batch_voice_for(FAST) is None
+
+
+def _stima(client, monkeypatch, voce, testo="a" * 250_000):
+    jid = "job-batch-alt"
+    monkeypatch.setitem(audiobook_app.jobs, jid, {
+        "info": _Info([_Cap(0, testo)]), "client_id": "cid-batch-alt", "status": "analyzed"})
+    client.set_cookie(audiobook_app._CLIENT_COOKIE_NAME, "cid-batch-alt")
+    return client.post("/api/combined_estimate",
+                       json={"job_id": jid, "voice_id": voce, "ai_opt_enabled": False}).get_json()
+
+
+def test_stima_fast_porta_il_dovuto_del_batch(configurato, client, monkeypatch):
+    monkeypatch.setenv("ABM_VOXCPM_RATE_EUR_PER_MCHAR", "20")
+    d = _stima(client, monkeypatch, FAST)
+    # Fast: 250.000 car. a 20 EUR/Mchar; batch: a 11 EUR/Mchar, mai gratuito.
+    assert d["total_eur"] == 5.0
+    assert d["voxcpm_breakdown"]["batch_alt_eur"] == 2.75
+
+
+def test_stima_fast_batch_piu_caro_resta_un_dato(configurato, client, monkeypatch):
+    # Fast a 4 EUR/Mchar: il batch costa di piu'; il campo c'e', la UI non invita.
+    d = _stima(client, monkeypatch, FAST)
+    assert d["voxcpm_breakdown"]["batch_alt_eur"] == 2.75
+    assert d["voxcpm_breakdown"]["batch_alt_eur"] > d["total_eur"]
+
+
+def test_stima_batch_e_fast_senza_batch_non_portano_alternativa(configurato, client, monkeypatch):
+    assert "batch_alt_eur" not in _stima(client, monkeypatch, BATCH)["voxcpm_breakdown"]
+    import storage_backend
+    monkeypatch.setattr(storage_backend, "is_enabled", lambda: False)
+    audiobook_app._invalidate_voices_cache()
+    assert "batch_alt_eur" not in _stima(client, monkeypatch, FAST)["voxcpm_breakdown"]

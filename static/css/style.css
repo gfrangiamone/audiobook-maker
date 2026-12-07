@@ -1183,6 +1183,17 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 .cost-preview-box .cost-label { font-size:12px; color:var(--txm,#9e9890); text-transform:uppercase; }
 .cost-preview-box .cost-value { font-size:22px; font-weight:600; color:var(--accent,#a07d3a); }
 .cost-preview-box .cost-detail { font-size:12px; color:var(--txm,#9e9890); margin-top:4px; }
+.cost-preview-box .cost-value-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.cost-preview-box .cost-value-row .cost-value { flex:none; }
+.cost-preview-box .cost-batch-price { white-space:nowrap; }
+.cost-preview-box .cost-batch-hint { font-size:11px; line-height:1.3; text-align:right; min-width:0; }
+.cost-preview-box .cost-batch-hint[hidden] { display:none; }
+.cost-preview-box .cost-batch-hint a { position:relative; color:var(--accent,#a07d3a); font-weight:600; text-decoration:underline; cursor:pointer; }
+/* Tooltip allineato al bordo destro: il link sta nell'angolo della card. */
+.cost-preview-box .cost-batch-link .tooltip-content { font-weight:400; width:max-content; left:auto; right:0; transform:none; }
+.cost-preview-box .cost-batch-link .tooltip-content::after { left:auto; right:12px; transform:none; }
+.cost-preview-box .cost-batch-link:hover .tooltip-content,
+.cost-preview-box .cost-batch-link:focus-visible .tooltip-content { opacity:1; visibility:visible; }
 .char-counter { font-size:11px; color:var(--txm,#9e9890); text-align:right; margin-top:2px; }
 /* Textarea "Istruzioni di stile" (premium): coerente con i campi di testo
    del widget feedback — stessa palette, padding e focus dorato. */

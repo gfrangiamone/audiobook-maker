@@ -67,6 +67,12 @@ out.pref_batch_pocket = _catalogPrefix();
 out.verso_pocket = _sameCatalogVoice('voxcpm:batch:v2:it-IT/Stefano');
 voices = {};
 out.pref_senza_stato = _catalogPrefix();
+// Modello chiesto esplicitamente (link della card del costo), col Fast scelto.
+voices = {_pocket: {prefix: 'voxcpm:batch:v2:', clones: true}};
+MODELLO = 'voxcpm';
+out.esplicito_batch = ['voxcpm:v2:it-IT/Stefano', 'voxcpm:mine:TOK'].map(id => _sameCatalogVoice(id, true));
+out.esplicito_fast = _sameCatalogVoice('voxcpm:batch:v2:it-IT/Stefano', false);
+voices = {};
 
 out.consegna = [
   _deliveryText({voxcpm_eur: 2.75, voxcpm_breakdown: {delivery: {batch: true, eta_s: 1800, max_s: 86400}}}),
@@ -108,6 +114,9 @@ def test_id_batch_nelle_funzioni_di_app_js():
     assert out["verso_fast"] == ["voxcpm:v2:it-IT/Stefano", "voxcpm:mine:TOK",
                                  "voxcpm:v2:it-IT/Stefano", "gemini:flash31:Puck", None]
     assert out["verso_pocket"] == "pocket:v1:it-IT/Stefano"
+    # Il modello chiesto vince su quello selezionato.
+    assert out["esplicito_batch"] == ["voxcpm:batch:v2:it-IT/Stefano", "voxcpm:batch:mine:TOK"]
+    assert out["esplicito_fast"] == "voxcpm:v2:it-IT/Stefano"
     # Il batch su VoxCPM dice la consegna del batch, non quella del fast; senza
     # stima il suo avviso, che ha un tetto, non quello di Pocket.
     assert out["consegna"] == ["batch 30 min", "batch ?", "fast 10 min", "batch 60 min",
@@ -131,3 +140,20 @@ def test_invito_dal_catalogo_con_voce_batch():
     assert "_isBatchVoiceId(id)?'pocket'" in corpo
     assert "id.lastIndexOf(':')" in corpo
     assert "prefissoBatch" in CASCATA
+
+
+def test_invito_al_batch_dalla_card_del_fast():
+    """La nota della card compare solo col dovuto del batch piu' basso del
+    totale e con la stessa voce nel batch; il link passa dal selettore, che
+    rifa' voce e stima."""
+    corpo = _extract_fn("_batchSavingLink")
+    assert "f.delivery.batch" in corpo and "data.is_free" in corpo
+    assert "alt<Number(data.total_eur)-0.005" in corpo
+    assert "_batchVoiceForCurrent()" in corpo
+    switch = _extract_fn("_switchToBatchModel")
+    assert "vm.value='pocket'" in switch and "dispatchEvent(new Event('change'))" in switch
+    # In alto a destra, accanto al costo: lo spazio sta nel markup della card.
+    assert "_batchSavingLink(data)" in _extract_fn("renderEstimate")
+    html = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
+    riga = html[html.index('class="cost-value-row"'):html.index('id="costPreviewDetail"')]
+    assert 'id="costPreviewValue"' in riga and 'id="costBatchHint"' in riga
