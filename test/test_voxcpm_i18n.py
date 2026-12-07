@@ -35,6 +35,8 @@ CHIAVI_PERSONA = [
     # catalogo Gemini, 3 ottobre 2026
     "persona_professor", "persona_elder", "persona_young",
     "persona_fairytale",
+    # voci energiche, 6 dicembre 2026
+    "persona_communicator", "persona_adventure",
 ]
 
 

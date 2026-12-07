@@ -85,6 +85,14 @@ Object.assign(L.es,{persona_professor:"Voz culta",persona_elder:"Voz de los abue
 Object.assign(L.de,{persona_professor:"Gebildete Stimme",persona_elder:"Großelternstimme",persona_young:"Junge Stimme",persona_fairytale:"Märchenstimme"});
 Object.assign(L.zh,{persona_professor:"学者之声",persona_elder:"祖辈之声",persona_young:"青春之声",persona_fairytale:"童话之声"});
 Object.assign(L.hi,{persona_professor:"विद्वान आवाज़",persona_elder:"दादा-दादी की आवाज़",persona_young:"युवा आवाज़",persona_fairytale:"परी-कथा की आवाज़"});
+// Voci energiche del catalogo Gemini (6 dicembre 2026).
+Object.assign(L.it,{persona_communicator:"Voce divulgativa",persona_adventure:"Voce d'avventura"});
+Object.assign(L.en,{persona_communicator:"Explainer voice",persona_adventure:"Adventure voice"});
+Object.assign(L.fr,{persona_communicator:"Voix de vulgarisation",persona_adventure:"Voix d'aventure"});
+Object.assign(L.es,{persona_communicator:"Voz divulgativa",persona_adventure:"Voz de aventura"});
+Object.assign(L.de,{persona_communicator:"Erklärstimme",persona_adventure:"Abenteuerstimme"});
+Object.assign(L.zh,{persona_communicator:"科普之声",persona_adventure:"冒险之声"});
+Object.assign(L.hi,{persona_communicator:"विज्ञान-संचारक की आवाज़",persona_adventure:"रोमांच की आवाज़"});
 
 // ─── Lingua del libro: cascata lingua -> modello -> accento -> voce ───
 // Aggiunte in coda per non riscrivere le righe-locale monolitiche sopra.
