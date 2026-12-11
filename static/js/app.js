@@ -4403,6 +4403,9 @@ async function startCombinedGeneration(combinedPaymentToken){
       var payload={job_id:jobId,batch:false,lang:selLang};
       if(paymentToken)payload.payment_token=paymentToken;
       if(selectedChapters)payload.selected_chapters=selectedChapters;
+      // Email registrata nel modale della quota voci standard: il server
+      // applica lo stesso gate di /api/generate anche qui (auto_generate).
+      if(_ttsQuotaAck)payload.quota_ack=true;
       // Always use auto_generate in wizard flow
       payload.auto_generate=true;
       payload.voice=voiceId;
@@ -4425,6 +4428,10 @@ async function startCombinedGeneration(combinedPaymentToken){
         if(d.error_code==='free_quota_exhausted'||d.error_code==='payment_required'){
           _handlePremiumPaymentRequired(d);return;
         }
+        // Quota mensile voci standard: il ritentativo dopo l'email deve
+        // ripassare da qui (ottimizzazione + generazione), non da startGen().
+        if(d.error_code==='free_tts_cap_reached'){_handleTtsCapReached(d);return;}
+        if(d.error_code==='free_tts_quota_exhausted'){_handleTtsQuotaGate(d,()=>startCombinedGeneration());return;}
         if(d.error_code==='llm_concurrent_limit'||d.error_code==='concurrent_optimize_limit'){
           const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
           const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
@@ -5770,7 +5777,11 @@ async function _restoreActiveJob(){
 // Il server accetta il job oltre quota solo con email registrata: il modale
 // raccoglie l'indirizzo, lo registra su /api/register_email (stesso payload
 // del box "avvisami via email") e rilancia la generazione con quota_ack.
-function _handleTtsQuotaGate(d){
+// `retry`: come rilanciare dopo l'email; di default retryGeneration()
+// (/api/generate), il wizard con ottimizzazione AI passa il proprio.
+let _ttsQuotaRetry=null;
+function _handleTtsQuotaGate(d,retry){
+  _ttsQuotaRetry=(typeof retry==='function')?retry:null;
   const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
   const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
   unlockUI();generating=false;
@@ -5829,7 +5840,8 @@ async function _submitTtsQuotaGate(){
     if(noticeEl&&t('gen_active_notice_email'))noticeEl.textContent=t('gen_active_notice_email').replace('{0}',email);
     try{_updateGenNoticeWarning()}catch(e){}
     closeTtsQuotaModal();
-    retryGeneration();
+    const retry=_ttsQuotaRetry;_ttsQuotaRetry=null;
+    if(retry)retry();else retryGeneration();
   }catch(e){showE(String(e))}
   finally{if(btn)btn.disabled=false}
 }

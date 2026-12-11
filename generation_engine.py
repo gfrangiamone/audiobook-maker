@@ -438,6 +438,29 @@ def _job_id_for(job):
     return None
 
 
+def _refund_free_tts_quota(job, reason):
+    """Storna la quota voci standard addebitata al job, se ce n'e' una.
+
+    Consuma il riferimento (client, chiave, email) posato al consume da
+    /api/generate o /api/optimize, quindi lo storno avviene al massimo una
+    volta per addebito.
+    """
+    ref = job.pop("_free_tts_quota_ref", None) if isinstance(job, dict) else None
+    if not ref:
+        return
+    try:
+        # 3 elementi dalla v3.67: il terzo e' l'email del gate, da
+        # stornare anche sul contatore del cap. Descrittori vecchi
+        # (2 elementi) restano validi.
+        mail = ref[2] if len(ref) > 2 else ""
+        n = free_tts_quota.refund(ref[0], ref[1], email=mail)
+        if n:
+            print(f"[{ref[1]}] free TTS quota refunded: -{n:,} chars "
+                  f"({reason})", flush=True)
+    except Exception as err:
+        print(f"free_tts_quota refund failed (non-fatal): {err}", flush=True)
+
+
 def _set_job_status(job, status):
     """Thread-safe job status update.
 
@@ -463,19 +486,10 @@ def _set_job_status(job, status):
     # lo storno avviene solo su errore server (nulla prodotto). Cancellazione
     # utente e consegne (anche parziali) restano addebitate.
     if status in _TERMINAL_STATUSES and isinstance(job, dict):
-        _ftq_ref = job.pop("_free_tts_quota_ref", None)
-        if status == "error" and _ftq_ref:
-            try:
-                # 3 elementi dalla v3.67: il terzo e' l'email del gate, da
-                # stornare anche sul contatore del cap. Descrittori vecchi
-                # (2 elementi) restano validi.
-                _ftq_mail = _ftq_ref[2] if len(_ftq_ref) > 2 else ""
-                _n = free_tts_quota.refund(_ftq_ref[0], _ftq_ref[1], email=_ftq_mail)
-                if _n:
-                    print(f"[{_ftq_ref[1]}] free TTS quota refunded: -{_n:,} chars "
-                          f"(server error)", flush=True)
-            except Exception as _ftq_err:
-                print(f"free_tts_quota refund failed (non-fatal): {_ftq_err}", flush=True)
+        if status == "error":
+            _refund_free_tts_quota(job, "server error")
+        else:
+            job.pop("_free_tts_quota_ref", None)
 
     # Telemetria di carico: esito e durata della generazione TTS. Il marker
     # `_lm_gen_t0` viene posato da run_generation e consumato qui con pop(),
@@ -3629,6 +3643,10 @@ def run_optimization(job_id, selected_chapters=None):
         _set_job_status(job, "analyzed")
         job["opt_progress_message"] = OPT_MSG_CANCELLED
         print(f"[{job_id}] LLM optimization cancelled")
+        # Quota voci standard addebitata da /api/optimize (auto_generate):
+        # annullato prima della generazione, nessun audio prodotto -> storno.
+        # "analyzed" non e' terminale, quindi _set_job_status non lo fa.
+        _refund_free_tts_quota(job, "optimization cancelled before generation")
         _log_activity(job_id, job.get("original_filename", ""), "OPT_CANCEL",
                       job.get("client_id", ""), job.get("client_ip", ""),
                       "", job.get("browser_lang", ""))
