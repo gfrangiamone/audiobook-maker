@@ -1,0 +1,54 @@
+"""Testi SEO sulle query native (Search Console 11/12/2026): le forme che gli
+utenti cercano devono restare in titolo, h1 e corpo, non tradotte dall'italiano."""
+import re
+from pathlib import Path
+
+import pytest
+
+import audiobook_app
+import content_store as cs
+from templates import seo_i18n
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# pagina -> forme attese in title, h1 e corpo della guida
+QUERIES = {
+    "fr": {
+        "pdf-to-audiobook": ("convertir un pdf en audio", "transformer un pdf en audio", "pdf en livre audio"),
+        "text-to-speech-audiobook": ("créer un livre audio avec l'ia", "faire un livre audio", "transformer un livre"),
+        "free-ebooks": ("ebooks gratuits", "kobo", "kindle", "télécharger"),
+    },
+}
+HOME = {"fr": ("créer un livre audio gratuit", "l'ia", "pdf", "epub")}
+
+
+@pytest.mark.parametrize("lang", sorted(HOME))
+def test_home_con_le_query_native(lang):
+    seo = audiobook_app._SEO_DATA[lang]
+    for q in HOME[lang]:
+        assert q in seo["title"].lower(), q
+    assert len(seo["title"]) <= 60 and len(seo["desc"]) <= 160
+    js = (ROOT / "templates" / "_fragments" / "seo_data.js").read_text(encoding="utf-8")
+    assert seo["title"] in js and seo["desc"] in js, "server e client devono dire lo stesso"
+
+
+@pytest.mark.parametrize("lang,gid", [(l, g) for l in QUERIES for g in QUERIES[l]])
+def test_guide_con_le_query_native(lang, gid):
+    m = cs.content_json("guides", "meta.json")[gid][lang]
+    assert len(m["title"]) <= 60 and len(m["desc"]) <= 160
+    body = re.sub(r"<[^>]+>", "", cs.content_text("guides", gid, f"{lang}.html")).lower()
+    for q in QUERIES[lang][gid]:
+        assert q in (m["title"] + " " + m["h1"] + " " + body).lower(), q
+
+
+def test_numero_dei_siti_nel_titolo_della_guida_ebook():
+    for lang in QUERIES:
+        body = cs.content_text("guides", "free-ebooks", f"{lang}.html")
+        n = len(re.findall(r'<li><a href="http[^"]+" target="_blank"', body))
+        assert re.search(rf"\b{n}\b", cs.content_json("guides", "meta.json")["free-ebooks"][lang]["title"]), lang
+
+
+def test_traduzione_mai_detta_gratuita():
+    # Dal 25/11/2026 (b30f0f1) ogni traduzione paga almeno il minimo.
+    for lang in QUERIES:
+        assert not re.search(r"gratuit|gratis", seo_i18n.SEO_TEXT[lang]["faq_translate_a"].lower()), lang

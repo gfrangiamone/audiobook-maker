@@ -266,11 +266,11 @@
     "landing_text": "“{title}” by {author}, free in Audiobook Maker & Player: if the app is installed, this link opens it and downloads the book to your library. Otherwise, install it:"
   },
   "fr": {
-    "hub_title": "Livres audio gratuits des grands classiques | Audiobook Maker",
+    "hub_title": "Livres audio gratuits en français à télécharger (M4B)",
     "hub_kicker": "Bibliothèque sonore gratuite",
-    "hub_h1": "Livres audio gratuits des grands classiques",
+    "hub_h1": "Livres audio gratuits en français : les grands classiques",
     "hub_intro": "Les classiques étudiés à l'école, lus par des voix de synthèse de qualité. Écoutez un extrait, puis emportez-les dans l'application Audiobook Maker & Player ou téléchargez le M4B avec ses chapitres.",
-    "hub_desc": "Livres audio gratuits des grands classiques : écoutez l'extrait, ouvrez le livre dans l'application Audiobook Maker & Player ou téléchargez le M4B avec chapitres. Sans inscription.",
+    "hub_desc": "Livres audio gratuits en français à écouter et à télécharger : les grands classiques en version complète, en M4B avec chapitres. Sans inscription.",
     "hub_count": "Disponibles : {n} sur {total}",
     "chip_m4b": "M4B avec chapitres",
     "chip_free": "Gratuit, sans inscription",

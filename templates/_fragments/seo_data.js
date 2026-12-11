@@ -15,9 +15,9 @@ ld:"Audiobook Maker",
 features:["EPUB to MP3/M4B audiobook conversion (with chapters)","PDF to MP3/M4B audiobook conversion (with chapters)","400+ neural AI voices","50+ languages supported","Chapter selection and preview","Podcast RSS feed generation","Email notification for long conversions","No registration required","Generous free monthly quota","Browser-based processing"]
 },
 fr:{
-title:"EPUB/PDF en Livre Audio Gratuit MP3/M4B | Audiobook Maker",
-desc:"Convertissez vos ebooks EPUB et PDF en livres audio MP3 et M4B (avec chapitres) gratuitement avec des voix IA naturelles. Convertisseur en ligne gratuit text-to-speech : téléchargez votre livre, choisissez une voix et téléchargez votre livre audio professionnel. Aucune installation, fonctionne dans le navigateur.",
-kw:"convertisseur epub livre audio, pdf en livre audio, créer m4b avec chapitres, livre audio gratuit en ligne, text to speech français, synthèse vocale livre, ebook en audio, livre audio dyslexie, livre audio malvoyants, alternative elevenlabs gratuit, générateur podcast rss, audiobook maker",
+title:"Créer un livre audio gratuit avec l'IA (PDF, EPUB)",
+desc:"Créez un livre audio gratuit avec l'IA : importez un PDF ou un EPUB, choisissez une voix française naturelle, récupérez le MP3 ou M4B. Sans inscription.",
+kw:"créer un livre audio, créer un livre audio gratuit, livre audio ia, créer un livre audio avec l'ia, faire un livre audio, convertir pdf en audio, transformer un livre en audio, pdf en livre audio, convertir epub en mp3, ebook en audio, créer m4b avec chapitres, text to speech français, synthèse vocale livre, livre audio dyslexie, livre audio malvoyants, audiobook maker",
 ld:"Audiobook Maker",
 features:["Conversion EPUB en livre audio MP3/M4B (avec chapitres)","Conversion PDF en livre audio MP3/M4B (avec chapitres)","400+ voix IA neuronales","50+ langues supportées","Sélection de chapitres et aperçu","Génération de flux Podcast RSS","Notification par e-mail pour les conversions longues","Aucune inscription requise","Quota mensuel gratuit généreux","Fonctionne dans le navigateur"]
 },
