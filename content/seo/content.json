@@ -220,14 +220,14 @@
     "✅ <strong>Open source</strong> — Projet transparent sous licence AGPL-3.0"
    ]
   },
-  "heading": "Convertissez vos Ebooks EPUB et PDF en Livres Audio MP3 et M4B — Gratuit en Ligne",
-  "text": "Audiobook Maker est un convertisseur en ligne gratuit qui transforme vos ebooks EPUB et PDF en livres audio MP3 et M4B en utilisant des voix IA naturelles (technologie de synthèse vocale neuronale). Téléchargez votre livre au format EPUB ou PDF, choisissez parmi plus de 50 voix de synthèse vocale disponibles en français, anglais, italien, espagnol, allemand et chinois, et téléchargez votre livre audio prêt à écouter. Aucune installation ni inscription nécessaire. Contrairement à Speechify ou Play.ht, Audiobook Maker est gratuit avec les voix Standard, dans la limite d'un quota mensuel généreux, et sans publicité.",
+  "heading": "Transformer un PDF ou un EPUB en livre audio avec l'IA : MP3 et M4B, gratuit et en ligne",
+  "text": "Audiobook Maker est un convertisseur en ligne gratuit qui transforme vos ebooks EPUB et PDF en livres audio MP3 et M4B en utilisant des voix IA naturelles (technologie de synthèse vocale neuronale). Importez votre livre au format EPUB ou PDF, choisissez une voix française ou l'une des plus de 400 voix disponibles dans plus de 50 langues, et téléchargez votre livre audio prêt à écouter. Aucune installation ni inscription nécessaire. Contrairement à Speechify ou Play.ht, Audiobook Maker est gratuit avec les voix Standard, dans la limite d'un quota mensuel généreux, et sans publicité.",
   "audience_heading": "À qui s'adresse cet outil",
   "audience": "Idéal pour les pendulaires qui veulent écouter des livres en déplacement, les étudiants qui préfèrent l'apprentissage auditif, les malvoyants et les personnes ayant des difficultés de lecture comme la dyslexie. Parfait aussi pour quiconque souhaite profiter de ses livres préférés en mains libres.",
   "table_heading": "Langues et Voix Disponibles",
   "features_heading": "Comment Fonctionne le Convertisseur EPUB/PDF en Livre Audio",
   "features": [
-   "Téléchargez votre fichier EPUB, PDF ou TXT — le convertisseur prend en charge les ebooks de toute taille",
+   "Importez votre fichier EPUB, PDF ou TXT — le convertisseur prend en charge les ebooks de toute taille",
    "Choisissez la voix IA et la langue de narration parmi plus de 50 options",
    "Sélectionnez les chapitres à convertir ou convertissez le livre entier",
    "Optionnellement, optimisez le texte via IA pour une lecture plus naturelle (développement des acronymes, nombres, dates, ajout de pauses et suppression des artefacts typographiques)",
@@ -240,7 +240,7 @@
   "faqs": [
    [
     "Comment convertir un EPUB ou un PDF en livre audio gratuitement ?",
-    "Téléchargez votre fichier EPUB ou PDF sur Audiobook Maker, sélectionnez une voix IA neuronale parmi plus de 400 options et la langue souhaitée, puis cliquez sur Convertir. Le convertisseur text-to-speech gratuit extrait automatiquement le texte du livre — en préservant la structure du document et la division en chapitres — et génère un livre audio en format MP3 ou M4B avec chapitres intégrés, prêt à être téléchargé et écouté sur n'importe quel appareil (smartphone, tablette ou lecteur MP3). Aucune inscription requise, avec un quota mensuel gratuit généreux."
+    "Importez votre fichier EPUB ou PDF dans Audiobook Maker, sélectionnez une voix IA neuronale parmi plus de 400 options et la langue souhaitée, puis cliquez sur Générer. Le convertisseur text-to-speech gratuit extrait automatiquement le texte du livre — en préservant la structure du document et la division en chapitres — et génère un livre audio en format MP3 ou M4B avec chapitres intégrés, prêt à être téléchargé et écouté sur n'importe quel appareil (smartphone, tablette ou lecteur MP3). Aucune inscription requise, avec un quota mensuel gratuit généreux."
    ],
    [
     "Que sont les Voix PREMIUM ?",
@@ -248,7 +248,7 @@
    ],
    [
     "Puis-je traduire un livre dans une autre langue et en faire un livre audio ?",
-    "Oui. Audiobook Maker intègre une fonction de traduction de livres : importez votre fichier EPUB, PDF, TXT ou ABM, choisissez la langue source et la langue cible, et l'IA traduit les chapitres sélectionnés — avec une optimisation IA facultative pour une narration naturelle appliquée lors de la même étape. Vous pouvez télécharger le livre traduit (EPUB, TXT ou ABM), puis générer un livre audio traduit directement à partir du résultat, avec n'importe quelle voix neuronale. La traduction est gratuite en dessous d'un petit seuil ; les livres plus longs entraînent un coût modique, calculé selon le nombre de caractères, payable par bon ou PayPal."
+    "Oui. Audiobook Maker intègre une fonction de traduction de livres : importez votre fichier EPUB, PDF, TXT ou ABM, choisissez la langue source et la langue cible, et l'IA traduit les chapitres sélectionnés — avec une optimisation IA facultative pour une narration naturelle appliquée lors de la même étape. Vous pouvez télécharger le livre traduit (EPUB, TXT ou ABM), puis générer un livre audio traduit directement à partir du résultat, avec n'importe quelle voix neuronale. La traduction est une option payante, à un coût modique calculé selon le nombre de caractères et affiché avant la confirmation, payable par bon ou PayPal."
    ],
    [
     "Peut-on télécharger des livres audio gratuits créés avec ce service ?",
@@ -260,7 +260,7 @@
    ],
    [
     "Quels formats d'ebook sont supportés ?",
-    "Audiobook Maker prend en charge les formats EPUB, PDF et TXT pour la conversion en livre audio. L'EPUB est recommandé pour des résultats optimaux grâce à sa structure logique des chapitres. Les PDF sont parfaitement supportés avec une extraction de texte avancée. Si votre livre est dans un autre format comme MOBI ou AZW, vous pouvez facilement le convertir en EPUB avec des outils gratuits comme Calibre avant de le télécharger. En sortie, vous obtenez MP3, M4B avec chapitres, ou ZIP avec les fichiers séparés."
+    "Audiobook Maker prend en charge les formats EPUB, PDF et TXT pour la conversion en livre audio. L'EPUB est recommandé pour des résultats optimaux grâce à sa structure logique des chapitres. Les PDF sont parfaitement supportés avec une extraction de texte avancée. Si votre livre est dans un autre format comme MOBI ou AZW, vous pouvez facilement le convertir en EPUB avec des outils gratuits comme Calibre avant de l'importer. En sortie, vous obtenez MP3, M4B avec chapitres, ou ZIP avec les fichiers séparés."
    ],
    [
     "Combien de voix IA sont disponibles et dans quelles langues ?",
@@ -324,7 +324,7 @@
    ]
   },
   "heading": "Convierte tus Ebooks EPUB y PDF en Audiolibros MP3 y M4B — Gratis Online",
-  "text": "Audiobook Maker es un convertidor en línea gratuito que transforma tus ebooks EPUB y PDF en audiolibros MP3 y M4B utilizando voces IA naturales (tecnología de síntesis de voz neuronal). Sube tu libro en formato EPUB o PDF, elige entre más de 50 voces de síntesis de voz disponibles en español, inglés, italiano, francés, alemán y chino, y descarga tu audiolibro listo para escuchar. No necesitas instalar nada ni registrarte. A diferencia de Speechify o Play.ht, Audiobook Maker es gratuito con las voces Estándar, dentro de una cuota mensual amplia, y sin publicidad.",
+  "text": "Audiobook Maker es un convertidor en línea gratuito que transforma tus ebooks EPUB y PDF en audiolibros MP3 y M4B utilizando voces IA naturales (tecnología de síntesis de voz neuronal). Sube tu libro en formato EPUB o PDF, elige una voz en español o cualquiera de las más de 400 voces disponibles en más de 50 idiomas, y descarga tu audiolibro listo para escuchar. No necesitas instalar nada ni registrarte. A diferencia de Speechify o Play.ht, Audiobook Maker es gratuito con las voces Estándar, dentro de una cuota mensual amplia, y sin publicidad.",
   "audience_heading": "A quién está dirigido",
   "audience": "Ideal para viajeros que quieren escuchar libros durante el trayecto, estudiantes que prefieren el aprendizaje auditivo, personas con discapacidad visual y lectores con dificultades como la dislexia. Perfecto también para cualquiera que quiera disfrutar de sus libros favoritos sin usar las manos.",
   "table_heading": "Idiomas y Voces Disponibles",
@@ -343,7 +343,7 @@
   "faqs": [
    [
     "¿Cómo convertir un EPUB o un PDF a audiolibro gratis?",
-    "Sube tu archivo EPUB o PDF a Audiobook Maker, selecciona una voz IA neuronal de entre más de 400 opciones y el idioma deseado, luego haz clic en Convertir. El convertidor text-to-speech gratuito extrae automáticamente el texto del libro — preservando la estructura del documento y la división en capítulos — y genera un audiolibro en formato MP3 o M4B con capítulos integrados, listo para descargar y escuchar en cualquier dispositivo (smartphone, tablet o reproductor MP3). No se requiere registro y hay una cuota mensual gratuita amplia."
+    "Sube tu archivo EPUB o PDF a Audiobook Maker, selecciona una voz IA neuronal de entre más de 400 opciones y el idioma deseado, luego haz clic en Generar. El convertidor text-to-speech gratuito extrae automáticamente el texto del libro — preservando la estructura del documento y la división en capítulos — y genera un audiolibro en formato MP3 o M4B con capítulos integrados, listo para descargar y escuchar en cualquier dispositivo (smartphone, tablet o reproductor MP3). No se requiere registro y hay una cuota mensual gratuita amplia."
    ],
    [
     "¿Qué son las Voces PREMIUM?",
@@ -351,7 +351,7 @@
    ],
    [
     "¿Puedo traducir un libro a otro idioma y crear un audiolibro a partir de él?",
-    "Sí. Audiobook Maker incluye una función integrada de traducción de libros: sube tu archivo EPUB, PDF, TXT o ABM, elige el idioma de origen y de destino, y la IA traduce los capítulos seleccionados, con optimización de IA opcional para una narración natural aplicada en el mismo paso. Puedes descargar el libro traducido (EPUB, TXT o ABM) y luego generar un audiolibro traducido directamente a partir del resultado, usando cualquiera de las voces neuronales. La traducción es gratuita por debajo de un pequeño umbral; los libros más largos tienen un coste reducido, según el número de caracteres, pagadero con vale o PayPal."
+    "Sí. Audiobook Maker incluye una función integrada de traducción de libros: sube tu archivo EPUB, PDF, TXT o ABM, elige el idioma de origen y de destino, y la IA traduce los capítulos seleccionados, con optimización de IA opcional para una narración natural aplicada en el mismo paso. Puedes descargar el libro traducido (EPUB, TXT o ABM) y luego generar un audiolibro traducido directamente a partir del resultado, usando cualquiera de las voces neuronales. La traducción es una opción de pago, con un coste reducido que depende del número de caracteres y se muestra antes de confirmar, pagadero con vale o PayPal."
    ],
    [
     "¿Se pueden descargar audiolibros gratuitos creados con este servicio?",

@@ -11,16 +11,17 @@ import content_store
 import guide_content
 
 GID = "pdf-to-audiobook"
-RICHE = {"it": ("In breve", "Testo normale (.txt)"), "es": ("En resumen", "Texto sin formato (.txt)")}
+# lingua -> (risposta immediata, voce di menu OCR, numero di sezioni)
+RICHE = {"it": ("In breve", "Testo normale (.txt)", 11), "es": ("En resumen", "Texto sin formato (.txt)", 12)}
 
 
 @pytest.mark.parametrize("lang", sorted(RICHE))
 def test_versione_arricchita(lang):
     body = content_store.content_text("guides", GID, f"{lang}.html")
-    answer, txt_menu = RICHE[lang]
-    assert body.count("<h2>") == 11, lang
+    answer, txt_menu, sezioni = RICHE[lang]
+    assert body.count("<h2>") == sezioni, lang
     assert body.count("<details>") == 10, lang
-    assert body.count("<section>") == body.count("</section>") == 11
+    assert body.count("<section>") == body.count("</section>") == sezioni
     assert body.count('<div class="tablewrap"><table>') == 1      # niente tabelle che sforano a 375 px
     assert f"<strong>{answer}:</strong>" in body
     assert "50 MB" in body and "OCRmyPDF" in body and txt_menu in body
