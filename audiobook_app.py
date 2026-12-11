@@ -1821,6 +1821,20 @@ def _apply_account_to_job(job, job_id, kind, *, output_format=None, podcast_base
         return None
 
 
+def _note_new_payment(job):
+    """Un nuovo pagamento entra nella tasca a campi del job (`payment_token`).
+
+    Il marcatore di rimborso del pagamento precedente (`refund_done`) non vale
+    per questo. Caso tipico: ottimizzazione annullata e rimborsata, poi
+    ritentata sullo stesso job con lo stesso buono riaccreditato. Senza reset
+    il job ripagato risultava non pagato per is_premium_job e, peggio, non
+    piu' rimborsabile: _refund_job_payment esce subito se `refund_done`. La
+    guardia persistente payment.has_refund_for_job distingue gia' i pagamenti
+    (ordine PayPal diverso; addebiti oltre i riaccrediti sullo stesso buono).
+    """
+    job.pop("refund_done", None)
+
+
 def _register_paid_job_batch(job_id, job, payment_token, *, engine="",
                              lang="", email="", output_format=None,
                              podcast_base_url="", pending_kind="generate"):
@@ -7612,6 +7626,7 @@ def api_optimize():
             if _claimed_pay is not None:
                 _save_payments()
                 job["payment_token"] = payment_token
+                _note_new_payment(job)
                 job["payment_type"] = "paypal"
                 job["payment_email"] = _claimed_pay.get("email", "")
                 job["payment_amount_eur"] = _claimed_pay.get("amount_eur", 0)
@@ -7630,6 +7645,7 @@ def api_optimize():
                         "error_code": "invalid_payment",
                     }), 402
                 job["payment_token"] = payment_token
+                _note_new_payment(job)
                 job["payment_type"] = "voucher"
                 job["payment_email"] = v.get("email", "")
                 job["payment_amount_eur"] = round(float(_due), 2)
@@ -7861,6 +7877,7 @@ def api_optimize():
             }
             _note_acquisition(job)
             job["payment_token"] = _combined_token
+            _note_new_payment(job)
             job["payment_type"] = _consumed_method
             job["payment_email"] = _consumed_email
             job["payment_amount_eur"] = _expected_total
@@ -8018,6 +8035,7 @@ def api_optimize():
             }
             _note_acquisition(job)
             job["payment_token"] = _combined_token_vox
+            _note_new_payment(job)
             job["payment_type"] = _consumed_method_vox
             job["payment_email"] = _consumed_email_vox
             job["payment_amount_eur"] = _expected_total_vox
@@ -8329,6 +8347,7 @@ def api_translate():
             if _claimed_pay is not None:
                 _save_payments()
                 job["payment_token"] = payment_token
+                _note_new_payment(job)
                 job["payment_type"] = "paypal"
                 job["payment_email"] = _claimed_pay.get("email", "")
                 job["payment_amount_eur"] = _claimed_pay.get("amount_eur", 0)
@@ -8345,6 +8364,7 @@ def api_translate():
                     _release_claim()
                     return jsonify({"error": f"Voucher not spendable: {_ve}"}), 402
                 job["payment_token"] = payment_token
+                _note_new_payment(job)
                 job["payment_type"] = "voucher"
                 job["payment_email"] = v.get("email", "")
                 job["payment_amount_eur"] = round(float(est["due_eur"]), 2)
@@ -8371,6 +8391,7 @@ def api_translate():
                     _tok, job_id=job_id, reason="translate_free_settle")
                 if _settled:
                     job["payment_token"] = _tok
+                    _note_new_payment(job)
                     job["payment_type"] = "paypal"
                     job["payment_email"] = _settled.get("email", "")
                     job["payment_amount_eur"] = _settled.get("amount_eur", 0)

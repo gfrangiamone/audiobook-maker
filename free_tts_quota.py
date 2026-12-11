@@ -6,7 +6,8 @@ volume sintetizzato. Questa quota mette un tetto mensile per client ai caratteri
 sintetizzati con voce standard; oltre il tetto il job resta possibile ma SOLO in
 modalita' batch con email registrata (gate email). Il gate e' applicato da
 `audiobook_app._free_tts_quota_gate` su /api/generate e su /api/optimize con
-auto_generate; i job pagati (anche la sola ottimizzazione AI) ne sono esenti.
+auto_generate; i job pagati (anche la sola ottimizzazione AI) ne sono esenti,
+salvo pagamento rimborsato per intero (generation_engine.is_premium_job).
 
 Struttura del file `ABM_DATA_DIR/_free_tts_quota.json`:
     {"YYYY-MM": {"<client_id>": {"chars": 1234, "jobs": {"<job_id>": 1234},

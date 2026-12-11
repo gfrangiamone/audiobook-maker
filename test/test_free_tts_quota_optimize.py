@@ -281,3 +281,94 @@ def test_cancel_before_generation_refunds_quota(monkeypatch, tmp_path):
     assert jobs["ftqo-cancel"]["status"] == "analyzed"
     assert ftq.used_chars(CID) == 0, "nessun audio prodotto: quota stornata"
     assert "_free_tts_quota_ref" not in jobs["ftqo-cancel"]
+
+
+# ---------------------------------------------------------------------------
+# Rimborso: un pagamento restituito non sblocca piu' il job
+# ---------------------------------------------------------------------------
+
+def _generate(client, job_id):
+    return client.post("/api/generate", json={
+        "job_id": job_id, "voice": VOICE, "rate": "+0%",
+        "output_format": "mp3", "lang": "en"})
+
+
+def test_refunded_paid_optimization_no_longer_skips_quota(client, env):
+    """Pagata, annullata e rimborsata: il job torna sotto quota e cap."""
+    ftq.consume(CID, 4800, "preload")
+    job = _mk_job("ftqo-refunded", 600_000, status="optimized")
+    job.update({"payment_token": "ORD-FTQO-REF", "payment_type": "paypal",
+                "payment_amount_eur": 1.0, "refund_done": True})
+    assert ge.is_premium_job(job) is False
+    r = _generate(client, "ftqo-refunded")
+    assert r.status_code == 402, r.get_data(as_text=True)
+    assert r.get_json()["error_code"] == "free_tts_cap_reached"
+    assert env["gen"] == []
+
+
+def test_new_payment_after_refund_counts_again(client, env):
+    """Ritentativo sullo stesso job con un nuovo pagamento: torna esente,
+    e torna rimborsabile (refund_done azzerato)."""
+    ftq.consume(CID, 4800, "preload")
+    job = _mk_job("ftqo-repay", 600_000)
+    job.update({"payment_token": "ORD-FTQO-OLD", "payment_type": "paypal",
+                "payment_amount_eur": 1.0, "refund_done": True})
+    _paid_order("ORD-FTQO-NEW")
+    r = _optimize(client, "ftqo-repay", payment_token="ORD-FTQO-NEW")
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert env["opt"] == ["ftqo-repay"]
+    assert "refund_done" not in job
+    assert ge.is_premium_job(job) is True
+    assert ftq.used_chars(CID) == 4800
+
+
+def test_refund_job_payment_marks_both_pockets(monkeypatch):
+    """Flusso combinato: lo stesso token sta nei campi e nel dict payment."""
+    monkeypatch.setattr(payment, "has_refund_for_job", lambda *a, **k: False)
+    monkeypatch.setattr(payment, "_voucher_refund", lambda *a, **k: 0.0)
+    monkeypatch.setattr(ge, "_log_activity", lambda *a, **k: None)
+    job = {"voice": VOICE, "payment_token": "VCH-1", "payment_type": "voucher",
+           "payment_amount_eur": 2.0,
+           "payment": {"token": "VCH-1", "total_eur": 1.0, "method": "voucher"}}
+    assert ge.is_premium_job(job) is True
+    ge._refund_job_payment("ftqo-rjp", job, "cancel")
+    assert job["refund_done"] is True
+    assert job["payment"]["refunded"] is True
+    assert ge.is_premium_job(job) is False
+
+
+def _gemini_refund_job(llm_eur):
+    return {"voice": VOICE, "payment_token": "VCH-G", "payment_amount_eur": 3.0,
+            "payment": {"token": "VCH-G", "total_eur": 2.0, "llm_eur": llm_eur,
+                        "method": "voucher"}}
+
+
+@pytest.fixture
+def gemini_refund_env(monkeypatch):
+    monkeypatch.setattr(payment, "has_refund_for_job", lambda *a, **k: False)
+    monkeypatch.setattr(payment, "_voucher_refund", lambda *a, **k: 0.0)
+    monkeypatch.setattr(payment, "email_for_token", lambda *a, **k: "")
+    monkeypatch.setattr(ge, "_mark_optimization_refunded", lambda *a, **k: None)
+
+
+def test_full_premium_refund_unmarks_job(gemini_refund_env):
+    job = _gemini_refund_job(llm_eur=1.0)
+    ge._refund_gemini_payment("ftqo-g-full", job, "error")
+    assert job["payment"]["refunded"] is True and job["refund_done"] is True
+    assert ge.is_premium_job(job) is False
+
+
+def test_cancel_keeping_paid_ai_quota_keeps_job_paid(gemini_refund_env):
+    """Cancel volontario: la quota AI resta incassata, l'ottimizzazione e'
+    pagata, quindi le voci standard restano sbloccate su questo job."""
+    job = _gemini_refund_job(llm_eur=1.0)
+    ge._refund_gemini_payment("ftqo-g-cancel", job, "cancelled")
+    assert not job["payment"].get("refunded") and not job.get("refund_done")
+    assert ge.is_premium_job(job) is True
+
+
+def test_refund_with_retained_amount_keeps_job_paid(gemini_refund_env):
+    job = _gemini_refund_job(llm_eur=0.0)
+    ge._refund_gemini_payment("ftqo-g-retained", job, "cancelled", retained_eur=0.5)
+    assert not job["payment"].get("refunded")
+    assert ge.is_premium_job(job) is True

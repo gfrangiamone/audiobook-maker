@@ -3045,6 +3045,13 @@ def _refund_gemini_payment(job_id, job, reason, retained_eur: float = 0.0,
     if llm_eur > 0 and method in ("voucher", "paypal"):
         job["refund_llm_eur"] = llm_eur
         _mark_optimization_refunded(job_id, llm_eur, reason)
+    # Restituito per intero (niente trattenuto, quota AI resa o assente): il
+    # job non e' piu' pagato. Col cancel volontario la quota AI resta
+    # incassata, e con essa il diritto alle voci standard su questo job.
+    _meta_llm = float(payment_meta.get("llm_eur", 0) or 0)
+    if (method in ("voucher", "paypal") and float(retained_eur or 0.0) <= 0
+            and (include_llm or _meta_llm <= 0)):
+        _mark_payment_refunded(job, tok)
     return result
 
 
@@ -3246,6 +3253,7 @@ def _refund_job_payment(job_id, job, reason="error"):
     # non duplicare il rimborso.
     if payment.has_refund_for_job(job_id, job.get("payment_token", "")):
         job["refund_done"] = True
+        _mark_payment_refunded(job, job.get("payment_token", ""))
         print(f"[{job_id}] Refund skipped: persistent refund trace already exists (reason={reason})")
         return
     kind_label = "traduzione" if job.get("tr_params") else "ottimizzazione AI"
@@ -3265,6 +3273,7 @@ def _refund_job_payment(job_id, job, reason="error"):
                 reason=f"Rimborso automatico {kind_label} {reason}",
             )
             job["refund_done"] = True
+            _mark_payment_refunded(job, payment_token)
             _log_activity(job_id, job.get("original_filename", ""), "VOUCHER_REFUND",
                           job.get("client_id", ""), "", "", "")
             print(f"[{job_id}] Voucher {payment_token} refunded {paid_amount:.2f} EUR (reason={reason})")
@@ -3292,6 +3301,7 @@ def _refund_job_payment(job_id, job, reason="error"):
             )
             job["refund_voucher_code"] = code
             job["refund_done"] = True
+            _mark_payment_refunded(job, payment_token)
             _log_activity(job_id, job.get("original_filename", ""), "VOUCHER_ISSUED",
                           job.get("client_id", ""), "", "", "")
             print(f"[{job_id}] Voucher issued: {payment.mask_code(code)} ({bonus_amount:.2f} EUR) -> {payment_email} (reason={reason})")
@@ -6794,22 +6804,50 @@ def is_premium_job(job):
     Definizione unica, condivisa da priorita' di assembly e telemetria di
     carico: due criteri divergenti renderebbero i grafici free/premium
     incoerenti con le decisioni effettive della coda.
+
+    Un pagamento restituito per intero non conta (`_mark_payment_refunded`):
+    pagare un'ottimizzazione AI, annullarla e farsela rimborsare lasciava il
+    job "pagato", quindi esente per sempre da quota e tetto delle voci
+    standard, dal tetto di generazioni contemporanee e dalla moderazione
+    anti-abuso. Un nuovo pagamento sullo stesso job torna a valere.
     """
     if not isinstance(job, dict):
         return False
     voice = (job.get("voice") or job.get("opt_voice") or "").strip()
     if _is_premium_voice(voice):
         return True
-    if (job.get("payment_token") or "").strip():
-        return True
-    try:
-        if float(job.get("payment_amount_eur") or 0) > 0:
+    # Tasca a campi (ottimizzazione AI, traduzione, flussi combinati):
+    # il rimborso la marca con `refund_done`.
+    if not job.get("refund_done"):
+        if (job.get("payment_token") or "").strip():
             return True
-    except (TypeError, ValueError):
-        pass
-    if (job.get("payment") or {}).get("token"):
+        try:
+            if float(job.get("payment_amount_eur") or 0) > 0:
+                return True
+        except (TypeError, ValueError):
+            pass
+    # Tasca dict (TTS premium, flussi combinati): rimborso integrale -> "refunded".
+    pay = job.get("payment") or {}
+    if pay.get("token") and not pay.get("refunded"):
         return True
     return False
+
+
+def _mark_payment_refunded(job, token):
+    """Il pagamento `token` del job e' stato restituito per intero.
+
+    Da qui non rende piu' il job PREMIUM (vedi `is_premium_job`). Marca
+    entrambe le tasche che lo portano, perche' i flussi combinati lo scrivono
+    in tutte e due. Un rimborso parziale (quota trattenuta sul cancel, quota
+    AI non resa) NON passa di qui: quel pagamento resta incassato.
+    """
+    if not isinstance(job, dict) or not token:
+        return
+    if (job.get("payment_token") or "").strip() == token:
+        job["refund_done"] = True
+    pay = job.get("payment")
+    if isinstance(pay, dict) and pay.get("token") == token:
+        pay["refunded"] = True
 
 
 def _wait_gen_slot(job, job_id, emit_progress=None):
