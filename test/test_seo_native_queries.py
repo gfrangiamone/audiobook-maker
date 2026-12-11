@@ -18,8 +18,15 @@ QUERIES = {
         "text-to-speech-audiobook": ("créer un livre audio avec l'ia", "faire un livre audio", "transformer un livre"),
         "free-ebooks": ("ebooks gratuits", "kobo", "kindle", "télécharger"),
     },
+    "es": {
+        "pdf-to-audiobook": ("convertir un pdf a audio", "pasar un pdf a audio", "para estudiar"),
+        "text-to-speech-audiobook": ("crear un audiolibro con ia", "hacer un audiolibro", "convertir un libro en audiolibro"),
+        "free-ebooks": ("ebooks gratis", "dónde encontrar libros gratis", "kindle", "descargar"),
+    },
 }
-HOME = {"fr": ("créer un livre audio gratuit", "l'ia", "pdf", "epub")}
+# La home ES rende gia' (posizioni 1,5-4): il titolo tiene «PDF a Audiolibro Gratis».
+HOME = {"fr": ("créer un livre audio gratuit", "l'ia", "pdf", "epub"),
+        "es": ("pdf a audiolibro gratis", "epub")}
 
 
 @pytest.mark.parametrize("lang", sorted(HOME))

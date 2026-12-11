@@ -23,7 +23,7 @@ features:["Conversion EPUB en livre audio MP3/M4B (avec chapitres)","Conversion 
 },
 es:{
 title:"EPUB/PDF a Audiolibro Gratis MP3/M4B | Audiobook Maker",
-desc:"Convierte tus ebooks EPUB y PDF en audiolibros MP3 y M4B (con capítulos incorporados) gratis con voces IA naturales. Convertidor online gratuito text-to-speech: sube tu libro, elige una voz y descarga tu audiolibro profesional. Sin instalación, funciona desde el navegador.",
+desc:"Convierte un PDF, EPUB o libro en audiolibro gratis con IA: súbelo, elige una voz natural en español y descarga MP3 o M4B con capítulos. Online y sin registro.",
 kw:"convertidor epub audiolibro, pdf a audiolibro, crear m4b con capítulos, audiolibro gratis online, text to speech español, síntesis de voz libro, ebook en audio, audiolibro para dislexia, audiolibro para ciegos, alternativa elevenlabs gratis, generador podcast rss, audiobook maker",
 ld:"Audiobook Maker",
 features:["Conversión de EPUB a audiolibro MP3/M4B (con capítulos)","Conversión de PDF a audiolibro MP3/M4B (con capítulos)","Más de 400 voces neuronales de IA","Más de 50 idiomas compatibles","Selección de capítulos y vista previa","Generación de feed RSS de Podcast","Notificación por correo electrónico para conversiones largas","No se requiere registro","Cuota mensual gratuita amplia","Funciona en el navegador"]

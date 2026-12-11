@@ -8618,10 +8618,10 @@ _SEO_DATA = {
         "title":   "EPUB/PDF a Audiolibro Gratis MP3/M4B | Audiobook Maker",
         "tagline": "Convertidor Gratuito de EPUB y PDF a Audiolibro",
         "subtitle":"Convierte tus EPUB y PDF en audiolibros con voces neurales de alta calidad",
-        "desc":    "Convierte tus ebooks EPUB y PDF en audiolibros MP3 y M4B (con capítulos incorporados) gratis con voces IA naturales. Convertidor online gratuito text-to-speech: sube tu libro, elige una voz y descarga tu audiolibro profesional. Sin instalación, funciona desde el navegador.",
+        "desc":    "Convierte un PDF, EPUB o libro en audiolibro gratis con IA: súbelo, elige una voz natural en español y descarga MP3 o M4B con capítulos. Online y sin registro.",
         "kw":      "convertidor epub audiolibro, pdf a audiolibro, crear m4b con capítulos, audiolibro gratis online, text to speech español, síntesis de voz libro, ebook en audio, audiolibro para dislexia, audiolibro para ciegos, alternativa elevenlabs gratis, generador podcast rss, audiobook maker",
         "ld_name": "Audiobook Maker",
-        "ld_desc": "Herramienta online gratuita para convertir ebooks EPUB y PDF en audiolibros MP3 con voces neuronales TTS IA. Soporta 6 idiomas y generación de feed podcast RSS.",
+        "ld_desc": "Herramienta online gratuita para crear audiolibros con IA a partir de PDF y EPUB: voces neuronales en más de 50 idiomas, MP3 y M4B con capítulos, feed podcast RSS.",
         "crumb":   "Convertidor online",
     },
     "de": {

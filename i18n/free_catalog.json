@@ -399,11 +399,11 @@
     "landing_text": "« {title} » de {author}, gratuit dans Audiobook Maker & Player : si l'application est installée, ce lien l'ouvre et télécharge le livre dans votre bibliothèque. Sinon, installez-la :"
   },
   "es": {
-    "hub_title": "Audiolibros gratis de los grandes clásicos | Audiobook Maker",
+    "hub_title": "Audiolibros gratis en español para descargar, sin registro",
     "hub_kicker": "Biblioteca sonora gratuita",
-    "hub_h1": "Audiolibros gratis de los grandes clásicos",
+    "hub_h1": "Audiolibros gratis en español: los grandes clásicos",
     "hub_intro": "Los clásicos que leíste en el colegio, narrados por voces sintéticas de calidad. Escucha un avance y luego llévalos a la app Audiobook Maker & Player o descarga el M4B con capítulos.",
-    "hub_desc": "Audiolibros gratis de los grandes clásicos: escucha el avance, abre el libro en la app Audiobook Maker & Player o descarga el M4B con capítulos. Sin registro.",
+    "hub_desc": "Audiolibros gratis en español para escuchar y descargar sin registrarse: grandes clásicos completos, en M4B con capítulos o en la app Audiobook Maker & Player.",
     "hub_count": "Disponibles: {n} de {total}",
     "chip_m4b": "M4B con capítulos",
     "chip_free": "Gratis, sin registro",
