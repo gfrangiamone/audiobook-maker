@@ -1821,6 +1821,20 @@ def _apply_account_to_job(job, job_id, kind, *, output_format=None, podcast_base
         return None
 
 
+def _note_new_payment(job):
+    """Un nuovo pagamento entra nella tasca a campi del job (`payment_token`).
+
+    Il marcatore di rimborso del pagamento precedente (`refund_done`) non vale
+    per questo. Caso tipico: ottimizzazione annullata e rimborsata, poi
+    ritentata sullo stesso job con lo stesso buono riaccreditato. Senza reset
+    il job ripagato risultava non pagato per is_premium_job e, peggio, non
+    piu' rimborsabile: _refund_job_payment esce subito se `refund_done`. La
+    guardia persistente payment.has_refund_for_job distingue gia' i pagamenti
+    (ordine PayPal diverso; addebiti oltre i riaccrediti sullo stesso buono).
+    """
+    job.pop("refund_done", None)
+
+
 def _register_paid_job_batch(job_id, job, payment_token, *, engine="",
                              lang="", email="", output_format=None,
                              podcast_base_url="", pending_kind="generate"):
@@ -2436,6 +2450,134 @@ def _push_ack_possible(job):
     except Exception:
         return False
     return _has_fresh_device(_quota_client_id(job))
+
+
+def _free_tts_quota_gate(job_id, job, data, voice, chars, client_id, client_ip,
+                         release, *, batch_email=""):
+    """Gate quota mensile + tetto duro delle voci standard.
+
+    Comune a /api/generate e a /api/optimize con auto_generate. Il secondo
+    percorso chiama run_generation direttamente, senza passare da
+    /api/generate: senza il gate anche li' bastava spuntare "ottimizzazione AI"
+    (gratuita sotto soglia) per sintetizzare oltre quota e cap.
+
+    Non consuma nulla. Ritorna `(response, charge)`:
+    - `response` non None: rifiuto 402 da restituire cosi' com'e'; `release()`
+      e' gia' stata chiamata per rilasciare il claim di stato del chiamante;
+    - `charge`: tupla da passare a `_free_tts_quota_consume` nel punto in cui
+      il job e' certo di partire; None con la feature spenta.
+    `batch_email`: email valida arrivata nella stessa richiesta batch, non
+    ancora scritta sul job (in /api/optimize l'assegnazione avviene dopo).
+    """
+    if not (free_tts_quota.limit_chars() > 0 or free_tts_quota.cap_chars() > 0):
+        return None, None
+    cid = _quota_client_id(job)
+    # La chiave include l'epoch: una ri-generazione dello stesso job e' una
+    # nuova sintesi. Il ramo auto_generate di run_optimization incrementa
+    # gen_epoch di uno, quindi la chiave coincide con quella del run.
+    key = f"{job_id}:{job.get('gen_epoch', 0) + 1}"
+    # Con sessione conta l'email dell'account (la consegna viene forzata li'
+    # da _apply_account_to_job): ogni dispositivo loggato pesca dallo
+    # stesso contatore, invece di avere una quota fresca per cookie.
+    mail = (routes_account.current_account_email() or job.get("notify_email")
+            or batch_email or "")
+    gated = False
+    # Tetto duro (ABM_FREE_TTS_CAP_CHARS_PER_MONTH): qui, PRIMA del gate
+    # email, perche' nessun ack lo supera. Contato sull'identita' di quota
+    # e sull'hash dell'email del gate: cancellare il cookie non azzera il
+    # contatore (caso 0e82f064, 42 Mchars in un mese con identita' stabile
+    # e quindi nessun verdetto di abuso).
+    cap = free_tts_quota.cap_decision(cid, chars, key, email=mail)
+    if not cap["allowed"]:
+        release()
+        _log_activity(job_id, job.get("original_filename", ""), "QUOTA_CAP",
+                      client_id, client_ip, _voice_for_log(voice),
+                      browser_lang=job.get("browser_lang", ""))
+        _abuse_note(job_id, job, "quota_block", chars=chars,
+                    voice=_voice_for_log(voice))
+        print(f"[{job_id}] free TTS cap: {cap['used_chars']:,}+"
+              f"{chars:,} > {cap['cap_chars']:,} chars "
+              f"(chiave {cap['key']}) -> rifiutato", flush=True)
+        return (jsonify({
+            "error": "Monthly ceiling for the standard voices reached. The "
+                     "counter resets next month; the premium voices stay "
+                     "available now.",
+            "error_code": "free_tts_cap_reached",
+            "quota_used_chars": cap["used_chars"],
+            "quota_cap_chars": cap["cap_chars"],
+            "chars_selected": chars,
+        }), 402), None
+    dec = (free_tts_quota.decision(cid, chars, key, email=mail)
+           if free_tts_quota.limit_chars() > 0 else {"allowed": True})
+    if not dec["allowed"]:
+        has_mail = ((bool(job.get("notify_email")) and bool(job.get("email_registered")))
+                    or bool(batch_email))
+        ack = bool(data.get("quota_ack")) and has_mail
+        # Ack via push (app mobile): la consegna e' garantita dalla notifica,
+        # nessuna email richiesta. Il batch va forzato qui: senza
+        # `email_registered` l'heartbeat ucciderebbe il job a schermo spento,
+        # e la push arriverebbe per un audiolibro mai prodotto.
+        push = _push_ack_possible(job)
+        if not ack and push and bool(data.get("quota_ack")):
+            ack = True
+            job["email_registered"] = True
+            job.setdefault("notify_download_type", "audio")
+            print(f"[{job_id}] free TTS quota: ack via push (app) -> batch "
+                  f"senza email", flush=True)
+        if not ack and _smtp_available():
+            release()
+            _log_activity(job_id, job.get("original_filename", ""), "QUOTA_BLOCK",
+                          client_id, client_ip, _voice_for_log(voice),
+                          browser_lang=job.get("browser_lang", ""))
+            _abuse_note(job_id, job, "quota_block", chars=chars, voice=_voice_for_log(voice))
+            print(f"[{job_id}] free TTS quota: {dec['used_chars']:,}+"
+                  f"{chars:,} > {dec['limit_chars']:,} chars "
+                  f"-> email gate", flush=True)
+            return (jsonify({
+                "error": "Monthly free-voice quota exceeded. Register an email "
+                         "address to receive this audiobook when it is ready.",
+                "error_code": "free_tts_quota_exhausted",
+                "quota_used_chars": dec["used_chars"],
+                "quota_limit_chars": dec["limit_chars"],
+                "chars_selected": chars,
+                "email_required": True,
+                # Dice al client mobile quale schermata mostrare senza un
+                # secondo giro: `true` -> "ricevi con una notifica"
+                # (ritentare con quota_ack), `false` -> chiedi l'email.
+                "push_ack_possible": push,
+            }), 402), None
+        # Gate superato (email registrata) oppure SMTP assente: il gate
+        # sarebbe impassabile, quindi si lascia passare senza marcare.
+        gated = bool(ack)
+    return None, (cid, key, chars, gated, mail)
+
+
+def _free_tts_quota_consume(job_id, job, charge, client_id, client_ip, voice):
+    """Consuma la quota voci standard decisa da `_free_tts_quota_gate`.
+
+    Va chiamata dove il job e' certo di partire. Il riferimento posato sul
+    job serve a generation_engine._set_job_status per lo storno in caso di
+    errore server (e a run_optimization per l'annullamento prima della
+    generazione).
+    """
+    if charge is None:
+        return
+    cid, key, chars, gated, mail = charge
+    try:
+        total = free_tts_quota.consume(cid, chars, key, gated=gated, email=mail)
+        job["_free_tts_quota_ref"] = (cid, key, mail)
+        print(f"[{job_id}] free TTS quota consumed: +{chars:,} -> "
+              f"{total:,}/{free_tts_quota.limit_chars():,} chars "
+              f"(cap {free_tts_quota.cap_chars():,})"
+              f"{' (gated)' if gated else ''}", flush=True)
+        if gated:
+            _log_activity(job_id, job.get("original_filename", ""), "QUOTA_GATE",
+                          client_id, client_ip, _voice_for_log(voice),
+                          browser_lang=job.get("browser_lang", ""))
+            _abuse_note(job_id, job, "quota_gate", chars=chars, voice=_voice_for_log(voice))
+    except Exception as err:
+        print(f"[{job_id}] free_tts_quota consume failed (non-fatal): {err}",
+              flush=True)
 
 
 # Testi notifica push localizzati per lingua del job (`notify_lang`), fallback
@@ -5493,93 +5635,23 @@ def api_generate():
     #  -  -  Quota mensile caratteri voci STANDARD (gate email oltre quota)  -  -
     # Oltre `ABM_FREE_TTS_QUOTA_CHARS_PER_MONTH` ogni libro a voce standard e'
     # accettato solo in modalita' batch con email registrata (`quota_ack` dal
-    # frontend dopo /api/register_email). Il consumo e' rinviato al punto di
-    # partenza certa (sotto), come per la quota premium. La chiave include
-    # l'epoch: una ri-generazione dello stesso job e' una nuova sintesi.
+    # frontend dopo /api/register_email); oltre il tetto duro non passa. Il
+    # consumo e' rinviato al punto di partenza certa (sotto), come per la
+    # quota premium. Esente il job premium o pagato (`_premium_req`, criterio
+    # `is_premium_job`): vale anche per un'ottimizzazione AI pagata sul job.
     job.pop("_free_tts_quota_charge", None)
-    if _reuse_src is None and not _premium_req and (
-            free_tts_quota.limit_chars() > 0 or free_tts_quota.cap_chars() > 0):
-        _ftq_cid = _quota_client_id(job)
-        _ftq_key = f"{job_id}:{job.get('gen_epoch', 0) + 1}"
-        # Con sessione conta l'email dell'account (la consegna viene forzata li'
-        # da _apply_account_to_job): ogni dispositivo loggato pesca dallo
-        # stesso contatore, invece di avere una quota fresca per cookie.
-        _ftq_mail = routes_account.current_account_email() or job.get("notify_email") or ""
-        _ftq_gated = False
-        # Tetto duro (ABM_FREE_TTS_CAP_CHARS_PER_MONTH): qui, PRIMA del gate
-        # email, perche' nessun ack lo supera. Contato sull'identita' di quota
-        # e sull'hash dell'email del gate: cancellare il cookie non azzera il
-        # contatore (caso 0e82f064, 42 Mchars in un mese con identita' stabile
-        # e quindi nessun verdetto di abuso).
-        _ftq_cap = free_tts_quota.cap_decision(_ftq_cid, selected_chars, _ftq_key,
-                                               email=_ftq_mail)
-        if not _ftq_cap["allowed"]:
+    if _reuse_src is None and not _premium_req:
+        def _release_gen_claim():
             with _jobs_lock:
                 if job["status"] == "generating":
                     job["status"] = "optimized" if job.get("ai_optimized") else "analyzed"
-            _log_activity(job_id, job.get("original_filename", ""), "QUOTA_CAP",
-                          client_id, client_ip, _voice_for_log(voice),
-                          browser_lang=job.get("browser_lang", ""))
-            _abuse_note(job_id, job, "quota_block", chars=selected_chars,
-                        voice=_voice_for_log(voice))
-            print(f"[{job_id}] free TTS cap: {_ftq_cap['used_chars']:,}+"
-                  f"{selected_chars:,} > {_ftq_cap['cap_chars']:,} chars "
-                  f"(chiave {_ftq_cap['key']}) -> rifiutato", flush=True)
-            return jsonify({
-                "error": "Monthly ceiling for the standard voices reached. The "
-                         "counter resets next month; the premium voices stay "
-                         "available now.",
-                "error_code": "free_tts_cap_reached",
-                "quota_used_chars": _ftq_cap["used_chars"],
-                "quota_cap_chars": _ftq_cap["cap_chars"],
-                "chars_selected": selected_chars,
-            }), 402
-        _ftq_dec = (free_tts_quota.decision(_ftq_cid, selected_chars, _ftq_key,
-                                            email=_ftq_mail)
-                    if free_tts_quota.limit_chars() > 0 else {"allowed": True})
-        if not _ftq_dec["allowed"]:
-            _ftq_ack = (bool(data.get("quota_ack")) and bool(job.get("notify_email"))
-                        and bool(job.get("email_registered")))
-            # Ack via push (app mobile): la consegna e' garantita dalla notifica,
-            # nessuna email richiesta. Il batch va forzato qui: senza
-            # `email_registered` l'heartbeat ucciderebbe il job a schermo spento,
-            # e la push arriverebbe per un audiolibro mai prodotto.
-            _ftq_push = _push_ack_possible(job)
-            if not _ftq_ack and _ftq_push and bool(data.get("quota_ack")):
-                _ftq_ack = True
-                job["email_registered"] = True
-                job.setdefault("notify_download_type", "audio")
-                print(f"[{job_id}] free TTS quota: ack via push (app) -> batch "
-                      f"senza email", flush=True)
-            if not _ftq_ack and _smtp_available():
-                with _jobs_lock:
-                    if job["status"] == "generating":
-                        job["status"] = "optimized" if job.get("ai_optimized") else "analyzed"
-                _log_activity(job_id, job.get("original_filename", ""), "QUOTA_BLOCK",
-                              client_id, client_ip, _voice_for_log(voice),
-                              browser_lang=job.get("browser_lang", ""))
-                _abuse_note(job_id, job, "quota_block", chars=selected_chars, voice=_voice_for_log(voice))
-                print(f"[{job_id}] free TTS quota: {_ftq_dec['used_chars']:,}+"
-                      f"{selected_chars:,} > {_ftq_dec['limit_chars']:,} chars "
-                      f"-> email gate", flush=True)
-                return jsonify({
-                    "error": "Monthly free-voice quota exceeded. Register an email "
-                             "address to receive this audiobook when it is ready.",
-                    "error_code": "free_tts_quota_exhausted",
-                    "quota_used_chars": _ftq_dec["used_chars"],
-                    "quota_limit_chars": _ftq_dec["limit_chars"],
-                    "chars_selected": selected_chars,
-                    "email_required": True,
-                    # Dice al client mobile quale schermata mostrare senza un
-                    # secondo giro: `true` -> "ricevi con una notifica"
-                    # (ritentare con quota_ack), `false` -> chiedi l'email.
-                    "push_ack_possible": _ftq_push,
-                }), 402
-            # Gate superato (email registrata) oppure SMTP assente: il gate
-            # sarebbe impassabile, quindi si lascia passare senza marcare.
-            _ftq_gated = bool(_ftq_ack)
-        job["_free_tts_quota_charge"] = (_ftq_cid, _ftq_key, selected_chars,
-                                         _ftq_gated, _ftq_mail)
+        _ftq_resp, _ftq_charge = _free_tts_quota_gate(
+            job_id, job, data, voice, selected_chars, client_id, client_ip,
+            _release_gen_claim)
+        if _ftq_resp is not None:
+            return _ftq_resp
+        if _ftq_charge is not None:
+            job["_free_tts_quota_charge"] = _ftq_charge
 
     # Consumo quota: qui, non prima. Fra il claim atomico e questo punto ci
     # sono ancora uscite sincrone che abortiscono il job senza avviarlo
@@ -5610,25 +5682,8 @@ def api_generate():
     # Quota caratteri voci standard: stesso punto di consumo (job certo di
     # partire). Il riferimento posato sul job serve a _set_job_status per lo
     # storno in caso di errore server.
-    _ftq = job.pop("_free_tts_quota_charge", None)
-    if _ftq is not None:
-        _ftq_cid, _ftq_key, _ftq_chars, _ftq_gated, _ftq_mail = _ftq
-        try:
-            _ftq_total = free_tts_quota.consume(_ftq_cid, _ftq_chars, _ftq_key,
-                                                gated=_ftq_gated, email=_ftq_mail)
-            job["_free_tts_quota_ref"] = (_ftq_cid, _ftq_key, _ftq_mail)
-            print(f"[{job_id}] free TTS quota consumed: +{_ftq_chars:,} -> "
-                  f"{_ftq_total:,}/{free_tts_quota.limit_chars():,} chars "
-                  f"(cap {free_tts_quota.cap_chars():,})"
-                  f"{' (gated)' if _ftq_gated else ''}", flush=True)
-            if _ftq_gated:
-                _log_activity(job_id, job.get("original_filename", ""), "QUOTA_GATE",
-                              client_id, client_ip, _voice_for_log(voice),
-                              browser_lang=job.get("browser_lang", ""))
-                _abuse_note(job_id, job, "quota_gate", chars=_ftq_chars, voice=_voice_for_log(voice))
-        except Exception as _ftq_err:
-            print(f"[{job_id}] free_tts_quota consume failed (non-fatal): {_ftq_err}",
-                  flush=True)
+    _free_tts_quota_consume(job_id, job, job.pop("_free_tts_quota_charge", None),
+                            client_id, client_ip, voice)
 
     # Voce campione: da qui il job e' certo di partire (vedi commento sopra),
     # quindi e' il punto giusto per rinnovare la retention all'uso (D15).
@@ -7571,6 +7626,7 @@ def api_optimize():
             if _claimed_pay is not None:
                 _save_payments()
                 job["payment_token"] = payment_token
+                _note_new_payment(job)
                 job["payment_type"] = "paypal"
                 job["payment_email"] = _claimed_pay.get("email", "")
                 job["payment_amount_eur"] = _claimed_pay.get("amount_eur", 0)
@@ -7589,6 +7645,7 @@ def api_optimize():
                         "error_code": "invalid_payment",
                     }), 402
                 job["payment_token"] = payment_token
+                _note_new_payment(job)
                 job["payment_type"] = "voucher"
                 job["payment_email"] = v.get("email", "")
                 job["payment_amount_eur"] = round(float(_due), 2)
@@ -7610,6 +7667,28 @@ def api_optimize():
                 "error": "Invalid or already-used payment token.",
                 "error_code": "invalid_payment",
             }), 402
+
+    # ----- Quota mensile voci STANDARD sul percorso auto_generate -----
+    # run_optimization chiama run_generation direttamente: senza questo gate
+    # l'ottimizzazione AI gratuita (sotto ABM_LLM_FREE_THRESHOLD_EUR) era un
+    # aggiramento di quota e tetto duro di /api/generate. Esente, come li',
+    # il job premium o pagato (`is_premium_job`): l'ottimizzazione AI pagata
+    # sblocca le voci standard su questo job anche oltre quota e cap. Per
+    # questo il gate sta DOPO il ramo di pagamento standalone, che posa
+    # `payment_token` sul job: sul ramo gratuito nulla e' stato ancora
+    # incassato, sul ramo pagato il gate non si applica, quindi un rifiuto
+    # qui non lascia mai un pagamento consumato.
+    _ftq_charge = None
+    _ftq_voice = data.get("voice", "it-IT-IsabellaNeural")
+    if (auto_generate
+            and not (_is_premium_voice(_ftq_voice) or generation_engine.is_premium_job(job))):
+        _ftq_resp, _ftq_charge = _free_tts_quota_gate(
+            job_id, job, data, _ftq_voice,
+            selected_chars_total if info is not None else 0,
+            client_id, job.get("client_ip", ""), _release_opt_claim,
+            batch_email=(email if batch else ""))
+        if _ftq_resp is not None:
+            return _ftq_resp
 
     def _combined_tts_estimate(engine, chs, *args, **kwargs):
         # Stima TTS dei tre rami combinati qui sotto, in un punto solo (il ramo
@@ -7798,6 +7877,7 @@ def api_optimize():
             }
             _note_acquisition(job)
             job["payment_token"] = _combined_token
+            _note_new_payment(job)
             job["payment_type"] = _consumed_method
             job["payment_email"] = _consumed_email
             job["payment_amount_eur"] = _expected_total
@@ -7955,6 +8035,7 @@ def api_optimize():
             }
             _note_acquisition(job)
             job["payment_token"] = _combined_token_vox
+            _note_new_payment(job)
             job["payment_type"] = _consumed_method_vox
             job["payment_email"] = _consumed_email_vox
             job["payment_amount_eur"] = _expected_total_vox
@@ -8019,6 +8100,13 @@ def api_optimize():
             pending_jobs.register(job_id, "optimize", _build_job_descriptor(job, "optimize"))
         except Exception as _e:
             print(f"[{job_id}] pending_jobs.register (optimize) failed (non-fatal): {_e}", flush=True)
+
+    # Quota voci standard: consumo all'accettazione, quando il thread e'
+    # certo di partire (nessun return da qui). Lo storno passa dal
+    # riferimento sul job: errore -> _set_job_status, annullamento prima
+    # della generazione -> run_optimization.
+    _free_tts_quota_consume(job_id, job, _ftq_charge, client_id,
+                            job.get("client_ip", ""), _ftq_voice)
 
     thread = threading.Thread(
         target=run_optimization, args=(job_id, chapters_to_optimize), daemon=True
@@ -8259,6 +8347,7 @@ def api_translate():
             if _claimed_pay is not None:
                 _save_payments()
                 job["payment_token"] = payment_token
+                _note_new_payment(job)
                 job["payment_type"] = "paypal"
                 job["payment_email"] = _claimed_pay.get("email", "")
                 job["payment_amount_eur"] = _claimed_pay.get("amount_eur", 0)
@@ -8275,6 +8364,7 @@ def api_translate():
                     _release_claim()
                     return jsonify({"error": f"Voucher not spendable: {_ve}"}), 402
                 job["payment_token"] = payment_token
+                _note_new_payment(job)
                 job["payment_type"] = "voucher"
                 job["payment_email"] = v.get("email", "")
                 job["payment_amount_eur"] = round(float(est["due_eur"]), 2)
@@ -8301,6 +8391,7 @@ def api_translate():
                     _tok, job_id=job_id, reason="translate_free_settle")
                 if _settled:
                     job["payment_token"] = _tok
+                    _note_new_payment(job)
                     job["payment_type"] = "paypal"
                     job["payment_email"] = _settled.get("email", "")
                     job["payment_amount_eur"] = _settled.get("amount_eur", 0)

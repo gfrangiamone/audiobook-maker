@@ -438,6 +438,29 @@ def _job_id_for(job):
     return None
 
 
+def _refund_free_tts_quota(job, reason):
+    """Storna la quota voci standard addebitata al job, se ce n'e' una.
+
+    Consuma il riferimento (client, chiave, email) posato al consume da
+    /api/generate o /api/optimize, quindi lo storno avviene al massimo una
+    volta per addebito.
+    """
+    ref = job.pop("_free_tts_quota_ref", None) if isinstance(job, dict) else None
+    if not ref:
+        return
+    try:
+        # 3 elementi dalla v3.67: il terzo e' l'email del gate, da
+        # stornare anche sul contatore del cap. Descrittori vecchi
+        # (2 elementi) restano validi.
+        mail = ref[2] if len(ref) > 2 else ""
+        n = free_tts_quota.refund(ref[0], ref[1], email=mail)
+        if n:
+            print(f"[{ref[1]}] free TTS quota refunded: -{n:,} chars "
+                  f"({reason})", flush=True)
+    except Exception as err:
+        print(f"free_tts_quota refund failed (non-fatal): {err}", flush=True)
+
+
 def _set_job_status(job, status):
     """Thread-safe job status update.
 
@@ -463,19 +486,10 @@ def _set_job_status(job, status):
     # lo storno avviene solo su errore server (nulla prodotto). Cancellazione
     # utente e consegne (anche parziali) restano addebitate.
     if status in _TERMINAL_STATUSES and isinstance(job, dict):
-        _ftq_ref = job.pop("_free_tts_quota_ref", None)
-        if status == "error" and _ftq_ref:
-            try:
-                # 3 elementi dalla v3.67: il terzo e' l'email del gate, da
-                # stornare anche sul contatore del cap. Descrittori vecchi
-                # (2 elementi) restano validi.
-                _ftq_mail = _ftq_ref[2] if len(_ftq_ref) > 2 else ""
-                _n = free_tts_quota.refund(_ftq_ref[0], _ftq_ref[1], email=_ftq_mail)
-                if _n:
-                    print(f"[{_ftq_ref[1]}] free TTS quota refunded: -{_n:,} chars "
-                          f"(server error)", flush=True)
-            except Exception as _ftq_err:
-                print(f"free_tts_quota refund failed (non-fatal): {_ftq_err}", flush=True)
+        if status == "error":
+            _refund_free_tts_quota(job, "server error")
+        else:
+            job.pop("_free_tts_quota_ref", None)
 
     # Telemetria di carico: esito e durata della generazione TTS. Il marker
     # `_lm_gen_t0` viene posato da run_generation e consumato qui con pop(),
@@ -3031,6 +3045,13 @@ def _refund_gemini_payment(job_id, job, reason, retained_eur: float = 0.0,
     if llm_eur > 0 and method in ("voucher", "paypal"):
         job["refund_llm_eur"] = llm_eur
         _mark_optimization_refunded(job_id, llm_eur, reason)
+    # Restituito per intero (niente trattenuto, quota AI resa o assente): il
+    # job non e' piu' pagato. Col cancel volontario la quota AI resta
+    # incassata, e con essa il diritto alle voci standard su questo job.
+    _meta_llm = float(payment_meta.get("llm_eur", 0) or 0)
+    if (method in ("voucher", "paypal") and float(retained_eur or 0.0) <= 0
+            and (include_llm or _meta_llm <= 0)):
+        _mark_payment_refunded(job, tok)
     return result
 
 
@@ -3232,6 +3253,7 @@ def _refund_job_payment(job_id, job, reason="error"):
     # non duplicare il rimborso.
     if payment.has_refund_for_job(job_id, job.get("payment_token", "")):
         job["refund_done"] = True
+        _mark_payment_refunded(job, job.get("payment_token", ""))
         print(f"[{job_id}] Refund skipped: persistent refund trace already exists (reason={reason})")
         return
     kind_label = "traduzione" if job.get("tr_params") else "ottimizzazione AI"
@@ -3251,6 +3273,7 @@ def _refund_job_payment(job_id, job, reason="error"):
                 reason=f"Rimborso automatico {kind_label} {reason}",
             )
             job["refund_done"] = True
+            _mark_payment_refunded(job, payment_token)
             _log_activity(job_id, job.get("original_filename", ""), "VOUCHER_REFUND",
                           job.get("client_id", ""), "", "", "")
             print(f"[{job_id}] Voucher {payment_token} refunded {paid_amount:.2f} EUR (reason={reason})")
@@ -3278,6 +3301,7 @@ def _refund_job_payment(job_id, job, reason="error"):
             )
             job["refund_voucher_code"] = code
             job["refund_done"] = True
+            _mark_payment_refunded(job, payment_token)
             _log_activity(job_id, job.get("original_filename", ""), "VOUCHER_ISSUED",
                           job.get("client_id", ""), "", "", "")
             print(f"[{job_id}] Voucher issued: {payment.mask_code(code)} ({bonus_amount:.2f} EUR) -> {payment_email} (reason={reason})")
@@ -3629,6 +3653,10 @@ def run_optimization(job_id, selected_chapters=None):
         _set_job_status(job, "analyzed")
         job["opt_progress_message"] = OPT_MSG_CANCELLED
         print(f"[{job_id}] LLM optimization cancelled")
+        # Quota voci standard addebitata da /api/optimize (auto_generate):
+        # annullato prima della generazione, nessun audio prodotto -> storno.
+        # "analyzed" non e' terminale, quindi _set_job_status non lo fa.
+        _refund_free_tts_quota(job, "optimization cancelled before generation")
         _log_activity(job_id, job.get("original_filename", ""), "OPT_CANCEL",
                       job.get("client_id", ""), job.get("client_ip", ""),
                       "", job.get("browser_lang", ""))
@@ -6776,22 +6804,50 @@ def is_premium_job(job):
     Definizione unica, condivisa da priorita' di assembly e telemetria di
     carico: due criteri divergenti renderebbero i grafici free/premium
     incoerenti con le decisioni effettive della coda.
+
+    Un pagamento restituito per intero non conta (`_mark_payment_refunded`):
+    pagare un'ottimizzazione AI, annullarla e farsela rimborsare lasciava il
+    job "pagato", quindi esente per sempre da quota e tetto delle voci
+    standard, dal tetto di generazioni contemporanee e dalla moderazione
+    anti-abuso. Un nuovo pagamento sullo stesso job torna a valere.
     """
     if not isinstance(job, dict):
         return False
     voice = (job.get("voice") or job.get("opt_voice") or "").strip()
     if _is_premium_voice(voice):
         return True
-    if (job.get("payment_token") or "").strip():
-        return True
-    try:
-        if float(job.get("payment_amount_eur") or 0) > 0:
+    # Tasca a campi (ottimizzazione AI, traduzione, flussi combinati):
+    # il rimborso la marca con `refund_done`.
+    if not job.get("refund_done"):
+        if (job.get("payment_token") or "").strip():
             return True
-    except (TypeError, ValueError):
-        pass
-    if (job.get("payment") or {}).get("token"):
+        try:
+            if float(job.get("payment_amount_eur") or 0) > 0:
+                return True
+        except (TypeError, ValueError):
+            pass
+    # Tasca dict (TTS premium, flussi combinati): rimborso integrale -> "refunded".
+    pay = job.get("payment") or {}
+    if pay.get("token") and not pay.get("refunded"):
         return True
     return False
+
+
+def _mark_payment_refunded(job, token):
+    """Il pagamento `token` del job e' stato restituito per intero.
+
+    Da qui non rende piu' il job PREMIUM (vedi `is_premium_job`). Marca
+    entrambe le tasche che lo portano, perche' i flussi combinati lo scrivono
+    in tutte e due. Un rimborso parziale (quota trattenuta sul cancel, quota
+    AI non resa) NON passa di qui: quel pagamento resta incassato.
+    """
+    if not isinstance(job, dict) or not token:
+        return
+    if (job.get("payment_token") or "").strip() == token:
+        job["refund_done"] = True
+    pay = job.get("payment")
+    if isinstance(pay, dict) and pay.get("token") == token:
+        pay["refunded"] = True
 
 
 def _wait_gen_slot(job, job_id, emit_progress=None):
