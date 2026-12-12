@@ -59,3 +59,15 @@ def test_traduzione_mai_detta_gratuita():
     # Dal 25/11/2026 (b30f0f1) ogni traduzione paga almeno il minimo.
     for lang in QUERIES:
         assert not re.search(r"gratuit|gratis", seo_i18n.SEO_TEXT[lang]["faq_translate_a"].lower()), lang
+
+
+# Dalla v3.216.0 le tonde si leggono e le quadre no: le guide PDF dicevano
+# che il testo "tra parentesi" non si legge.
+QUADRE = {"it": "parentesi quadre", "en": "square brackets", "de": "eckigen Klammern",
+          "fr": "entre crochets", "es": "entre corchetes", "zh": "方括号", "hi": "वर्गाकार कोष्ठक"}
+
+
+@pytest.mark.parametrize("lang", sorted(QUADRE))
+def test_guida_pdf_parentesi_quadre_non_lette(lang):
+    html = (ROOT / "content" / "guides" / "pdf-to-audiobook" / f"{lang}.html").read_text(encoding="utf-8")
+    assert QUADRE[lang] in html, lang
