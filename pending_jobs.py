@@ -158,6 +158,12 @@ def is_active(job_id: str) -> bool:
     return rec is not None and rec.get("state") != "failed"
 
 
+def active(job_id: str) -> dict | None:
+    """Descrittore non 'failed' del job, o None."""
+    rec = _require().get(job_id)
+    return rec if rec is not None and rec.get("state") != "failed" else None
+
+
 def orphans() -> list[dict]:
     """Descrittori da recuperare: tutti tranne quelli marcati 'failed'."""
     return [r for r in _require().all(include_archived=True) if r.get("state") != "failed"]

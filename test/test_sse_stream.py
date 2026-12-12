@@ -31,7 +31,7 @@ def test_sse_stream_heartbeat_terminal_and_missing_job(monkeypatch, sleeps):
 
 def test_progress_routes_build_and_terminate(monkeypatch):
     app.app.config["TESTING"] = True
-    monkeypatch.setattr(app, "_check_job_owner", lambda jid: (app.jobs.get(jid), None, None))
+    monkeypatch.setattr(app, "_check_job_owner", lambda jid, **k: (app.jobs.get(jid), None, None))
     monkeypatch.setattr(app.time, "sleep", lambda s: None)
     monkeypatch.setattr(app, "jobs", {
         "opt": {"status": "optimized", "opt_progress_current": 3, "opt_progress_total": 3},

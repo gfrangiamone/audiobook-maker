@@ -57,8 +57,11 @@ def test_sse_listeners_reconnect(name):
 @pytest.mark.parametrize("name", ["_listenOptProgressWiz", "listenProgress"])
 def test_wizard_sse_retries_are_bounded(name):
     fn = _extract_fn(name)
-    assert "maxRetries" in fn, "%s non ha un tetto ai ritentativi" % name
+    assert "_sseRetryDelay(st,state)" in fn, "%s non usa la politica comune" % name
+    assert "_sseJobState(" in fn, "%s non chiede lo stato del job" % name
     assert "setTimeout(connect" in fn, "%s non riconnette con backoff" % name
+    delay = _extract_fn("_sseRetryDelay")
+    assert "SSE_MAX_RETRIES" in delay and "SSE_RECOVER_MAX_MS" in delay
 
 
 def test_opt_listener_warns_when_retries_exhausted():

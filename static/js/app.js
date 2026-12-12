@@ -4725,8 +4725,7 @@ function _listenOptProgressWiz(){
   // Retry sulla caduta dello stream: senza, la prima interruzione di rete
   // congelava la pagina a 0% per sempre (barra ferma, nessun errore visibile)
   // mentre il job proseguiva lato server. Stessa politica di listenProgress().
-  var retries=0;
-  var maxRetries=5;
+  var st=_sseRetryState();
   var finished=false;   // stato terminale raggiunto: non riconnettere
   _ensureEmailAreaVisible();
   _updateGenNoticeWarning();
@@ -4734,7 +4733,7 @@ function _listenOptProgressWiz(){
   function connect(){
   var es=new EventSource('/api/optimize_progress/'+myJobId);
   es.onmessage=function(ev){
-    retries=0;
+    _sseRetryReset(st);
     var d=JSON.parse(ev.data);
     if(d.status==='error'){
       finished=true;es.close();_hideJobRunningModal(true,myJobId);_setCancelButtonMode('gen');showPErr(d.error||'Optimization error');unlockUI();return;
@@ -4824,11 +4823,15 @@ function _listenOptProgressWiz(){
   es.onerror=function(){
     es.close();
     if(finished)return;
-    if(retries<maxRetries){retries++;setTimeout(connect,retries*2000);return}
-    // Esauriti i tentativi: il job prosegue lato server (e con l'email
-    // registrata la consegna e' garantita), ma questa pagina non ha piu' un
-    // canale di avanzamento. Dirlo, invece di restare muti a 0%.
-    showPErr(t('sse_lost')||'Connection to the server was lost. Reload the page to see the progress: processing continues anyway.');
+    _sseJobState('/api/optimize_progress/'+myJobId).then(function(state){
+      if(finished)return;
+      var wait=_sseRetryDelay(st,state);
+      if(wait){setTimeout(connect,wait);return}
+      // Esauriti i tentativi: il job prosegue lato server (e con l'email
+      // registrata la consegna e' garantita), ma questa pagina non ha piu' un
+      // canale di avanzamento. Dirlo, invece di restare muti a 0%.
+      showPErr(t('sse_lost')||'Connection to the server was lost. Reload the page to see the progress: processing continues anyway.');
+    });
   };
   }
   connect();
@@ -5381,8 +5384,7 @@ function openTransferQrModal(holderId){
 }
 
 function listenProgress(){
-  let retries=0;
-  const maxRetries=5;
+  const st=_sseRetryState();
   const myJobId=jobId;
   _ensureEmailAreaVisible();
   _updateGenNoticeWarning();
@@ -5390,7 +5392,7 @@ function listenProgress(){
   function connect(){
     const es=new EventSource('/api/progress/'+myJobId+'?lang='+encodeURIComponent(cl||'en'));
     es.onmessage=ev=>{
-      retries=0;
+      _sseRetryReset(st);
       const d=JSON.parse(ev.data);
       if(d.status==='error'){
         es.close();
@@ -5609,10 +5611,11 @@ function listenProgress(){
     es.onerror=()=>{
       es.close();
       if(!generating)return;
-      _progressJobGone(myJobId).then(gone=>{
+      _sseJobState('/api/progress/'+myJobId+'?lang='+encodeURIComponent(cl||'en')).then(state=>{
         if(!generating||myJobId!==jobId)return;
-        if(gone){_stopProgressJobGone(myJobId);return}
-        if(retries<maxRetries){retries++;setTimeout(connect,retries*2000);return}
+        if(state==='gone'){_stopProgressJobGone(myJobId);return}
+        const wait=_sseRetryDelay(st,state);
+        if(wait){setTimeout(connect,wait);return}
         showPErr(t('sse_lost')||'Connection to the server was lost. Reload the page to see the progress: processing continues anyway.');
       });
     };
@@ -5622,13 +5625,39 @@ function listenProgress(){
 
 // EventSource non espone lo status HTTP: lo chiede una fetch, interrotta
 // appena arrivano gli header perche' su un job vivo la risposta e' uno stream.
-async function _progressJobGone(id){
+// 'gone' = 404, il job non c'e' piu'; 'recovering' = servizio in riavvio
+// (502/504 di nginx a processo fermo, 503 job_recovering finche' il recovery
+// non rilancia il job); '' = altro, o rete assente.
+async function _sseJobState(url){
   const ctl=(typeof AbortController==='function')?new AbortController():null;
   try{
-    const r=await fetch('/api/progress/'+id+'?lang='+encodeURIComponent(cl||'en'),{cache:'no-store',signal:ctl?ctl.signal:undefined});
+    const r=await fetch(url,{cache:'no-store',signal:ctl?ctl.signal:undefined});
     if(ctl)ctl.abort();
-    return r.status===404;
-  }catch(e){return false}
+    if(r.status===404)return 'gone';
+    if(r.status===502||r.status===503||r.status===504)return 'recovering';
+    return '';
+  }catch(e){return ''}
+}
+
+// Ritentativi di uno stream di avanzamento caduto. Dopo un deploy il job
+// torna in memoria solo quando il recovery lo rilancia, anche minuti dopo
+// con molti job in coda: in quello stato si insiste fino a
+// SSE_RECOVER_MAX_MS (il 12/12/2026 la pagina si arrendeva in 30 s mentre
+// il job ripartiva dopo 2 minuti). Per gli altri errori, SSE_MAX_RETRIES
+// tentativi con attesa crescente.
+const SSE_MAX_RETRIES=5;
+const SSE_RECOVER_MAX_MS=10*60*1000;
+const SSE_RECOVER_WAIT_MS=5000;
+function _sseRetryState(){return {retries:0,recoverSince:null}}
+function _sseRetryReset(st){st.retries=0;st.recoverSince=null}
+// Attesa in ms prima di riconnettere, 0 = arrendersi.
+function _sseRetryDelay(st,state){
+  if(state==='recovering'){
+    if(st.recoverSince===null)st.recoverSince=Date.now();
+    return (Date.now()-st.recoverSince<SSE_RECOVER_MAX_MS)?SSE_RECOVER_WAIT_MS:0;
+  }
+  if(st.retries<SSE_MAX_RETRIES){st.retries++;return st.retries*2000}
+  return 0;
 }
 
 function _stopProgressJobGone(id){

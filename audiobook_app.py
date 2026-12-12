@@ -1376,8 +1376,13 @@ def _new_job_id():
             return jid
 
 
-def _check_job_owner(job_id):
+def _check_job_owner(job_id, recovering_ok=False):
     """Validate that the calling client owns the requested job.
+
+    `recovering_ok`: per le pagine di avanzamento. Un job non ancora in
+    memoria ma che il recovery sta per rilanciare (riavvio del servizio)
+    risponde 503 `job_recovering` invece di 404: la SPA aspetta invece di
+    dichiararlo perso.
 
     Returns (job, error_response, status_code). On success error_response is None
     and the caller may use `job`. On failure caller must `return error_response, status_code`.
@@ -1391,6 +1396,9 @@ def _check_job_owner(job_id):
     fa polling di /api/job_status/<job_id> per mostrare la % delle conversioni in corso.
     """
     if job_id not in jobs:
+        if recovering_ok and recovery.is_recovering(job_id, _get_client_id()):
+            return None, jsonify({"error": "Job recovering",
+                                  "error_code": "job_recovering"}), 503
         # error_code: la SPA distingue il job sparito (restart, pulizia) da un
         # errore di pagamento e chiede di ricaricare il file.
         return None, jsonify({"error": "Job not found", "error_code": "job_not_found"}), 404
@@ -5842,7 +5850,7 @@ def _sse_stream(job_id, build, *, sleep_sec=2.0):
 @app.route("/api/progress/<job_id>")
 def api_progress(job_id):
     # Ownership check fuori dallo stream (la `request` non è disponibile dentro il generator).
-    _job_pre, _err_pre, _sc_pre = _check_job_owner(job_id)
+    _job_pre, _err_pre, _sc_pre = _check_job_owner(job_id, recovering_ok=True)
     if _err_pre is not None:
         return _err_pre, _sc_pre
     # Lingua UI per il blocco dettagli localizzato del payload done (catturata
@@ -8047,7 +8055,7 @@ def api_optimize():
 @app.route("/api/optimize_progress/<job_id>")
 def api_optimize_progress(job_id):
     """SSE endpoint for LLM optimization progress."""
-    _job_pre, _err_pre, _sc_pre = _check_job_owner(job_id)
+    _job_pre, _err_pre, _sc_pre = _check_job_owner(job_id, recovering_ok=True)
     if _err_pre is not None:
         return _err_pre, _sc_pre
     def _build(job):

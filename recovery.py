@@ -265,6 +265,24 @@ def resumable_job_ids():
             if r.get("id") and r.get("phase") != "translate" and _descriptor_payment(r)}
 
 
+def is_recovering(job_id, client_id):
+    """True se il job non e' (ancora) in memoria ma ha un descrittore attivo
+    di questo client: dopo un riavvio il recovery lo rilancia, anche minuti
+    dopo con molti job in coda. Le pagine di avanzamento rispondono 503 e
+    la SPA aspetta invece di dichiarare il job perso (12/12/2026)."""
+    if not client_id:
+        return False
+    with _jobs_lock:
+        if job_id in _jobs():
+            return False
+    try:
+        rec = pending_jobs.active(job_id)
+    except Exception as e:
+        print(f"[recover] {job_id}: descrittore illeggibile: {e}")
+        return False
+    return bool(rec) and rec.get("phase") != "translate" and rec.get("client_id") == client_id
+
+
 def _reenqueue_orphan(job_id, rec):
     """Ricostruisce il job dal descrittore e rilancia il thread appropriato.
     Riusa l'.abm ottimizzato se presente (salta l'LLM)."""

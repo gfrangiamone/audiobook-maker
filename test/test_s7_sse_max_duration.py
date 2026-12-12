@@ -88,11 +88,11 @@ def test_progress_page_reports_a_vanished_job():
         js = f.read()
     start = js.index("function listenProgress(){")
     body = js[start:js.index("\nfunction ", start + 10)]
-    assert "_progressJobGone(myJobId)" in body
-    assert "_stopProgressJobGone(myJobId)" in body
+    assert "_sseJobState('/api/progress/'+myJobId" in body
+    assert "state==='gone'){_stopProgressJobGone(myJobId)" in body
     assert "t('sse_lost')" in body
-    assert "async function _progressJobGone(id)" in js
-    assert "r.status===404" in js[js.index("async function _progressJobGone(id)"):]
+    assert "async function _sseJobState(url)" in js
+    assert "r.status===404)return 'gone'" in js[js.index("async function _sseJobState(url)"):]
     with open(os.path.join(root, "templates", "_fragments", "i18n_data.js"), encoding="utf-8") as f:
         i18n = f.read()
     for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
