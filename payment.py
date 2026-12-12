@@ -1012,7 +1012,7 @@ def paid_job_ids() -> set:
     return ids
 
 
-def _recover_orphaned_voucher_charges(jobs):
+def _recover_orphaned_voucher_charges(jobs, resumable=()):
     """Recovery all'avvio: cerca addebiti voucher recenti (ultime 2 ore) il cui
     job_id non e ne in memoria (``jobs``) ne tra quelli completati con successo
     (verificato via ``_is_paid_job_done`` sul nuovo store unificato
@@ -1021,6 +1021,11 @@ def _recover_orphaned_voucher_charges(jobs):
     pagamento: il voucher era gia stato addebitato ma il job non e mai
     terminato.
     Ri-accredita automaticamente l'importo sul voucher.
+
+    ``resumable``: job che il recovery di questo avvio rilancia col proprio
+    pagamento (``recovery.resumable_job_ids``). Non si toccano: il rimborso,
+    se il job poi fallisce, lo fa il recovery. Riaccreditarli qui regalava il
+    lavoro rifatto (GJKFsT4Qwx3zjLbu64Ppdg, 12/12/2026).
     """
     cutoff = time.time() - 2 * 3600  # ultime 2 ore
     recovered = 0
@@ -1044,6 +1049,8 @@ def _recover_orphaned_voucher_charges(jobs):
                 continue
             # Se il job e ancora in memoria  ->  non rimborsare (non dovrebbe accadere al restart)
             if use_job_id in jobs:
+                continue
+            if use_job_id in resumable:
                 continue
             # Verifica che non sia gia stato rimborsato (cerca refund con stesso job_id)
             already_refunded = any(

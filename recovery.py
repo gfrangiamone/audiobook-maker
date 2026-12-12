@@ -227,6 +227,44 @@ def _recovery_generate_gate(job_id, rec, info):
     return out
 
 
+def _descriptor_payment(rec):
+    """Pagamento del descrittore nella forma di job["payment"] (token, method,
+    total_eur/llm_eur), o None. Il pagamento della sola ottimizzazione non sta
+    in rec["payment"] ma nei campi payment_* (descrittori dal 12/12/2026), e
+    conta solo in fase 'optimize': in fase 'generate' l'ottimizzazione e' gia'
+    consegnata e un errore del TTS non la rende."""
+    pay = rec.get("payment")
+    if isinstance(pay, dict) and (pay.get("token") or pay.get("total_eur")):
+        return pay
+    if rec.get("phase") != "optimize":
+        return None
+    tok = (rec.get("payment_token") or "").strip()
+    try:
+        amt = float(rec.get("payment_amount_eur") or 0)
+    except (TypeError, ValueError):
+        amt = 0.0
+    if tok and amt > 0:
+        return {"token": tok, "method": rec.get("payment_type", ""), "llm_eur": amt}
+    return None
+
+
+def resumable_job_ids():
+    """Job che il recovery di questo avvio rilancera' sapendo il proprio
+    pagamento: chi lo rimborsa, se fallisce, e' il recovery
+    (`_orphan_fallback`), non il riaccredito dei buoni all'avvio. Le
+    traduzioni non ripartono mai; i descrittori senza pagamento (scritti prima
+    del 12/12/2026) restano al riaccredito come prima."""
+    if not env_bool("ABM_RECOVER_ENABLED", True):
+        return set()
+    try:
+        recs = pending_jobs.orphans()
+    except Exception as e:
+        print(f"[recover] descrittori illeggibili, nessun job escluso dal riaccredito: {e}")
+        return set()
+    return {r.get("id") for r in recs
+            if r.get("id") and r.get("phase") != "translate" and _descriptor_payment(r)}
+
+
 def _reenqueue_orphan(job_id, rec):
     """Ricostruisce il job dal descrittore e rilancia il thread appropriato.
     Riusa l'.abm ottimizzato se presente (salta l'LLM)."""
@@ -279,8 +317,7 @@ def _reenqueue_orphan(job_id, rec):
         else:
             _gate = _recovery_generate_gate(job_id, rec, info)
     except _RecoveryRejected as e:
-        _pay = rec.get("payment") or {}
-        if isinstance(_pay, dict) and (_pay.get("token") or _pay.get("total_eur")):
+        if _descriptor_payment(rec):
             # Pagato ma non eseguibile alle condizioni originali: policy
             # "non recuperabile" (rimborso + email interrotto + failed).
             print(f"[recover] {job_id}: {e} -> job pagato, fallback interrotto.")
@@ -332,6 +369,12 @@ def _reenqueue_orphan(job_id, rec):
         "gen_owner_cid": rec.get("client_id", ""),
         "client_ip": rec.get("client_ip", ""),
         "payment": rec.get("payment"),
+        # Pagamento della sola ottimizzazione: a fine run segna il job come
+        # pagato e concluso, su errore o cancel lo rimborsa _refund_job_payment.
+        "payment_token": rec.get("payment_token", ""),
+        "payment_type": rec.get("payment_type", ""),
+        "payment_email": rec.get("payment_email", ""),
+        "payment_amount_eur": rec.get("payment_amount_eur", 0),
         "ai_optimized": bool(rec.get("ai_optimized")) or use_abm,
         "adopted_abm_path": adopted_path,
         "recovered": True,
@@ -412,7 +455,7 @@ def _send_interrupted_email(rec, refund_code=None):
     email = rec.get("notify_email", "")
     if not email or not _smtp_available():
         return
-    _pay = rec.get("payment") or {}
+    _pay = _descriptor_payment(rec) or {}
     amt = round(float(_pay.get("total_eur", 0) or 0)
                 + float(_pay.get("llm_eur", 0) or 0), 2)
     title = rec.get("original_filename", "") or "Audiobook"
@@ -478,7 +521,7 @@ def _orphan_fallback(job_id, rec):
             except Exception:
                 pass
         return
-    job_like = {"payment": rec.get("payment"),
+    job_like = {"payment": _descriptor_payment(rec),
                 "client_id": rec.get("client_id", ""),
                 "client_ip": rec.get("client_ip", "")}
     refund_code = _refund_payment_on_orphan(job_id, job_like, "recover_failed")
@@ -548,4 +591,8 @@ def _recover_orphan_jobs():
                 print(f"[recover] {job_id}: re-enqueued (tentativo {attempts})")
         except Exception as e:
             print(f"[recover] {job_id}: re-enqueue fallito (tentativo {attempts}): {e}")
+            # Un job pagato e' escluso dal riaccredito dei buoni all'avvio
+            # (resumable_job_ids): se non riparte, il rimborso tocca a noi.
+            if _descriptor_payment(rec):
+                _orphan_fallback(job_id, rec)
         time.sleep(2)  # throttle anti-spike se molti orfani

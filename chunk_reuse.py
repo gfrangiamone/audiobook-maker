@@ -22,6 +22,9 @@ chunk su 1262). Con gli stessi parametri di sintesi, i chunk il cui testo
 coincide con quello di un chunk del piano precedente si spostano sul nuovo
 indice; tutti gli altri file del piano vecchio si cancellano, perche' un
 secondo restart non li prenda per audio del piano nuovo.
+
+In fondo al modulo, lo stesso riuso per l'ottimizzazione AI: il testo
+ottimizzato di ogni capitolo, riusato al giro dopo un restart.
 """
 from __future__ import annotations
 
@@ -600,3 +603,59 @@ def _voxcpm_reusable_indices(work_dir, total_chunks: int, ext: str,
                for i in indici[1:]):
             out.update(indici)
     return out
+
+
+# ----------------------------------------------------------------------
+# Riuso dei capitoli gia' ottimizzati dal LLM (resume dell'ottimizzazione)
+#
+# Il 12/12/2026 alle 09:33 un deploy ha interrotto l'ottimizzazione di
+# GJKFsT4Qwx3zjLbu64Ppdg al capitolo 66 di 70: il recovery l'ha rifatta dal
+# capitolo 1, un quarto d'ora di LLM pagato due volte. Ogni capitolo
+# ottimizzato si salva nella cartella del job; al giro dopo si riusa se il
+# testo di partenza, la lingua e il prompt coincidono. A ottimizzazione
+# finita la cartella si cancella: serve solo a un run interrotto.
+# ----------------------------------------------------------------------
+OPT_CHAPTERS_DIR = ".opt_chapters"
+
+
+def _opt_dir(work_dir) -> str:
+    return os.path.join(str(work_dir), OPT_CHAPTERS_DIR)
+
+
+def _opt_key(src_text, lang, prompt) -> str:
+    h = hashlib.sha256()
+    for part in (lang or "", prompt or "", src_text or ""):
+        h.update(part.encode("utf-8"))
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def load_optimized_chapter(work_dir, ch_idx, src_text, lang, prompt):
+    """Testo ottimizzato salvato per il capitolo `ch_idx`, o None se manca o
+    se e' stato prodotto da un testo, una lingua o un prompt diversi."""
+    if work_dir is None:
+        return None
+    rec = load_json(os.path.join(_opt_dir(work_dir), f"{int(ch_idx)}.json"), dict)
+    text = rec.get("text")
+    if rec.get("key") != _opt_key(src_text, lang, prompt) or not isinstance(text, str) or not text.strip():
+        return None
+    return text
+
+
+def save_optimized_chapter(work_dir, ch_idx, src_text, lang, prompt, text) -> bool:
+    """Salva il testo ottimizzato del capitolo. Non solleva: il riuso e'
+    best-effort, un disco che rifiuta non ferma l'ottimizzazione."""
+    if work_dir is None:
+        return False
+    try:
+        os.makedirs(_opt_dir(work_dir), exist_ok=True)
+    except OSError:
+        return False
+    return write_json_safe(os.path.join(_opt_dir(work_dir), f"{int(ch_idx)}.json"),
+                           {"key": _opt_key(src_text, lang, prompt), "text": text})
+
+
+def clear_optimized_chapters(work_dir) -> None:
+    if work_dir is None:
+        return
+    shutil.rmtree(_opt_dir(work_dir), ignore_errors=True)

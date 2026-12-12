@@ -3377,6 +3377,8 @@ def run_optimization(job_id, selected_chapters=None):
         job["opt_elapsed_seconds"] = round(time.time() - start_time)
         job["opt_progress_ts"] = time.time()
 
+    opt_work_dir = (_upload_dir / job_id) if _upload_dir is not None else None
+    reused_chapters = 0
     try:
         for i, ch in enumerate(chapters_to_opt):
             if job.get("opt_cancelled"):
@@ -3399,9 +3401,19 @@ def run_optimization(job_id, selected_chapters=None):
             job["opt_current_chapter_chars"] = ch_input_chars
             job["opt_streamed_chars"] = 0
 
-            optimized_text = _optimize_chapter_text(
-                ch.text, chapter_num=i+1, total_chapters=total_chapters, job=job
-            )
+            # Capitolo gia' ottimizzato da un run interrotto (restart): si
+            # riusa invece di ripagare il LLM.
+            src_text = ch.text
+            optimized_text = chunk_reuse.load_optimized_chapter(
+                opt_work_dir, ch.index, src_text, lang, prompt)
+            if optimized_text is not None:
+                reused_chapters += 1
+            else:
+                optimized_text = _optimize_chapter_text(
+                    src_text, chapter_num=i+1, total_chapters=total_chapters, job=job
+                )
+                chunk_reuse.save_optimized_chapter(
+                    opt_work_dir, ch.index, src_text, lang, prompt, optimized_text)
             # Update chapter text with optimized version
             ch.text = optimized_text
             ch.word_count = len(optimized_text.split())
@@ -3420,6 +3432,10 @@ def run_optimization(job_id, selected_chapters=None):
                     pass
 
         info.recompute_totals()
+        chunk_reuse.clear_optimized_chapters(opt_work_dir)
+        if reused_chapters:
+            print(f"[{job_id}] LLM optimization: {reused_chapters}/{total_chapters} "
+                  f"capitoli riusati dal run interrotto")
 
         total_elapsed = time.time() - start_time
         job["opt_progress_current"] = total_chapters

@@ -1708,6 +1708,13 @@ def _build_job_descriptor(job, phase):
         "client_id": job.get("client_id", ""),
         "client_ip": job.get("client_ip", ""),
         "payment": job.get("payment"),
+        # Pagamento della sola ottimizzazione (non sta in job["payment"]):
+        # senza, il recovery rifaceva il job gratis e l'avvio riaccreditava
+        # il buono (GJKFsT4Qwx3zjLbu64Ppdg, 12/12/2026).
+        "payment_token": job.get("payment_token", ""),
+        "payment_type": job.get("payment_type", ""),
+        "payment_email": job.get("payment_email", ""),
+        "payment_amount_eur": job.get("payment_amount_eur", 0),
     }
 
 
@@ -8804,7 +8811,7 @@ _load_payments()
 _load_vouchers()
 payment._migrate_paid_opt_to_paid_jobs()
 payment._load_paid_jobs_done()
-payment._recover_orphaned_voucher_charges(jobs)
+payment._recover_orphaned_voucher_charges(jobs, resumable=recovery.resumable_job_ids())
 
 # Load persisted client_id → email mapping for cross-job notification fallback
 _load_client_emails()
