@@ -42,7 +42,7 @@
    ],
    [
     "Posso tradurre un libro in un'altra lingua e crearne l'audiolibro?",
-    "Sì. Audiobook Maker include una funzione integrata di traduzione libri: carica il file EPUB, PDF, TXT o ABM, scegli la lingua di origine e di destinazione e l'AI traduce i capitoli selezionati, con ottimizzazione AI opzionale per una narrazione naturale applicata nello stesso passaggio. Puoi scaricare il libro tradotto (EPUB, TXT o ABM) e poi generare l'audiolibro tradotto direttamente dal risultato, usando una qualsiasi delle voci neurali. La traduzione è gratuita sotto una piccola soglia; i libri più lunghi prevedono un piccolo costo, in base al numero di caratteri, pagabile con voucher o PayPal."
+    "Sì. Audiobook Maker include una funzione integrata di traduzione libri: carica il file EPUB, PDF, TXT o ABM, scegli la lingua di origine e di destinazione e l'AI traduce i capitoli selezionati, con ottimizzazione AI opzionale per una narrazione naturale applicata nello stesso passaggio. Puoi scaricare il libro tradotto (EPUB, TXT o ABM) e poi generare l'audiolibro tradotto direttamente dal risultato, usando una qualsiasi delle voci neurali. La traduzione è un'opzione a pagamento, con un costo contenuto che dipende dal numero di caratteri e compare prima della conferma, pagabile con voucher o PayPal."
    ],
    [
     "È possibile scaricare audiolibri gratuiti creati con questo servizio?",
@@ -145,7 +145,7 @@
    ],
    [
     "Can I translate a book into another language and make an audiobook from it?",
-    "Yes. Audiobook Maker includes an integrated book translation feature: upload your EPUB, PDF, TXT or ABM file, pick the source and target language, and the AI translates the selected chapters — with optional AI optimization for natural narration applied in the same step. You can download the translated book (EPUB, TXT or ABM) and then generate a translated audiobook directly from the result, using any of the neural voices. Translation is free below a small threshold; longer books carry a small fee, based on the number of characters, payable by voucher or PayPal."
+    "Yes. Audiobook Maker includes an integrated book translation feature: upload your EPUB, PDF, TXT or ABM file, pick the source and target language, and the AI translates the selected chapters — with optional AI optimization for natural narration applied in the same step. You can download the translated book (EPUB, TXT or ABM) and then generate a translated audiobook directly from the result, using any of the neural voices. Translation is a paid option, with a small fee based on the number of characters and shown before you confirm, payable by voucher or PayPal."
    ],
    [
     "Can I download free audiobooks made with this service?",
@@ -454,7 +454,7 @@
    ],
    [
     "Kann ich ein Buch in eine andere Sprache übersetzen und daraus ein Hörbuch erstellen?",
-    "Ja. Audiobook Maker enthält eine integrierte Buchübersetzungsfunktion: Laden Sie Ihre EPUB-, PDF-, TXT- oder ABM-Datei hoch, wählen Sie Ausgangs- und Zielsprache, und die KI übersetzt die ausgewählten Kapitel – mit optionaler KI-Optimierung für eine natürliche Erzählung im selben Schritt. Sie können das übersetzte Buch (EPUB, TXT oder ABM) herunterladen und dann direkt aus dem Ergebnis ein übersetztes Hörbuch mit einer beliebigen neuronalen Stimme erzeugen. Die Übersetzung ist unterhalb einer kleinen Schwelle kostenlos; längere Bücher verursachen geringe Kosten, basierend auf der Zeichenzahl, zahlbar per Gutschein oder PayPal."
+    "Ja. Audiobook Maker enthält eine integrierte Buchübersetzungsfunktion: Laden Sie Ihre EPUB-, PDF-, TXT- oder ABM-Datei hoch, wählen Sie Ausgangs- und Zielsprache, und die KI übersetzt die ausgewählten Kapitel – mit optionaler KI-Optimierung für eine natürliche Erzählung im selben Schritt. Sie können das übersetzte Buch (EPUB, TXT oder ABM) herunterladen und dann direkt aus dem Ergebnis ein übersetztes Hörbuch mit einer beliebigen neuronalen Stimme erzeugen. Die Übersetzung ist kostenpflichtig, mit geringen Kosten je nach Zeichenzahl, die vor der Bestätigung angezeigt werden, zahlbar per Gutschein oder PayPal."
    ],
    [
     "Kann ich mit diesem Dienst erstellte Hörbücher kostenlos herunterladen?",
@@ -557,7 +557,7 @@
    ],
    [
     "我可以把一本书翻译成另一种语言并据此制作有声书吗？",
-    "可以。Audiobook Maker 内置图书翻译功能：上传你的 EPUB、PDF、TXT 或 ABM 文件，选择源语言和目标语言，AI 即可翻译所选章节，并在同一步骤中可选地应用 AI 优化以获得自然的朗读效果。你可以下载翻译后的图书（EPUB、TXT 或 ABM），然后直接基于翻译结果生成译文有声书，并使用任意一种神经网络语音。翻译在小额阈值以下免费；篇幅较长的图书会按字符数收取少量费用，可通过抵用券或 PayPal 支付。"
+    "可以。Audiobook Maker 内置图书翻译功能：上传你的 EPUB、PDF、TXT 或 ABM 文件，选择源语言和目标语言，AI 即可翻译所选章节，并在同一步骤中可选地应用 AI 优化以获得自然的朗读效果。你可以下载翻译后的图书（EPUB、TXT 或 ABM），然后直接基于翻译结果生成译文有声书，并使用任意一种神经网络语音。翻译为付费功能，费用不高，按字符数计算并在确认前显示，可通过抵用券或 PayPal 支付。"
    ],
    [
     "可以下载用本服务制作的免费有声书吗？",
@@ -660,7 +660,7 @@
    ],
    [
     "क्या मैं किसी पुस्तक का दूसरी भाषा में अनुवाद करके उससे ऑडियोबुक बना सकता हूँ?",
-    "हाँ। Audiobook Maker में एकीकृत पुस्तक अनुवाद सुविधा शामिल है: अपनी EPUB, PDF, TXT या ABM फ़ाइल अपलोड करें, स्रोत और लक्ष्य भाषा चुनें, और AI चयनित अध्यायों का अनुवाद करता है — उसी चरण में स्वाभाविक वर्णन के लिए वैकल्पिक AI अनुकूलन के साथ। आप अनुवादित पुस्तक (EPUB, TXT या ABM) डाउनलोड कर सकते हैं और फिर परिणाम से सीधे किसी भी न्यूरल आवाज़ का उपयोग करके अनुवादित ऑडियोबुक बना सकते हैं। अनुवाद एक छोटी सीमा से नीचे मुफ़्त है; लंबी पुस्तकों पर वर्णों की संख्या के आधार पर थोड़ा शुल्क लगता है, जो वाउचर या PayPal से देय है।"
+    "हाँ। Audiobook Maker में एकीकृत पुस्तक अनुवाद सुविधा शामिल है: अपनी EPUB, PDF, TXT या ABM फ़ाइल अपलोड करें, स्रोत और लक्ष्य भाषा चुनें, और AI चयनित अध्यायों का अनुवाद करता है — उसी चरण में स्वाभाविक वर्णन के लिए वैकल्पिक AI अनुकूलन के साथ। आप अनुवादित पुस्तक (EPUB, TXT या ABM) डाउनलोड कर सकते हैं और फिर परिणाम से सीधे किसी भी न्यूरल आवाज़ का उपयोग करके अनुवादित ऑडियोबुक बना सकते हैं। अनुवाद एक सशुल्क विकल्प है, जिसका थोड़ा शुल्क वर्णों की संख्या पर निर्भर करता है और पुष्टि से पहले दिखाया जाता है; यह वाउचर या PayPal से देय है।"
    ],
    [
     "क्या इस सेवा से बनी ऑडियोबुक मुफ़्त में डाउनलोड की जा सकती हैं?",

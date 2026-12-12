@@ -55,10 +55,20 @@ def test_numero_dei_siti_nel_titolo_della_guida_ebook():
         assert re.search(rf"\b{n}\b", cs.content_json("guides", "meta.json")["free-ebooks"][lang]["title"]), lang
 
 
+GRATIS = r"gratuit|gratis|\bfree\b|kostenlos|免费|मुफ़्त"
+TRADUZIONE = r"tradu|translat|übersetz|翻译|अनुवाद"
+
+
 def test_traduzione_mai_detta_gratuita():
     # Dal 25/11/2026 (b30f0f1) ogni traduzione paga almeno il minimo.
-    for lang in QUERIES:
-        assert not re.search(r"gratuit|gratis", seo_i18n.SEO_TEXT[lang]["faq_translate_a"].lower()), lang
+    for lang, testi in seo_i18n.SEO_TEXT.items():
+        assert not re.search(GRATIS, testi["faq_translate_a"].lower()), lang
+    faqs = cs.content_json("seo", "content.json")
+    for lang, sezioni in faqs.items():
+        risposte = [a for q, a in sezioni["faqs"] if re.search(TRADUZIONE, q.lower())]
+        assert risposte, lang
+        for a in risposte:
+            assert not re.search(GRATIS, a.lower()), lang
 
 
 # Dalla v3.216.0 le tonde si leggono e le quadre no: le guide PDF dicevano
