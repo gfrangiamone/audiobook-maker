@@ -72,13 +72,16 @@ REUSABLE_ENGINES = ("gemini", "edge", "google", "voxcpm", "pocket")
 
 # Motori col riuso per contenuto: un file per chunk, funzione del solo testo
 # del chunk e dei parametri di sintesi. VoxCPM no: il suo audio e' per
-# segmento di capitolo e non si ricolloca a pezzi.
+# segmento di capitolo e non si ricolloca a pezzi; si ricolloca per capitolo
+# intero (`_realign_voxcpm`).
 CONTENT_REUSE_ENGINES = ("gemini", "edge", "google")
 
 # Chiavi dell'impronta che descrivono il testo del piano; il resto sono i
 # parametri di sintesi. `chunk_sha` manca nei manifest scritti prima del
-# riuso per contenuto, che restano validi.
-_TEXT_KEYS = ("n_chunks", "plan_sha", "chunk_sha")
+# riuso per contenuto, `chapters` (solo VoxCPM) in quelli di prima della
+# ricollocazione per capitolo: restano validi entrambi.
+_TEXT_KEYS = ("n_chunks", "plan_sha", "chunk_sha", "chapters")
+_OPTIONAL_KEYS = ("chunk_sha", "chapters")
 
 # Manifest scritto durante la ricollocazione: se il processo muore a meta',
 # al restart nessun file e' affidabile e si cancellano tutti.
@@ -116,8 +119,8 @@ def chunk_sha(text) -> str:
 def fingerprint(voice, rate, engine, plan, style_instruction=None, accent=None,
                 strip_round=True, strip_square=True) -> dict:
     """Impronta completa del run: parametri di sintesi + hash del piano e di
-    ogni suo chunk."""
-    return {
+    ogni suo chunk; per VoxCPM anche i capitoli del piano (`chapters`)."""
+    fp = {
         "schema": SCHEMA_VERSION,
         "engine": engine or "",
         "voice": voice or "",
@@ -130,6 +133,21 @@ def fingerprint(voice, rate, engine, plan, style_instruction=None, accent=None,
         "plan_sha": plan_sha(plan),
         "chunk_sha": [chunk_sha(b.get("text")) for b in plan],
     }
+    if engine == "voxcpm":
+        fp["chapters"] = _chapter_runs(plan)
+    return fp
+
+
+def _chapter_runs(plan) -> list:
+    """`[[chapter_index, n_chunk], ...]` dei capitoli del piano, in ordine."""
+    runs = []
+    for b in plan:
+        ci = b.get("chapter_index", 0)
+        if runs and runs[-1][0] == ci:
+            runs[-1][1] += 1
+        else:
+            runs.append([ci, 1])
+    return runs
 
 
 def _without(fp, keys) -> dict:
@@ -137,10 +155,15 @@ def _without(fp, keys) -> dict:
 
 
 def _same_run(saved, fp) -> bool:
-    """Stessi parametri e stesso testo. `chunk_sha` resta fuori dal
-    confronto: un manifest che non lo ha descrive lo stesso run."""
-    return (isinstance(saved, dict) and isinstance(fp, dict)
-            and _without(saved, ("chunk_sha",)) == _without(fp, ("chunk_sha",)))
+    """Stessi parametri e stesso testo. `chunk_sha` e `chapters` restano
+    fuori dal confronto quando uno dei due non li ha: un manifest scritto
+    prima che esistessero descrive lo stesso run."""
+    if not (isinstance(saved, dict) and isinstance(fp, dict)):
+        return False
+    if _without(saved, _OPTIONAL_KEYS) != _without(fp, _OPTIONAL_KEYS):
+        return False
+    return all(saved[k] == fp[k] for k in _OPTIONAL_KEYS
+               if k in saved and k in fp)
 
 
 def _same_synthesis(saved, fp) -> bool:
@@ -365,10 +388,14 @@ def align_to_plan(work_dir, fp: dict, ext: str) -> tuple:
     - stessi parametri di sintesi, testo cambiato, motore per chunk: i file
       dei chunk il cui testo e' ancora nel piano passano al nuovo indice
       (`_realign`);
-    - altrimenti (voce cambiata, manifest assente, VoxCPM, ricollocazione
-      interrotta): via tutti i file di chunk. Il riuso adesso non li prende,
-      ma dopo la scrittura del manifest nuovo un secondo restart li
-      prenderebbe per audio del piano nuovo agli indici non ancora riscritti.
+    - stessi parametri di sintesi, testo cambiato, VoxCPM: i capitoli la cui
+      sequenza di testi e' ancora nel piano passano interi ai nuovi indici
+      (`_realign_voxcpm`);
+    - altrimenti (voce cambiata, manifest assente o senza i dati per
+      ricollocare, ricollocazione interrotta): via tutti i file di chunk. Il
+      riuso adesso non li prende, ma dopo la scrittura del manifest nuovo un
+      secondo restart li prenderebbe per audio del piano nuovo agli indici
+      non ancora riscritti.
     """
     saved = read_manifest(work_dir)
     if isinstance(saved, dict) and saved.get(_REALIGN_MARK):
@@ -378,11 +405,31 @@ def align_to_plan(work_dir, fp: dict, ext: str) -> tuple:
             return 0, 0
         return 0, _drop_stale_legacy(work_dir, ext)
     old_sha = saved.get("chunk_sha") if isinstance(saved, dict) else None
-    if (fp.get("engine") in CONTENT_REUSE_ENGINES and _same_synthesis(saved, fp)
-            and isinstance(old_sha, list) and len(old_sha) == saved.get("n_chunks")
-            and all(isinstance(s, str) for s in old_sha)):
+    sha_ok = (_same_synthesis(saved, fp) and isinstance(old_sha, list)
+              and len(old_sha) == saved.get("n_chunks")
+              and all(isinstance(s, str) for s in old_sha))
+    if sha_ok and fp.get("engine") in CONTENT_REUSE_ENGINES:
         return _realign(work_dir, old_sha, fp, ext)
+    if (sha_ok and fp.get("engine") == "voxcpm"
+            and _valid_runs(saved.get("chapters"), len(old_sha))
+            and _valid_runs(fp.get("chapters"), len(fp["chunk_sha"]))):
+        return _realign_voxcpm(work_dir, old_sha, saved["chapters"], fp, ext)
     return 0, wipe_chunks(work_dir)
+
+
+def _valid_runs(runs, n_chunks) -> bool:
+    """`chapters` ben formato: coppie `[indice, n>0]`, indici distinti (un
+    capitolo spezzato in due tratti non si ricolloca), somma = chunk."""
+    if not isinstance(runs, list):
+        return False
+    try:
+        if not all(isinstance(ci, int) and isinstance(n, int) and n > 0
+                   for ci, n in runs):
+            return False
+    except (TypeError, ValueError):
+        return False
+    return (len({ci for ci, _ in runs}) == len(runs)
+            and sum(n for _, n in runs) == n_chunks)
 
 
 def _realign(work_dir, old_sha: list, fp: dict, ext: str) -> tuple:
@@ -406,6 +453,70 @@ def _realign(work_dir, old_sha: list, fp: dict, ext: str) -> tuple:
     posti = {i: sorgente[s] for i, s in enumerate(new_sha) if s in sorgente}
     if not posti:
         return 0, wipe_chunks(work_dir)
+    da_fare = sorted(set(range(len(new_sha))) - set(posti))
+    return _ricolloca(work_dir, posti, fp, ext, da_fare)
+
+
+def _realign_voxcpm(work_dir, old_sha: list, old_runs: list, fp: dict,
+                    ext: str) -> tuple:
+    """Riuso per contenuto VoxCPM, per capitolo intero. Ritorna
+    `(ricollocati, scartati)`.
+
+    L'audio di un capitolo (o di un suo segmento) sta nel file del primo
+    chunk e dipende solo dalla sequenza dei testi dei suoi chunk: il worker
+    non riceve altro. Un capitolo del piano nuovo con la stessa sequenza di
+    uno del piano vecchio ne riceve tutti i file cosi' come sono, presenti,
+    vuoti o mancanti. La segmentazione dipende solo da quei testi, quindi
+    `_voxcpm_reusable_indices` sul piano nuovo decide come avrebbe deciso sul
+    vecchio: un capitolo a meta' resta a meta'. Gli altri file si cancellano.
+    Sorgente valida: un capitolo col file del primo chunk non vuoto. I
+    capitoli gia' codificati del ramo multi-file (`CHAPTERS_NAME`) non
+    seguono: il nome del loro MP3 viene dal numero di capitolo vecchio.
+
+    Il 13/12/2026 il recovery di o5aJtd-4dKGpZIQyH5RaTg ha ricalcolato il
+    piano dall'`.abm` invece che dal testo in memoria: 5720 chunk contro
+    5718, e senza questa regola 211 capitoli pronti su 216 sono stati
+    rifatti da capo.
+    """
+    wd = str(work_dir)
+
+    def _con_audio(j):
+        try:
+            return os.path.getsize(str(chunk_path(wd, j, ext))) > 0
+        except OSError:
+            return False
+
+    sorgente = {}
+    start = 0
+    for _ci, n in old_runs:
+        if _con_audio(start):
+            sorgente.setdefault(tuple(old_sha[start:start + n]), start)
+        start += n
+    new_sha = fp["chunk_sha"]
+    presenti = {j for name, (j, tmp) in _chunk_files(work_dir).items()
+                if not tmp and name == chunk_path(wd, j, ext).name}
+    posti = {}
+    start = 0
+    for _ci, n in fp["chapters"]:
+        vecchio_start = sorgente.get(tuple(new_sha[start:start + n]))
+        if vecchio_start is not None:
+            for k in range(n):
+                if vecchio_start + k in presenti:
+                    posti[start + k] = vecchio_start + k
+        start += n
+    if not posti:
+        return 0, wipe_chunks(work_dir)
+    return _ricolloca(work_dir, posti, fp, ext, None)
+
+
+def _ricolloca(work_dir, posti: dict, fp: dict, ext: str, falliti) -> tuple:
+    """Sposta il file dell'indice vecchio `posti[i]` all'indice nuovo `i`
+    (copia se lo stesso vecchio serve piu' volte) e cancella gli altri file
+    di chunk, i falliti e i capitoli codificati del piano vecchio. Poi scrive
+    i falliti del piano nuovo (None = nessun file) e il manifest `fp`.
+    Ordine: segno nel manifest, spostamenti, falliti, manifest nuovo; un
+    errore a meta' cancella tutti i file di chunk. Ritorna `(ricollocati,
+    scartati)`."""
     usi = {}
     for j in posti.values():
         usi[j] = usi.get(j, 0) + 1
@@ -438,8 +549,7 @@ def _realign(work_dir, old_sha: list, fp: dict, ext: str) -> tuple:
                 shutil.copyfile(src, chunk_path(wd, i, ext))
             else:
                 os.rename(src, chunk_path(wd, i, ext))
-        da_fare = sorted(set(range(len(new_sha))) - set(posti))
-        if not write_json_safe(failed_path(work_dir), da_fare):
+        if falliti is not None and not write_json_safe(failed_path(work_dir), falliti):
             raise OSError("elenco dei chunk da sintetizzare non scritto")
         if not write_json_safe(manifest_path(work_dir), fp, indent=2):
             raise OSError("manifest non scritto")

@@ -409,13 +409,117 @@ def test_missing_manifest_wipes_chunks(tmp_path):
     assert _contents(tmp_path) == {}
 
 
-def test_voxcpm_text_change_wipes_instead_of_realigning(tmp_path):
+def test_voxcpm_manifest_senza_capitoli_si_cancella(tmp_path):
+    # Manifest scritto prima della ricollocazione per capitolo: non si sa
+    # dove finivano i capitoli, si rifa' tutto come prima.
     (tmp_path / "chunk_000000.pcm").write_bytes(b"\x00" * 200)
     (tmp_path / "chunk_000001.pcm").write_bytes(b"")
-    chunk_reuse.write_manifest(tmp_path, _fp_voxcpm())
+    vecchio = {k: v for k, v in _fp_voxcpm().items() if k != "chapters"}
+    chunk_reuse.write_manifest(tmp_path, vecchio)
     changed = [dict(b) for b in VOXCPM_PLAN]
     changed[5]["text"] = "z"
     assert chunk_reuse.align_to_plan(tmp_path, _fp_voxcpm(plan=changed), "pcm") == (0, 2)
+
+
+def test_voxcpm_manifest_senza_capitoli_stesso_run(tmp_path):
+    # Deploy a meta' libro: il manifest del run in corso non ha `chapters`
+    # ma descrive lo stesso run, e il riuso non cambia.
+    (tmp_path / "chunk_000000.pcm").write_bytes(b"\x00" * 200)
+    (tmp_path / "chunk_000001.pcm").write_bytes(b"")
+    fp = _fp_voxcpm()
+    chunk_reuse.write_manifest(tmp_path, {k: v for k, v in fp.items() if k != "chapters"})
+    assert chunk_reuse.align_to_plan(tmp_path, fp, "pcm") == (0, 0)
+    assert chunk_reuse.reusable_indices(
+        tmp_path, fp, len(VOXCPM_PLAN), "pcm", plan=VOXCPM_PLAN) == {0, 1}
+
+
+def _vox_plan(*capitoli):
+    return [{"text": t, "chapter_index": ci, "chars": len(t)}
+            for ci, testi in enumerate(capitoli) for t in testi]
+
+
+def _vox_write(d, plan, fatti):
+    """Capitoli `fatti` consegnati: testa = testi del capitolo, coda vuota."""
+    start = 0
+    for ci in sorted({b["chapter_index"] for b in plan}):
+        indici = [i for i, b in enumerate(plan) if b["chapter_index"] == ci]
+        if ci in fatti:
+            (d / f"chunk_{indici[0]:06d}.pcm").write_bytes(
+                "|".join(plan[i]["text"] for i in indici).encode())
+            for i in indici[1:]:
+                (d / f"chunk_{i:06d}.pcm").write_bytes(b"")
+        start += len(indici)
+
+
+def test_voxcpm_capitoli_ricollocati_per_testo(tmp_path):
+    # o5aJtd, 13/12/2026: il recovery rifa' il piano dall'.abm con 2 chunk in
+    # piu' in un capitolo; gli altri devono passare ai nuovi indici.
+    old = _vox_plan(["a0.", "a1."], ["b0.", "b1."], ["c0.", "c1.", "c2."], ["d0."])
+    _vox_write(tmp_path, old, {0, 1, 2})
+    chunk_reuse.write_manifest(tmp_path, _fp_voxcpm(plan=old))
+    new = _vox_plan(["a0.", "a1."], ["b0.", "B1", "x.", "y."], ["c0.", "c1.", "c2."], ["d0."])
+    fp = _fp_voxcpm(plan=new)
+    moved, dropped = chunk_reuse.align_to_plan(tmp_path, fp, "pcm")
+    # Capitolo 0 resta ai suoi indici, capitolo 2 passa da 4-6 a 6-8,
+    # capitolo 1 (cambiato) si butta.
+    assert (moved, dropped) == (5, 2)
+    assert _contents(tmp_path, "pcm") == {0: "a0.|a1.", 1: "", 6: "c0.|c1.|c2.", 7: "", 8: ""}
+    assert chunk_reuse.read_manifest(tmp_path) == fp
+    assert chunk_reuse.reusable_indices(
+        tmp_path, fp, len(new), "pcm", plan=new) == {0, 1, 6, 7, 8}
+    assert not list(tmp_path.glob("*.realign"))
+
+
+def test_voxcpm_capitolo_a_meta_resta_a_meta(tmp_path, monkeypatch):
+    # Un capitolo a segmenti con solo il primo consegnato: si sposta com'e'
+    # e il riuso prende il segmento fatto, non il resto.
+    monkeypatch.setenv("ABM_VOXCPM_SEGMENT_MAX_CHUNKS", "2")
+    old = _vox_plan(["a0."], ["b0.", "b1.", "b2.", "b3."])
+    (tmp_path / "chunk_000001.pcm").write_bytes(b"seg1")
+    (tmp_path / "chunk_000002.pcm").write_bytes(b"")
+    chunk_reuse.write_manifest(tmp_path, _fp_voxcpm(plan=old))
+    new = _vox_plan(["nuovo."], ["a0."], ["b0.", "b1.", "b2.", "b3."])
+    fp = _fp_voxcpm(plan=new)
+    assert chunk_reuse.align_to_plan(tmp_path, fp, "pcm") == (2, 0)
+    assert _contents(tmp_path, "pcm") == {2: "seg1", 3: ""}
+    assert chunk_reuse.reusable_indices(tmp_path, fp, len(new), "pcm", plan=new) == {2, 3}
+
+
+def test_voxcpm_capitolo_ripetuto_copiato(tmp_path):
+    old = _vox_plan(["* * *"], ["a."])
+    _vox_write(tmp_path, old, {0, 1})
+    chunk_reuse.write_manifest(tmp_path, _fp_voxcpm(plan=old))
+    new = _vox_plan(["* * *"], ["a."], ["* * *"])
+    assert chunk_reuse.align_to_plan(tmp_path, _fp_voxcpm(plan=new), "pcm") == (3, 0)
+    assert _contents(tmp_path, "pcm") == {0: "* * *", 1: "a.", 2: "* * *"}
+
+
+def test_voxcpm_nessun_capitolo_in_comune_cancella(tmp_path):
+    old = _vox_plan(["a."], ["b."])
+    _vox_write(tmp_path, old, {0, 1})
+    chunk_reuse.write_manifest(tmp_path, _fp_voxcpm(plan=old))
+    fp = _fp_voxcpm(plan=_vox_plan(["x."], ["y."]))
+    assert chunk_reuse.align_to_plan(tmp_path, fp, "pcm") == (0, 2)
+    assert _contents(tmp_path, "pcm") == {}
+
+
+def test_voxcpm_voce_cambiata_cancella_anche_coi_capitoli(tmp_path):
+    old = _vox_plan(["a."], ["b."])
+    _vox_write(tmp_path, old, {0, 1})
+    chunk_reuse.write_manifest(tmp_path, _fp_voxcpm(plan=old))
+    fp = _fp_voxcpm(plan=_vox_plan(["nuovo."], ["a."], ["b."]),
+                    voice="voxcpm:v2:it-IT/Altra")
+    assert chunk_reuse.align_to_plan(tmp_path, fp, "pcm") == (0, 2)
+
+
+def test_voxcpm_stessi_testi_capitoli_diversi_non_e_stesso_run(tmp_path):
+    # Stesso testo, confini di capitolo spostati: il segmento di VoxCPM e'
+    # il capitolo, quindi non e' lo stesso run.
+    a = _fp_voxcpm(plan=_vox_plan(["a.", "b."], ["c."]))
+    b = _fp_voxcpm(plan=_vox_plan(["a."], ["b.", "c."]))
+    assert a["plan_sha"] == b["plan_sha"]
+    chunk_reuse.write_manifest(tmp_path, a)
+    assert not chunk_reuse.matches(tmp_path, b)
 
 
 def test_interrupted_realign_wipes_everything(tmp_path):
