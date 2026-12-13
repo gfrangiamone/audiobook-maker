@@ -272,12 +272,15 @@ def list_payments(external_id, since, until):
 
 def cancel(external_id, reason):
     """Disdice l'abbonamento (nessun addebito futuro). True anche se era gia'
-    disdetto o scaduto."""
+    disdetto o scaduto, o se PayPal non lo conosce piu' (404: un abbonamento mai
+    approvato viene eliminato dopo qualche ora e non addebitera' nulla)."""
     try:
         _request("POST", f"/v1/billing/subscriptions/{_check_id(external_id)}/cancel",
                  body={"reason": (reason or "cancelled")[:128]}, ok=(200, 204))
     except ProviderError as e:
         if e.status == 422 and e.issue == "SUBSCRIPTION_STATUS_INVALID":
+            return True
+        if e.status == 404 and e.issue == "INVALID_RESOURCE_ID":
             return True
         raise
     return True

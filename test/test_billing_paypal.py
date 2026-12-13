@@ -122,6 +122,18 @@ def test_cancel_and_already_cancelled_is_ok(pp):
         bp.cancel("I-0001", "user")
 
 
+def test_cancel_of_subscription_gone_at_paypal_is_ok(pp):
+    """Passaggio di piano mai approvato e poi annullato: PayPal ha gia' eliminato
+    l'abbonamento e risponde 404 (sub_M4FgT9cK6UWgJ-iG, 13/12/2026)."""
+    calls, queue = pp
+    queue.append(_Resp(404, {"name": "RESOURCE_NOT_FOUND",
+                             "details": [{"issue": "INVALID_RESOURCE_ID"}]}))
+    assert bp.cancel("I-4EWHD6Y270W0", "change_cancelled") is True
+    queue.append(_Resp(404, {"name": "RESOURCE_NOT_FOUND", "details": [{"issue": "OTHER"}]}))
+    with pytest.raises(bp.ProviderError):
+        bp.cancel("I-0001", "user")
+
+
 def test_refund_payment(pp):
     calls, queue = pp
     queue.append(_Resp(201, {"id": "R1", "state": "completed"}))
