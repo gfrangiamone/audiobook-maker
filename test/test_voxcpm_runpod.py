@@ -437,6 +437,39 @@ def test_execution_timeout_di_runpod_e_bloccato():
     assert "executionTimeout" in str(e.value)
 
 
+def test_failed_con_esito_completo_porta_il_motivo_di_runpod():
+    # 12/12/2026 (o5aJtd-4dKGpZIQyH5RaTg): capitolo di 52 minuti, FAILED con
+    # l'esito intero del worker e senza `error`. Il motivo di RunPod veniva
+    # scartato e il VoxcpmJobError nudo uccideva il libro: ora resta nel
+    # messaggio e il capitolo si ritenta.
+    esito = {"audio_seconds": 3139.21, "bytes": 301363996,
+             "chunk_samples": list(range(300)), "worker": "w1"}
+    ses = FintaSessione(
+        post=[FintaRisposta(body={"id": "job-22"})],
+        get=[FintaRisposta(body={"status": "FAILED", "output": esito,
+                                 "error": "executionTimeout exceeded"})],
+    )
+    ses.copione_post.append(FintaRisposta(body={"status": "CANCELLED"}))
+    with pytest.raises(voxcpm_tts.VoxcpmBloccato) as e:
+        voxcpm_tts.run_job({"input": {}}, session=ses, sleep=dormi_finto, poll=0)
+    assert "| runpod: executionTimeout exceeded" in str(e.value)
+
+
+def test_failed_con_esito_che_lamenta_resta_del_worker():
+    # Un `error` del worker decide lui: la regola nuova non lo scavalca.
+    ses = FintaSessione(
+        post=[FintaRisposta(body={"id": "job-23"})],
+        get=[FintaRisposta(body={"status": "FAILED",
+                                 "output": {"error": "leve di stop: x"},
+                                 "error": "qualcosa"})],
+    )
+    ses.copione_post.append(FintaRisposta(body={"status": "CANCELLED"}))
+    with pytest.raises(voxcpm_tts.VoxcpmJobError) as e:
+        voxcpm_tts.run_job({"input": {}}, session=ses, sleep=dormi_finto, poll=0)
+    assert not isinstance(e.value, voxcpm_tts.VoxcpmBloccato)
+    assert "runpod:" not in str(e.value)
+
+
 def test_il_job_porta_un_execution_timeout_oltre_il_tetto_del_client():
     # Senza `policy` vale l'Execution Timeout della console, che puo' stare
     # sotto il tetto del client e uccidere il job prima che il client lo

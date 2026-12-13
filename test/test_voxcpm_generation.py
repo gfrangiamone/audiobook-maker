@@ -1032,6 +1032,35 @@ def test_chiave_r2_del_segmento():
     assert generation_engine._voxcpm_chiave("j", (3, 2)) == "voxcpm/j/ch000003_p02.pcm"
 
 
+def _scrivi(tmp_path, pieni, vuoti):
+    for i in pieni:
+        chunk_reuse.chunk_path(tmp_path, i, "pcm").write_bytes(b"xx")
+    for i in vuoti:
+        chunk_reuse.chunk_path(tmp_path, i, "pcm").write_bytes(b"")
+
+
+def test_capitolo_intero_del_tetto_vecchio_si_riusa_intero(tmp_path, monkeypatch):
+    # o5aJtd-4dKGpZIQyH5RaTg: capitoli da ~140 chunk consegnati in un pezzo
+    # col tetto 300. A tetto 120 la testa del primo segmento varrebbe
+    # riusabile e il secondo si rifarebbe: audio detto due volte.
+    monkeypatch.setenv("ABM_VOXCPM_SEGMENT_MAX_CHUNKS", "120")
+    piano = _piano_lungo(140)
+    _scrivi(tmp_path, [0], range(1, 140))
+    riusabili = chunk_reuse._voxcpm_reusable_indices(tmp_path, 140, "pcm", piano)
+    assert riusabili == set(range(140))
+    assert generation_engine._voxcpm_chapter_groups(piano, riusabili) == []
+
+
+def test_segmento_il_cui_audio_sfora_non_si_riusa(tmp_path, monkeypatch):
+    # Vecchio segmento [0, 200) consegnato, il resto mai partito: a tetto
+    # nuovo il primo segmento non si tiene, perche' il suo file porta anche
+    # l'audio dei chunk che il secondo rifarebbe.
+    monkeypatch.setenv("ABM_VOXCPM_SEGMENT_MAX_CHUNKS", "120")
+    piano = _piano_lungo(400)
+    _scrivi(tmp_path, [0], range(1, 200))
+    assert chunk_reuse._voxcpm_reusable_indices(tmp_path, 400, "pcm", piano) == set()
+
+
 def test_riuso_per_segmento(tmp_path, monkeypatch):
     # Il primo segmento consegnato, il secondo perso a meta': si riusa solo
     # il primo, il capitolo non si rifa' intero.

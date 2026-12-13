@@ -496,7 +496,13 @@ def _drop_stale_legacy(work_dir, ext: str) -> int:
 # del worker, il motore e' stato dichiarato compromesso e il capitolo buttato
 # per intero, da rifare da capo a concorrenza 8. A segmenti si perde solo il
 # segmento in corso, e il riuso li riconosce uno per uno.
-VOXCPM_SEGMENT_MAX_CHUNKS = 300
+# Era 300: coi chunk da 280 caratteri vuol dire fino a ~84.000 caratteri per
+# job. Il 12/12/2026 (o5aJtd-4dKGpZIQyH5RaTg) un capitolo di 291 chunk, 50.092
+# caratteri e 52 minuti d'audio, ha passato l'Execution Timeout di RunPod
+# (job_timeout_s + margine, 1920 s): FAILED a sintesi finita, libro di 216
+# capitoli rimborsato con 211 gia' pronti. I capitoli da ~140 chunk dello
+# stesso libro erano passati; 120 tiene un segmento sui 13-15 minuti.
+VOXCPM_SEGMENT_MAX_CHUNKS = 120
 
 # Fine di frase: un taglio fra segmenti cade dopo un chunk che chiude una
 # frase, cosi' la giunzione fra due job (che il worker non smussa) e' una
@@ -586,21 +592,42 @@ def _voxcpm_reusable_indices(work_dir, total_chunks: int, ext: str,
     capitolo quando il worker restituisce un PCM indivisibile.
 
     Senza `plan` (chiamante che non lo passa) non si riusa nulla: senza sapere
-    quali chunk appartengono a quale capitolo non si puo' applicare la regola."""
+    quali chunk appartengono a quale capitolo non si puo' applicare la regola.
+
+    Il tetto dei segmenti puo' cambiare fra due tentativi (deploy a meta'
+    libro). Un capitolo consegnato in un pezzo solo col tetto vecchio ha
+    l'audio intero nel file del primo chunk e tutti gli altri vuoti: si riusa
+    intero, perche' a segmenti nuovi la testa del primo varrebbe "riusabile"
+    e il secondo si rifarebbe, con l'audio della sua parte detto due volte.
+    Per lo stesso motivo un segmento non si riusa se il file subito dopo, nello
+    stesso capitolo, esiste vuoto: il suo audio arrivava oltre il segmento."""
     if not plan:
         return set()
-    out = set()
-    for _ci, _parte, indici in voxcpm_segments(plan[:total_chunks]):
-        testa = indici[0]
-        head_path = str(chunk_path(work_dir, testa, ext))
+    plan = plan[:total_chunks]
+
+    def _size(i):
         try:
-            head_size = os.path.getsize(head_path)
+            return os.path.getsize(str(chunk_path(work_dir, i, ext)))
         except OSError:
+            return -1
+
+    out = set()
+    per_capitolo = {}
+    for ci, _parte, indici in voxcpm_segments(plan):
+        per_capitolo.setdefault(ci, []).append(indici)
+    for segmenti in per_capitolo.values():
+        tutti = [i for indici in segmenti for i in indici]
+        if (len(segmenti) > 1 and _size(tutti[0]) > 0
+                and all(_size(i) == 0 for i in tutti[1:])):
+            out.update(tutti)
             continue
-        if head_size <= 0:
-            continue
-        if all(os.path.exists(str(chunk_path(work_dir, i, ext)))
-               for i in indici[1:]):
+        for k, indici in enumerate(segmenti):
+            if _size(indici[0]) <= 0:
+                continue
+            if not all(_size(i) >= 0 for i in indici[1:]):
+                continue
+            if k + 1 < len(segmenti) and _size(segmenti[k + 1][0]) == 0:
+                continue
             out.update(indici)
     return out
 

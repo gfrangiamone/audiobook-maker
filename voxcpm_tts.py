@@ -1058,7 +1058,26 @@ def _esito_terminale(st, job_id, on_billing=None):
         # `error` cade nel mezzo tagliato via: senza questa riga il
         # motivo del guasto non resta in nessun log.
         testo += f" | error: {str(out['error'])[:_DETTAGLIO_CODA]}"
-    if (stato in ("TIMED_OUT", "CANCELLED")
+    # FAILED con un esito del worker che non lamenta nulla: a chiudere il job
+    # e' stata RunPod, e il perche' sta solo nel suo `error`, che il dettaglio
+    # qui sopra non legge. Il 12/12/2026 (o5aJtd-4dKGpZIQyH5RaTg) un capitolo
+    # di 52 minuti finito oltre l'Execution Timeout e' arrivato cosi': senza
+    # questa riga la causa non e' rimasta in nessun log, e il VoxcpmJobError
+    # nudo ha ucciso un libro di 216 capitoli con 211 gia' pronti.
+    # Solo un esito con la forma del riuscito: un `traceback` del worker senza
+    # `error` resta del worker e si classifica come prima.
+    chiuso_da_runpod = (
+        any(k in out for k in ("audio_seconds", "chunk_samples",
+                               "failed_indices", "audio_b64", "s3"))
+        and not any(out.get(k) for k in ("error", "engine_dead", "bounced",
+                                         "traceback")))
+    if chiuso_da_runpod:
+        motivo = st.get("error")
+        motivo = (motivo if isinstance(motivo, str)
+                  else json.dumps(motivo) if motivo else "nessun motivo")
+        testo += f" | runpod: {motivo[:_DETTAGLIO_CODA]}"
+        dettaglio += "\n" + motivo
+    if (stato in ("TIMED_OUT", "CANCELLED") or chiuso_da_runpod
             or _EXEC_TIMEOUT_RUNPOD in dettaglio.lower()):
         # RunPod l'ha chiuso lei, non il worker: e' "partito e mai
         # arrivato", cioe' esattamente VoxcpmBloccato (§9.4) — non un
