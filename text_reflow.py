@@ -663,6 +663,47 @@ def _lower_inline_shouted_runs(line):
     return ''.join(out) if changed else line
 
 
+_ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+
+# Numero romano maiuscolo dopo una parola di numerazione, seguito da fine
+# riga o da punteggiatura: «Capítulo XXIX.», «Part I:», «Libro IV —». Dopo
+# una parola no: «Parte DI un tutto» e' italiano, non il numero 501.
+_ROMAN_AFTER_NUMBERING_RE = re.compile(
+    r"\b(" + "|".join(sorted((re.escape(w) for w in _NUMBERING_WORDS),
+                             key=len, reverse=True))
+    + r")(\.?[^\S\n]+)([MDCLXVI]+)(?=[^\S\n]*(?:$|[.,:;!?)\]»”\"'—–-]))",
+    re.IGNORECASE | re.MULTILINE)
+
+
+def _roman_value(roman):
+    total = 0
+    for k, c in enumerate(roman):
+        v = _ROMAN_VALUES[c]
+        nxt = _ROMAN_VALUES[roman[k + 1]] if k + 1 < len(roman) else 0
+        total += -v if v < nxt else v
+    return total
+
+
+def _roman_numbering_to_arabic(text):
+    """«Capítulo XXIX» -> «Capítulo 29»: i numeri romani di numerazione in
+    cifre arabe, che ogni voce legge giuste.
+
+    Il 12/12/2026 (i68jkSGMMuoW8QQMZSGYEQ, «Tiempo de castigo») la voce
+    standard spagnola ha letto «Capítulo XXIX» come «capítulo seis», «XXX»
+    come «besos» e «XXXI» a caso; «Capítulo 29/30/31» li legge giusti.
+    Solo dopo una parola di numerazione (`_NUMBERING_WORDS`) e col numerale
+    maiuscolo e in forma valida: un romano isolato puo' essere una parola."""
+    if not text:
+        return text
+
+    def _sub(m):
+        roman = m.group(3)
+        if roman != roman.upper() or not _is_roman_numeral(roman):
+            return m.group(0)
+        return f"{m.group(1)}{m.group(2)}{_roman_value(roman)}"
+    return _ROMAN_AFTER_NUMBERING_RE.sub(_sub, text)
+
+
 def _normalize_shouting(text):
     """Normalizza il MAIUSCOLO, che i motori neurali leggono male (VoxCPM in
     italiano su tutti: lo stesso titolo in minuscolo viene letto correttamente).
@@ -735,6 +776,7 @@ def prepare_tts_text(text, strip_round=True, strip_square=True, flatten=True):
     prepared = _strip_parenthetical(text, strip_round=strip_round,
                                     strip_square=strip_square, flatten=False)
     prepared = _normalize_shouting(prepared)
+    prepared = _roman_numbering_to_arabic(prepared)
     prepared = _ensure_heading_pause(prepared)
     return _flatten_ws(prepared) if flatten else prepared.strip()
 
@@ -764,6 +806,10 @@ def _title_already_in_text(title, text, lookahead_chars=300):
     """
     if not title or not text:
         return False
+    # Stesso verdetto col testo preparato (romani gia' in cifre) e con quello
+    # grezzo della stima.
+    title = _roman_numbering_to_arabic(title)
+    text = _roman_numbering_to_arabic(text[:lookahead_chars])
     norm_title = _normalize_for_title_match(title)
     # Rimuovi prefisso numerico tipo "003 ", "01 ", "chapter 3 ", "capitolo 4 "
     tokens = norm_title.split()
@@ -878,7 +924,8 @@ def spoken_title_prefix(ch, text):
     preparato per il TTS, nella stima quello grezzo (il confronto normalizza
     diacritici e punteggiatura, la differenza non sposta il verdetto).
     """
-    title = _normalize_shouting((getattr(ch, "title", "") or "").strip())
+    title = _roman_numbering_to_arabic(
+        _normalize_shouting((getattr(ch, "title", "") or "").strip()))
     # Titolo sintetico (placeholder "Section N" generato dal parser per uno
     # spine item senza titolo reale, es. front-matter): NON leggerlo, non e'
     # un titolo del libro. Altrimenti dedup heading: se il titolo compare

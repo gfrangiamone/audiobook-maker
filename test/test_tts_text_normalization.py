@@ -314,3 +314,50 @@ def test_preview_audio_gets_same_normalization_as_generation(preview_client,
 
     assert "L'amore e la sua disintegrazione." in seen["text"]
     assert "L'AMORE" not in seen["text"]
+
+
+# --- Romani di numerazione in cifre arabe -----------------------------------
+# 12/12/2026, «Tiempo de castigo»: la voce standard spagnola leggeva
+# «Capítulo XXIX» come «capítulo seis» e «XXX» come «besos».
+
+from text_reflow import (_roman_numbering_to_arabic, prepare_tts_text,
+                         spoken_title_prefix, _title_already_in_text)
+
+
+@pytest.mark.parametrize("src, atteso", [
+    ("Capítulo XXIX", "Capítulo 29"),
+    ("Capítulo XXX.", "Capítulo 30."),
+    ("CAPÍTULO XXXI", "CAPÍTULO 31"),
+    ("Capitolo XIV: il ritorno", "Capitolo 14: il ritorno"),
+    ("Part IV", "Part 4"),
+    ("Tweede deel. VI", "Tweede deel. 6"),
+    ("Chapter XL —", "Chapter 40 —"),
+    ("Cap. IX", "Cap. 9"),
+])
+def test_romani_di_numerazione_in_cifre(src, atteso):
+    assert _roman_numbering_to_arabic(src) == atteso
+
+
+@pytest.mark.parametrize("src", [
+    "Parte DI un tutto",          # seguito da una parola: italiano, non 501
+    "Chapter I am sure",          # pronome inglese
+    "capitolo di,",               # minuscolo
+    "Capítulo IIII.",             # forma non valida
+    "Luis XIV.",                  # nessuna parola di numerazione
+    "XXIX.",                      # romano isolato
+])
+def test_romani_lasciati_stare(src):
+    assert _roman_numbering_to_arabic(src) == src
+
+
+def test_prepare_tts_text_converte_il_titolo_urlato_nel_corpo():
+    out = prepare_tts_text("CAPÍTULO XXX\n\nEra sábado por la mañana.")
+    assert out.startswith("Capítulo 30.")
+
+
+def test_titolo_parlato_in_cifre_e_dedup_col_testo_grezzo():
+    ch = _FakeCh(31, "CAPÍTULO XXIX", "Labitzke y Hartleib esperaban.")
+    assert spoken_title_prefix(ch, ch.text) == "Capítulo 29.\n\n"
+    # Stima (testo grezzo, romano) e piano (testo preparato, cifre): stesso verdetto.
+    assert _title_already_in_text("Capítulo XXIX", "CAPÍTULO XXIX\n\nTexto.")
+    assert _title_already_in_text("Capítulo XXIX", "Capítulo 29.\n\nTexto.")
