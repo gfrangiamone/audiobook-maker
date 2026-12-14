@@ -3293,6 +3293,7 @@ def _extract_audio_pcm(response, model_key):
             raise GeminiAudioFormatError(
                 f"WAV {fmt[0]} Hz / {fmt[1]} ch / {fmt[2] * 8} bit (model={model_key}): "
                 f"atteso {AUDIO_SAMPLE_RATE} Hz mono 16 bit")
+        frames = _even_pcm(frames, model_key)
         if not frames:
             # Header RIFF valido ma nessun campione: e' una risposta vuota,
             # non un chunk riuscito (sarebbe un buco muto mai contato).
@@ -3300,7 +3301,20 @@ def _extract_audio_pcm(response, model_key):
             print(f"[gemini-tts] EMPTY-RESPONSE: {msg}")
             raise GeminiEmptyResponse(msg, finish_reason=finish_label, retryable=True)
         return frames
-    return data
+    return _even_pcm(data, model_key)
+
+
+def _even_pcm(pcm, model_key):
+    """Scarta l'ultimo byte di un PCM 16 bit di lunghezza dispari. Un WAV
+    troncato a meta' campione esce da `readframes` con un byte in piu': unito
+    agli altri chunk sfasa tutti i campioni seguenti e il resto del libro
+    diventa rumore bianco (ticket Adopted Alien, 14/12/2026)."""
+    extra = len(pcm) % AUDIO_SAMPLE_WIDTH_BYTES
+    if not extra:
+        return pcm
+    print(f"[gemini-tts] PCM di {len(pcm)} byte, non multiplo di "
+          f"{AUDIO_SAMPLE_WIDTH_BYTES} (model={model_key}): scartati {extra} byte finali")
+    return pcm[:-extra]
 
 
 def build_final_text(text, style_instruction=None, rate=None,

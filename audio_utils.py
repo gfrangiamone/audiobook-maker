@@ -1134,20 +1134,32 @@ def pcm_concat(pcm_paths, output_path, skip_missing=False, gap_ms=0,
                 calcolare la dimensione del gap in byte.
     """
     out = open(output_path, "wb")
+    frame = max(1, channels * sample_width)
     gap_bytes = b""
     if gap_ms and gap_ms > 0:
         n_samples = int(gap_ms * sample_rate / 1000)
-        gap_bytes = b"\x00" * (n_samples * channels * sample_width)
+        gap_bytes = b"\x00" * (n_samples * frame)
     try:
         wrote_any = False
+        written = 0
         for p in pcm_paths:
             if not os.path.exists(p):
                 if skip_missing:
                     print(f"[pcm_concat] skip missing: {p}")
                     continue
                 raise FileNotFoundError(p)
+            # Un file precedente lungo quanto un campione non intero sfaserebbe
+            # tutti i campioni seguenti (rumore bianco fino alla fine del libro):
+            # si completa l'ultimo campione con zeri prima di proseguire.
+            pad = (-written) % frame
+            if pad:
+                print(f"[pcm_concat] file non allineato a {frame} byte prima di {p}: "
+                      f"aggiunti {pad} byte a zero")
+                out.write(b"\x00" * pad)
+                written += pad
             if wrote_any and gap_bytes:
                 out.write(gap_bytes)
+                written += len(gap_bytes)
             wrote_any = True
             with open(p, "rb") as f:
                 while True:
@@ -1155,6 +1167,7 @@ def pcm_concat(pcm_paths, output_path, skip_missing=False, gap_ms=0,
                     if not chunk:
                         break
                     out.write(chunk)
+                    written += len(chunk)
     finally:
         out.close()
 

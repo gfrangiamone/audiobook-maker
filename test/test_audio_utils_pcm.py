@@ -30,6 +30,18 @@ def test_pcm_concat_simple(tmp_path):
     assert out.read_bytes() == b"\x01\x02\x03\x04\x05\x06\x07\x08"
 
 
+def test_pcm_concat_riallinea_un_file_dispari(tmp_path):
+    """Un chunk con un byte in piu' non deve sfasare i campioni seguenti
+    (ticket Adopted Alien, 14/12/2026: rumore bianco da 19:12 alla fine)."""
+    p1 = tmp_path / "a.pcm"
+    p2 = tmp_path / "b.pcm"
+    p1.write_bytes(b"\x01\x02\x03")
+    p2.write_bytes(b"\x05\x06\x07\x08")
+    out = tmp_path / "combined.pcm"
+    audio_utils.pcm_concat([str(p1), str(p2)], str(out), gap_ms=1, sample_rate=1000)
+    assert out.read_bytes() == b"\x01\x02\x03\x00" + b"\x00\x00" + b"\x05\x06\x07\x08"
+
+
 def test_pcm_concat_empty_list(tmp_path):
     out = tmp_path / "empty.pcm"
     audio_utils.pcm_concat([], str(out))

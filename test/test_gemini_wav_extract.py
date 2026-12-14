@@ -42,6 +42,26 @@ def test_pcm_grezzo_invariato():
     assert gemini_tts._extract_audio_pcm(_resp(raw, mime="audio/L16;codec=pcm;rate=24000"), "flash31") == raw
 
 
+def test_wav_troncato_a_meta_campione_resta_allineato():
+    """Ticket Adopted Alien (14/12/2026): un WAV troncato di un byte esce da
+    readframes con lunghezza dispari e sfasa tutto il libro che segue."""
+    frames = b"\x01\x02" * 480
+    out = gemini_tts._extract_audio_pcm(_resp(_wav(frames=frames)[:-1]), "flash38")
+    assert len(out) % 2 == 0
+    assert out == frames[:-2]
+
+
+def test_pcm_grezzo_dispari_resta_allineato():
+    raw = b"\x03\x00" * 100 + b"\x07"
+    out = gemini_tts._extract_audio_pcm(_resp(raw, mime="audio/L16;rate=24000"), "flash31")
+    assert out == raw[:-1]
+
+
+def test_wav_con_un_solo_byte_e_risposta_vuota():
+    with pytest.raises(gemini_tts.GeminiEmptyResponse):
+        gemini_tts._extract_audio_pcm(_resp(_wav(frames=b"\x01\x02")[:-1]), "flash38")
+
+
 @pytest.mark.parametrize("kw", [{"rate": 44100}, {"ch": 2, "frames": b"\x00" * 8}, {"width": 1, "frames": b"\x00" * 4}])
 def test_formato_diverso_rifiutato(kw):
     with pytest.raises(gemini_tts.GeminiAudioFormatError):
