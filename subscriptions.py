@@ -995,9 +995,17 @@ def _sweep_row(sub, now, out):
         if _try_cancel(sub, sub["cancel_reason"] or "user", now):
             out["cancelled"] += 1
     sub = refresh(sub["id"], now)
-    if sub and sub["external_id"] and sub["status"] not in ("pending", "abandoned"):
+    if _may_have_payments(sub):
         _collect_payments(sub, now)
     out["checked"] += 1
+
+
+def _may_have_payments(sub):
+    """Ha senso chiedere i pagamenti al fornitore. Un abbonamento mai approvato
+    non ne ha, e il fornitore lo elimina dopo qualche ora: chiederli dopo la
+    disdetta dava 404 a ogni giro (sub_M4FgT9cK6UWgJ-iG, 15/12/2026)."""
+    return bool(sub and sub["external_id"] and sub["approved_at"]
+                and sub["status"] not in ("pending", "abandoned"))
 
 
 def reconcile_one(sub_id, now=None):
@@ -1006,7 +1014,7 @@ def reconcile_one(sub_id, now=None):
     now = _now(now)
     try:
         sub = refresh(sub_id, now)
-        if sub and sub["external_id"] and sub["status"] not in ("pending", "abandoned"):
+        if _may_have_payments(sub):
             _collect_payments(sub, now)
     except Exception as e:  # noqa: BLE001 - ci pensano webhook e riconciliazione
         print(f"[subscriptions] riconciliazione di {sub_id}: {type(e).__name__}: {e}", flush=True)

@@ -55,6 +55,8 @@ class FakeProvider:
         self.calls.append(("cancel", ext, reason))
         if self.fail_cancel:
             raise billing_paypal.ProviderError("down", transient=True)
+        if ext not in self.remote:          # 404: come billing_paypal.cancel, niente da disdire
+            return True
         self.set(ext, status="CANCELLED")
         return True
 
@@ -829,6 +831,33 @@ def test_change_plan_refusals(sub_env):
     assert subscriptions.change_plan(acct, "sub_10", now=T0 + DAY + 5, **kw) == ("change_pending", None)
     assert subscriptions.cancel_change(acct["id"], now=T0 + DAY + 6) is True
     assert subscriptions.cancel_change(acct["id"], now=T0 + DAY + 7) is False
+
+
+def test_unapproved_change_gone_at_provider_closes_without_payment_lookups(sub_env, monkeypatch):
+    """sub_M4FgT9cK6UWgJ-iG (15/12/2026): passaggio a 10 GB mai approvato, annullato,
+    eliminato da PayPal. Confermata la disdetta, la riconciliazione chiedeva i
+    pagamenti dell'abbonamento sparito: 404 a ogni giro e avviso check_failures."""
+    acct, old = _paid(sub_env, "gone10@x.it")
+    new, _row = _change(sub_env, acct, "sub_10", T0 + DAY)
+    sub_env.fake.fail_cancel = True
+    assert subscriptions.cancel_change(acct["id"], now=T0 + DAY + 6) is True
+    sub_env.fake.fail_cancel = False
+    del sub_env.fake.remote[new]                    # eliminato dal fornitore
+
+    def gone(ext, since, until):
+        if ext not in sub_env.fake.remote:
+            raise billing_paypal.ProviderError("not found", status=404, issue="INVALID_RESOURCE_ID")
+        return []
+    monkeypatch.setattr(sub_env.fake, "list_payments", gone)
+    t = T0 + DAY + 3600
+    for _ in range(8):
+        out = subscriptions.sweep(now=t, force=True)
+        assert out["errors"] == 0
+        t += 7 * 3600
+    row = _sub_of(new)
+    assert row["status"] == "ended" and row["cancel_confirmed_at"]
+    assert (row["check_failures"], row["next_check_at"]) == (0, 0)
+    assert "check_failures" not in sub_env.alerts
 
 
 def test_resume_same_plan_scheduled_at_period_end(sub_env):
