@@ -172,6 +172,8 @@ NOMI_MODELLI = {
     "lbl_model_voxcpm": "ABM TTS (fast)",
     # Decisione dell'utente del 13/11/2026: il modello Pocket si chiama cosi'.
     "lbl_model_pocket": "ABM TTS (batch)",
+    # Fish Audio S3 Pro (15/12/2026): nessun provider nel nome.
+    "lbl_model_s3pro": "ABM TTS (studio)",
 }
 
 

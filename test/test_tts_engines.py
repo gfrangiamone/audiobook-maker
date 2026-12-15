@@ -9,7 +9,7 @@ import pytest
 import tts_engines
 import tts_split
 import generation_engine as ge
-import gemini_tts, pocket_tts, speechify_tts, voxcpm_tts
+import fish_tts, gemini_tts, pocket_tts, speechify_tts, voxcpm_tts
 
 
 def test_engine_for_voice_and_registry_shape():
@@ -17,12 +17,14 @@ def test_engine_for_voice_and_registry_shape():
     assert tts_engines.engine_for_voice("speechify:simba-3.5:harper_32") == "speechify"
     assert tts_engines.engine_for_voice("voxcpm:it:anna") == "voxcpm"
     assert tts_engines.engine_for_voice("pocket:v1:it-IT/Chiara") == "pocket"
+    assert tts_engines.engine_for_voice("fish:s3pro:it-IT/Alessia") == "fish"
     assert tts_engines.engine_for_voice("it-IT-ElsaNeural") == "edge" and tts_engines.engine_for_voice("") == "edge"
     assert tts_engines.premium_for_voice("it-IT-ElsaNeural") is None
-    assert set(tts_engines.ENGINES) == set(tts_engines.PREMIUM) == {"gemini", "speechify", "voxcpm", "pocket"}
-    assert tts_engines.DIRECT == ("speechify", "pocket")
-    assert tts_engines.NO_PREVIEW == ("voxcpm", "pocket")
-    assert tts_engines.MULTILINGUAL_CHAR_PRICED == ("voxcpm", "pocket", "speechify")
+    assert set(tts_engines.ENGINES) == set(tts_engines.PREMIUM) == {"gemini", "speechify", "voxcpm",
+                                                                     "pocket", "fish"}
+    assert tts_engines.DIRECT == ("speechify", "pocket", "fish")
+    assert tts_engines.NO_PREVIEW == ("voxcpm", "pocket", "fish")
+    assert tts_engines.MULTILINGUAL_CHAR_PRICED == ("voxcpm", "pocket", "speechify", "fish")
     for name, eng in tts_engines.ENGINES.items():
         assert eng.name == name and eng.mod().__name__ == eng.module
         assert eng.estimate_key == f"{name}_estimate" and eng.audit_writer == f"_write_{name}_audit"
@@ -99,10 +101,12 @@ def test_no_direct_estimate_dispatch_left_in_app_and_engine():
 
 def test_premium_audit_names_and_unavailable_exceptions(monkeypatch):
     assert ge._PREMIUM_AUDIT == {"gemini": "_write_gemini_audit", "speechify": "_write_speechify_audit",
-                                 "voxcpm": "_write_voxcpm_audit", "pocket": "_write_pocket_audit"}
+                                 "voxcpm": "_write_voxcpm_audit", "pocket": "_write_pocket_audit",
+                                 "fish": "_write_fish_audit"}
     excs = tts_engines.unavailable_exceptions()
     assert set(excs) == {gemini_tts.GeminiUnavailable, speechify_tts.SpeechifyUnavailable,
-                         voxcpm_tts.VoxcpmUnavailable, pocket_tts.PocketUnavailable}
+                         voxcpm_tts.VoxcpmUnavailable, pocket_tts.PocketUnavailable,
+                         fish_tts.FishUnavailable}
     assert issubclass(voxcpm_tts.VoxcpmUnavailable, voxcpm_tts.VoxcpmJobError)
     monkeypatch.setattr(voxcpm_tts, "endpoint_id", lambda: "")
     with pytest.raises(voxcpm_tts.VoxcpmUnavailable):

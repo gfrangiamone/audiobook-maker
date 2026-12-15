@@ -69,6 +69,7 @@ import translation_cost_audit
 import optimization_cost_audit
 import speechify_tts
 import pocket_tts
+import fish_tts
 import voxcpm_tts
 import voxcpm_batch_queue
 import tts_engines as _tts_engines
@@ -104,7 +105,7 @@ from edge_engine import generate_chunk_mp3
 # visti da `_direct_chunk_fn`.
 from premium_chunk import (generate_chunk_pcm_gemini, gemini_single_call_text,
                            _generate_silence_pcm, generate_chunk_pcm_speechify,
-                           generate_chunk_pcm_pocket)
+                           generate_chunk_pcm_pocket, generate_chunk_pcm_fish)
 
 # ---------------------------------------------------------------------------
 # LLM (text-optimization) config — engine-agnostic, env-driven
@@ -244,6 +245,7 @@ from voice_utils import is_gemini_voice as _is_gemini_voice
 from voice_utils import is_speechify_voice as _is_speechify_voice
 from voice_utils import is_voxcpm_voice as _is_voxcpm_voice
 from voice_utils import is_pocket_voice as _is_pocket_voice
+from voice_utils import is_fish_voice as _is_fish_voice
 from voice_utils import is_premium_voice as _is_premium_voice
 from voice_utils import is_cloned_voice as _is_cloned_voice, parse_rate_pct as _parse_rate_pct, rate_step as _rate_step
 from voice_utils import voice_for_log as _voice_for_log
@@ -1668,15 +1670,15 @@ def _friendly_voice_name(voice):
     if _is_speechify_voice(v):
         # 'speechify:simba-3.5:benedetta-agent' -> 'Benedetta' (nome del catalogo).
         return speechify_tts.display_name(v)
-    if _is_voxcpm_voice(v) or _is_pocket_voice(v):
+    if _is_voxcpm_voice(v) or _is_pocket_voice(v) or _is_fish_voice(v):
         # 'voxcpm:mine:<token>' (anche 'voxcpm:batch:mine:<token>'): voce
         # clonata dall'utente, il token non e' un nome da mostrare. Etichetta
         # monolingua in inglese (niente traduzioni sparse): le email
         # localizzate la traducono a valle se serve (Task 8).
         if _is_cloned_voice(v):
             return "Your voice"
-        # 'voxcpm:v2:it-IT/Stefano', 'pocket:v1:it-IT/Chiara' -> 'Stefano',
-        # 'Chiara'. Il locale serve a distinguere le voci dentro il catalogo,
+        # 'voxcpm:v2:it-IT/Stefano', 'pocket:v1:it-IT/Chiara',
+        # 'fish:s3pro:it-IT/Alessia' -> 'Stefano', 'Chiara', 'Alessia'. Il locale serve a distinguere le voci dentro il catalogo,
         # non a chi legge l'email di consegna.
         if "/" in v:
             return v.split("/")[-1].strip()
@@ -1695,6 +1697,8 @@ def _premium_model_label(voice):
     """Nome del modello PREMIUM come nel selettore MODELLO ('' se ignoto)."""
     if _is_pocket_voice(voice):
         return pocket_tts.MODEL_LABEL
+    if _is_fish_voice(voice):
+        return fish_tts.MODEL_LABEL
     if _is_voxcpm_voice(voice):
         return voxcpm_tts.model_label(voice)
     vparts = voice.split(":")
@@ -4117,6 +4121,8 @@ def _engine_for_voice(voice):
     Prefissi:
       - "voxcpm:..."    -> VoxCPM2 su RunPod (PCM native, job per capitolo)
       - "speechify:..." -> Speechify Simba 3.5 (PCM native)
+      - "pocket:..."    -> Pocket TTS sul worker VPS (PCM 24 kHz)
+      - "fish:..."      -> Fish Audio S3 Pro (PCM 44,1 kHz)
       - "gemini:..."  -> Gemini TTS (PCM native)
       - altrimenti    -> Microsoft Edge TTS (MP3, default)
     """
@@ -5123,10 +5129,11 @@ def _generation_tags(job, info, voice, rate, style_instruction=None, emotion=Non
                 accent = _loc or ""
             except Exception:
                 pass
-        elif engine == "pocket":
+        elif engine in ("pocket", "fish"):
+            _eng_mod = pocket_tts if engine == "pocket" else fish_tts
             try:
-                _mk, _loc, voice_name = pocket_tts.parse_voice_id(voice_id)
-                model_label = pocket_tts.MODEL_LABEL
+                _mk, _loc, voice_name = _eng_mod.parse_voice_id(voice_id)
+                model_label = _eng_mod.MODEL_LABEL
                 # Come VoxCPM: la locale della voce di riferimento.
                 language = accent = _loc
             except ValueError:
@@ -5633,8 +5640,9 @@ def _open_book_ticket(job, engine, job_id, voice, todo, check_cancelled):
 
 def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
                      check_cancelled, start_time, skip=frozenset(), job_id=None):
-    """Pre-sintesi parallela di un motore a chunk diretto (Speechify, Pocket):
-    pool di min(K, N) worker, K per job e N sul processo.
+    """Pre-sintesi parallela di un motore a chunk diretto (Speechify, Pocket,
+    Fish): pool di min(K, N) worker, K per job e N sul processo. Un motore con
+    `preflight` (Fish) verifica prima di partire che il libro ci stia.
 
     Un motore con coda per libro (Pocket) prima dichiara il libro (id =
     `job_id`) e aspetta il turno, poi passa il biglietto a ogni chunk; alla
@@ -5651,10 +5659,16 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
     vedevano un job fermo a 0% (incidente 2026-08-31).
     """
     import concurrent.futures as _cf
-    mod = _tts_engines.ENGINES[engine].mod()
+    eng = _tts_engines.ENGINES[engine]
+    mod = eng.mod()
     chunk_fn = _direct_chunk_fn(engine)
     workers = max(1, min(mod.per_job_concurrency(), mod.max_concurrency()))
     todo = [(i, blk) for i, blk in enumerate(plan) if i not in skip]
+    if eng.preflight and todo:
+        # Fish sul canale gratuito: le richieste del giorno devono bastare per
+        # il libro. Meglio fallire adesso (rimborso, nessun chunk sprecato)
+        # che a meta' con la quota finita.
+        mod.preflight(len(todo))
     total = len(plan)
     if mod.free_slots() <= 0:
         job["progress_message"] = "In attesa di uno slot disponibile..."
@@ -5759,6 +5773,11 @@ def _write_speechify_audit(job_id, job, voice_id, language, outcome):
 def _write_pocket_audit(job_id, job, voice_id, language, outcome):
     """Audit di fine job Pocket (costo zero, VPS a canone fisso): `_write_direct_audit`."""
     _write_direct_audit("pocket", job_id, job, voice_id, language, outcome)
+
+
+def _write_fish_audit(job_id, job, voice_id, language, outcome):
+    """Audit di fine job Fish S3 (costo zero sul canale gratuito): `_write_direct_audit`."""
+    _write_direct_audit("fish", job_id, job, voice_id, language, outcome)
 
 
 def _write_direct_audit(engine, job_id, job, voice_id, language, outcome):

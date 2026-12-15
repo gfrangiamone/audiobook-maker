@@ -31,7 +31,8 @@ from pathlib import Path
 import free_tts_quota
 from fileio import data_dir
 from monthly_ledger import MonthlyLedger, month_key
-from voice_utils import is_pocket_voice, is_speechify_voice, is_voxcpm_batch_voice, is_voxcpm_voice
+from voice_utils import (is_fish_voice, is_pocket_voice, is_speechify_voice, is_voxcpm_batch_voice,
+                         is_voxcpm_voice)
 
 _KEEP_MONTHS = 3
 _ANON = "_anon"
@@ -225,6 +226,12 @@ def _voxcpm():
     return voxcpm_tts
 
 
+def _fish():
+    # Import locale come per Pocket sopra.
+    import fish_tts
+    return fish_tts
+
+
 def never_free(voice_id):
     """True per un modello senza gratuita' («ABM TTS (batch)»: Pocket a
     pagamento o VoxCPM in batch): niente soglia ne' quota, si paga sempre il
@@ -240,6 +247,8 @@ def _premium_threshold_eur(voice_id):
         return 0.0
     if is_pocket_voice(voice_id):
         return _pocket().free_threshold_eur()
+    if is_fish_voice(voice_id):
+        return _fish().free_threshold_eur()
     if is_voxcpm_voice(voice_id):
         return _env_float("ABM_VOXCPM_FREE_THRESHOLD_EUR", "0.50")
     if is_speechify_voice(voice_id):
@@ -255,12 +264,15 @@ def _premium_floor_eur(voice_id):
     VoxCPM ha la sua perche' il suo costo non sta nei caratteri ma
     nell'accensione del worker (§8.3), e il minimo esiste proprio per quello.
     Pocket ha il minimo per libro del suo listino (`ABM_POCKET_MIN_PRICE_EUR`),
-    il batch VoxCPM il suo (`ABM_VOXCPM_BATCH_MIN_PRICE_EUR`).
+    il batch VoxCPM il suo (`ABM_VOXCPM_BATCH_MIN_PRICE_EUR`), Fish il suo
+    (`ABM_FISH_MIN_COST_EUR`).
     """
     if is_voxcpm_batch_voice(voice_id):
         return _voxcpm().batch_min_price_eur()
     if is_pocket_voice(voice_id):
         return _pocket().min_price_eur()
+    if is_fish_voice(voice_id):
+        return _fish().min_price_eur()
     if is_voxcpm_voice(voice_id):
         return _env_float("ABM_VOXCPM_MIN_COST_EUR", "0.50")
     return _env_float("ABM_PREMIUM_MIN_COST_EUR", "0.50")
@@ -293,6 +305,10 @@ def _premium_free_max_chars(voice_id, language=None):
         except Exception:
             factor = 1.0
         return int(cap / factor) if factor > 0 else cap
+    if is_fish_voice(voice_id):
+        # Stessa regola col listino di Fish (`ABM_FISH_FREE_MAX_CHARS`); a
+        # tariffa 0 nessun tetto.
+        return _fish().free_max_chars(language)
     return 0
 
 

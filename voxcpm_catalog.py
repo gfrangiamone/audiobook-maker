@@ -130,6 +130,9 @@ def _normalize(raw):
         "duration_s": float(audio.get("duration_s") or 0.0),
         "demos": demos,
         "speed": speed,
+        # Da dove viene il campione (`gemini-voice-design` = disegnato da
+        # Gemini 3.8 Flash TTS): Fish S3 offre solo quelle voci.
+        "corpus": str((raw.get("provenance") or {}).get("corpus") or "").strip(),
     }
 
 

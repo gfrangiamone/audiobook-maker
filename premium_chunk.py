@@ -4,7 +4,8 @@
   ripiego, errori fatali di quota/budget (`_gemini_fatal`), ripiego su Edge in
   PCM (`_edge_fallback_to_pcm`, voce scelta per lingua/genere/accento);
 - `generate_chunk_pcm_direct` per i motori a chunk diretto del registro, con i
-  nomi per motore `generate_chunk_pcm_speechify` e `generate_chunk_pcm_pocket`;
+  nomi per motore `generate_chunk_pcm_speechify`, `generate_chunk_pcm_pocket` e
+  `generate_chunk_pcm_fish`;
 - `_generate_silence_pcm`, `_mp3_to_pcm_24k` (via `ffmpeg_tools`).
 
 I moduli motore (`gemini_tts`, `speechify_tts`, `pocket_tts`) restano
@@ -667,6 +668,13 @@ def generate_chunk_pcm_speechify(text, voice_id, output_path, emotion=None,
                                  rate="+0%", max_retries=1, failure_info=None):
     """Chunk Speechify Simba 3.5 (`generate_chunk_pcm_direct`)."""
     return generate_chunk_pcm_direct("speechify", text, voice_id, output_path, emotion=emotion,
+                                     rate=rate, max_retries=max_retries, failure_info=failure_info)
+
+
+def generate_chunk_pcm_fish(text, voice_id, output_path, emotion=None,
+                            rate="+0%", max_retries=1, failure_info=None):
+    """Chunk Fish Audio S3 (`generate_chunk_pcm_direct`)."""
+    return generate_chunk_pcm_direct("fish", text, voice_id, output_path, emotion=emotion,
                                      rate=rate, max_retries=max_retries, failure_info=failure_info)
 
 

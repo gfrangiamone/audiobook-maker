@@ -1202,6 +1202,7 @@ function _tOr(k,ripiego){
 function _modelLabel(m){
   if(m==='voxcpm')return _tOr('lbl_model_voxcpm','ABM TTS (fast)');
   if(m==='pocket')return _tOr('lbl_model_pocket','ABM TTS (batch)');
+  if(m==='s3pro')return _tOr('lbl_model_s3pro','ABM TTS (studio)');
   if(m==='flash31')return _tOr('lbl_model_flash31','Gemini 3.1 TTS');
   if(m==='flash38')return _tOr('lbl_model_flash38','Gemini 3.8 (PREMIUM+)');
   if(m==='simba-3.5')return _tOr('lbl_model_simba','Speechify.AI Simba 3.5');
@@ -1383,20 +1384,25 @@ function _isSpeechifyModelSelected(){
 
 function _isVoxcpmVoiceId(id){return typeof id==='string'&&id.indexOf('voxcpm:')===0;}
 function _isPocketVoiceId(id){return typeof id==='string'&&id.indexOf('pocket:')===0;}
-// Voce del catalogo delle voci inventate: VoxCPM o il modello batch, che
-// legge le stesse voci con un altro motore. Ascolto dalle clip, niente
-// anteprima.
-function _isCatalogVoiceId(id){return _isVoxcpmVoiceId(id)||_isPocketVoiceId(id);}
+function _isFishVoiceId(id){return typeof id==='string'&&id.indexOf('fish:')===0;}
+// Voce del catalogo delle voci inventate: VoxCPM, il modello batch o lo
+// studio, che leggono le stesse voci con altri motori. Ascolto dalle clip (o
+// dal campione), niente anteprima.
+function _isCatalogVoiceId(id){return _isVoxcpmVoiceId(id)||_isPocketVoiceId(id)||_isFishVoiceId(id);}
 
-// Vero per i due modelli del catalogo delle voci inventate (VoxCPM e batch):
-// stessi controlli (accento, voce col carattere, clip d'ascolto).
+// Vero per i modelli del catalogo delle voci inventate (VoxCPM, batch e
+// studio): stessi controlli (accento, voce col carattere, ascolto).
 function _isVoxcpmModelSelected(){
   const vm=document.getElementById('vmPremium');
-  return !!(vm&&(vm.value==='voxcpm'||vm.value==='pocket'));
+  return !!(vm&&(vm.value==='voxcpm'||vm.value==='pocket'||vm.value==='s3pro'));
 }
 function _isPocketModelSelected(){
   const vm=document.getElementById('vmPremium');
   return !!(vm&&vm.value==='pocket');
+}
+function _isStudioModelSelected(){
+  const vm=document.getElementById('vmPremium');
+  return !!(vm&&vm.value==='s3pro');
 }
 // Voce del modello batch, qualunque motore lo serva (`pocket:` o la forma
 // batch delle voci VoxCPM, `voxcpm:batch:`).
@@ -1405,9 +1411,12 @@ function _isBatchVoiceId(id){
 }
 // Prefisso degli id del modello di catalogo selezionato (o di quello chiesto
 // con `batch`). Quello del batch lo dice il server (_pocket.prefix): dipende
-// dal motore che serve il batch.
+// dal motore che serve il batch. Lo studio ha il suo (`fish:s3pro:`).
 function _catalogPrefix(batch){
-  if(typeof batch!=='boolean')batch=_isPocketModelSelected();
+  if(typeof batch!=='boolean'){
+    if(_isStudioModelSelected())return 'fish:s3pro:';
+    batch=_isPocketModelSelected();
+  }
   if(!batch)return 'voxcpm:v2:';
   return (typeof prefissoBatch==='function')?prefissoBatch(voices):'pocket:v1:';
 }
@@ -1418,9 +1427,9 @@ function _catalogPrefix(batch){
 // rebuild ripiega sulla prima.
 function _sameCatalogVoice(id,batch){
   if(typeof id!=='string')return id;
-  if(typeof batch!=='boolean')batch=_isPocketModelSelected();
-  const m=/^(?:voxcpm:batch:v2|voxcpm:v2|pocket:v1):(.+)$/.exec(id);
+  const m=/^(?:voxcpm:batch:v2|voxcpm:v2|pocket:v1|fish:s3pro):(.+)$/.exec(id);
   if(m)return _catalogPrefix(batch)+m[1];
+  if(typeof batch!=='boolean')batch=_isPocketModelSelected();
   const c=/^voxcpm:(?:batch:)?mine:(.+)$/.exec(id);
   if(c)return (batch?'voxcpm:batch:mine:':'voxcpm:mine:')+c[1];
   return id;
@@ -1484,15 +1493,16 @@ let _catalogVoice='';
   q.delete('voice');
   const qs=q.toString();
   history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);
-  if(/^(gemini|voxcpm|pocket):[A-Za-z0-9À-ÖØ-öø-ſ:_\/.-]+$/.test(v))_catalogVoice=v;
+  if(/^(gemini|voxcpm|pocket|fish):[A-Za-z0-9À-ÖØ-öø-ſ:_\/.-]+$/.test(v))_catalogVoice=v;
 })();
 function _applyCatalogVoice(){
   if(!_catalogVoice||wizMode!=='audio')return;
   const id=_catalogVoice;
   _catalogVoice='';
-  // Il modello batch ha chiave 'pocket' anche quando lo serve VoxCPM.
+  // Il modello batch ha chiave 'pocket' anche quando lo serve VoxCPM; lo
+  // studio ('fish:s3pro:...') ha la chiave nel secondo campo, come Gemini.
   const model=_isBatchVoiceId(id)?'pocket'
-    :(_isCatalogVoiceId(id)?id.split(':')[0]:id.split(':')[1]);
+    :((_isCatalogVoiceId(id)&&!_isFishVoiceId(id))?id.split(':')[0]:id.split(':')[1]);
   const vm=document.getElementById('vmPremium');
   if(!vm||!Array.prototype.some.call(vm.options,o=>o.value===model))return;
   if(wizardState.audioTab!=='premium')switchAudioTab('premium');
@@ -1552,6 +1562,13 @@ function _onPremiumModelChanged(){
   updVoicesPremium();
   if(typeof _onPreviewParamsChanged==='function')_onPreviewParamsChanged();
   if(typeof vcSyncButton==='function')vcSyncButton();
+}
+
+// Voci campionate del dispositivo nella forma del modello di catalogo
+// selezionato (vociMie); lo studio non le legge.
+function _mieCatalogo(loc){
+  if(typeof vociMie!=='function'||_isStudioModelSelected())return [];
+  return vociMie(voices,bookLangState.code||'it',loc||'',_isPocketModelSelected()?'pocket':'voxcpm');
 }
 
 // Le voci premium della lingua del libro con un dato prefisso di id.
@@ -1672,8 +1689,7 @@ function _voxcpmSelectedVoice(){
   for(const v of _voxcpmVoicesForLang())if(v.id===id)return v;
   // Voci personali (campionate): stessa forma delle voci di catalogo, nella
   // forma del modello selezionato.
-  const mie=(typeof vociMie==='function')
-    ?vociMie(voices,bookLangState.code||'it','',_isPocketModelSelected()?'pocket':'voxcpm'):[];
+  const mie=_mieCatalogo('');
   for(const v of mie)if(v.id===id)return v;
   return null;
 }
@@ -1848,8 +1864,7 @@ function updVoicesPremium(){
     // stanno in un gruppo in testa (spec §3.8). Se ce n'e' una sola ed e' la
     // prima popolazione dopo la creazione, e' preselezionata. Il modello
     // batch le offre solo se il suo motore le legge (vociMie, _pocket.clones).
-    const mie=(typeof vociMie==='function')
-      ?vociMie(voices,bookLangState.code||'it',loc,_isPocketModelSelected()?'pocket':'voxcpm'):[];
+    const mie=_mieCatalogo(loc);
     if(mie.length){
       const gm=document.createElement('optgroup');
       gm.label=t('vc_group_mine');
@@ -2709,7 +2724,7 @@ function _payMinNoteText(estimate, adjust){
 
 // Importo del TTS premium della stima: un solo motore e' attivo per volta.
 function _premiumTtsEur(est){
-  return ['gemini_eur','speechify_eur','voxcpm_eur','pocket_eur']
+  return ['gemini_eur','speechify_eur','voxcpm_eur','pocket_eur','fish_eur']
     .reduce((s,k)=>s+(Number(est&&est[k])||0),0);
 }
 

@@ -1,0 +1,601 @@
+"""Fish Audio S3 Pro — motore premium a chunk diretto (collaudo dal 15/12/2026).
+
+Oggi passa da OpenRouter (`POST /api/v1/audio/speech`, modello
+`fish-audio/s3-pro:free`: l'unico instradabile, gratuito durante la promozione,
+20 richieste al minuto e 1000 al giorno per account). Il backend e' un punto
+di aggancio (`ABM_FISH_BACKEND`, `_BACKEND_CALLS`): l'API diretta di Fish
+Audio (`POST https://api.fish.audio/v1/tts`, header `model: s3-pro`, voce come
+`reference_id` salvato o riferimento inline in MessagePack) si aggiunge con
+una funzione della stessa firma di `_call_openrouter`, senza toccare chunk,
+prezzi, voci o la pipeline.
+
+Collaudo del 15/12/2026 (memoria `project_fish_s3pro_eval`):
+- la voce di default cambia da una richiesta all'altra: la voce si fissa a
+  ogni chiamata col campione di riferimento (`input_references`, campione +
+  trascrizione), mai col solo `voice`;
+- il servizio spezza da se' il testo e condiziona ogni pezzo sul precedente:
+  48.000 caratteri in una chiamata sono 57 minuti stabili (volume, F0, pause,
+  timbro), quindi il chunk e' un blocco di frasi da ~3000 caratteri
+  (`chunk_max_chars`), non la frase breve di VoxCPM;
+- PCM s16le mono a 44,1 kHz (`SAMPLE_RATE`), velocita' nativa (`speed`);
+- il testo fra quadre non viene letto (e' una direzione di regia): le quadre
+  che arrivano fin qui le ha volute l'utente e diventano tonde;
+- l'italiano non e' fra le lingue normalizzate: numeri e romani li legge come
+  scritti (la normalizzazione generica di `text_reflow` resta a monte).
+
+Le voci sono quelle inventate del catalogo VoxCPM nate dai campioni di Gemini
+3.8 Flash TTS (`provenance.corpus == "gemini-voice-design"`): il campione
+intero e la sua trascrizione, non il prefisso che usa VoxCPM ne' le sue clip.
+Id `fish:s3pro:<locale>/<Nome>`, stesso `<locale>/<Nome>` del catalogo.
+
+Listino a milioni di caratteri come VoxCPM (`ABM_FISH_RATE_EUR_PER_MCHAR`,
+fattore per lingua, soglia di gratuita', tetto del libro gratuito); a tariffa
+0 (default) il motore e' gratuito, per collaudo e catalogo. In produzione il
+modello resta spento (`ABM_S3PRO_ENABLE`, default spento in
+`voice_utils._MODEL_DEFAULT_OFF`).
+"""
+import base64
+import datetime
+import os
+import subprocess
+import threading
+import time
+
+from env_utils import env_choice, env_float, env_int, env_str
+import ffmpeg_tools
+import gemini_transport as _transport
+import pricing_common as _pricing
+import ratelimit
+import retry_util as _retry
+import voxcpm_catalog
+from slot_gate import SlotGate
+from text_reflow import spoken_title_prefix
+from voice_utils import (FISH_VOICE_PREFIX, is_fish_voice, premium_model_enabled,
+                         rate_speed_factor)
+
+MODEL_ID = "s3pro"
+# Nome per l'utente: mai il provider (regola dei testi utente).
+MODEL_LABEL = "ABM TTS (studio)"
+SAMPLE_RATE = 44100
+CHANNELS = 1
+VOICE_CORPUS = "gemini-voice-design"
+OR_MODEL_DEFAULT = "fish-audio/s3-pro:free"
+BACKENDS = ("openrouter",)
+
+CHUNK_MAX_CHARS = 3000
+_CHUNK_MIN_CHARS = 500
+_CHUNK_CEIL_CHARS = 10000
+
+# Fish fattura a byte UTF-8 (15 $/M byte sul canale a pagamento): un
+# ideogramma pesa 3 byte, il devanagari ~2,6 con spazi e punteggiatura.
+_LANG_PRICE_FACTOR = {"zh": 3.0, "hi": 2.6}
+_COST_USD_PER_MCHAR_PAID = 15.0
+
+# Tempo massimo di una chiamata: ~0,11 x la durata dell'audio da sola, il
+# doppio con 8 chiamate in parallelo; qui c'e' ancora un margine di 3x.
+_TIMEOUT_MIN_S = 90
+_TIMEOUT_S_PER_CHAR = 0.05
+# Controllo di plausibilita' sulla durata: l'italiano scorre a 14-15
+# caratteri al secondo, il cinese a ~4. Fuori da questi limiti l'audio e'
+# troncato o fuori controllo e il chunk si rifa'.
+_MIN_CHARS_FOR_CHECK = 200
+_MAX_CHARS_PER_SEC = 45.0
+_MIN_CHARS_PER_SEC = 2.0
+_RUNAWAY_GRACE_S = 30.0
+# Riferimenti codificati tenuti in memoria (~1,3 MB l'uno in base64).
+_REF_CACHE_MAX = 16
+_TRANSCRIPT_MAX_CHARS = 10000
+
+_gate = SlotGate(lambda: max_concurrency())
+_rpm_lock = threading.Lock()
+_rpm_hits = []
+_ref_lock = threading.Lock()
+_ref_cache = {}
+_quota_lock = threading.Lock()
+_quota_dead_until = 0.0
+
+
+class FishUnavailable(RuntimeError):
+    """Motore non utilizzabile: chiave assente, modello o voce spariti, quota
+    del giorno finita, limite al minuto che non si sblocca. Il job fallisce
+    col rimborso invece di consegnare chunk muti."""
+
+
+class FishQuotaExhausted(FishUnavailable):
+    """Richieste del giorno (UTC) del canale gratuito finite o insufficienti."""
+
+
+class FishFatalError(RuntimeError):
+    """Chunk rifiutato senza rimedio (contenuto non accettato dal provider)."""
+
+
+class _FishRetry(Exception):
+    """Tentativo da rifare: rete, 5xx, audio vuoto o di durata implausibile."""
+
+
+class _FishLimited(Exception):
+    """429 del limite al minuto: si aspetta senza consumare tentativi."""
+
+    def __init__(self, message, wait_s):
+        super().__init__(message)
+        self.wait_s = wait_s
+
+
+# --- configurazione ----------------------------------------------------------
+
+def backend():
+    """Backend della sintesi (`ABM_FISH_BACKEND`); oggi solo `openrouter`."""
+    return env_choice("ABM_FISH_BACKEND", "openrouter", BACKENDS)
+
+
+def or_model():
+    """Slug del modello su OpenRouter (`ABM_FISH_OR_MODEL`)."""
+    return env_str("ABM_FISH_OR_MODEL", OR_MODEL_DEFAULT) or OR_MODEL_DEFAULT
+
+
+def is_free_channel():
+    """True sul canale gratuito di OpenRouter (slug `:free`): quota giornaliera
+    per account, costo zero."""
+    return backend() == "openrouter" and or_model().endswith(":free")
+
+
+def _backend_configured():
+    if backend() == "openrouter":
+        return bool(env_str("ABM_OPENROUTER_API_KEY"))
+    return False
+
+
+def voices():
+    """I record del catalogo VoxCPM con campione Gemini (vedi docstring)."""
+    return [r for r in voxcpm_catalog.voices() if r.get("corpus") == VOICE_CORPUS]
+
+
+def is_available():
+    """True se il backend ha la chiave e il catalogo ha almeno una voce."""
+    return _backend_configured() and bool(voices())
+
+
+def model_enabled():
+    """Interruttore del modello (`ABM_S3PRO_ENABLE`, default spento)."""
+    return premium_model_enabled(MODEL_ID)
+
+
+def is_offered():
+    """True se le voci vanno mostrate e accettate dagli ingressi HTTP."""
+    return model_enabled() and is_available()
+
+
+def max_concurrency():
+    """Chiamate simultanee su tutto il processo. Floor a 1."""
+    return max(1, env_int("ABM_FISH_MAX_CONCURRENCY", 8))
+
+
+def per_job_concurrency():
+    """Chiamate simultanee per singolo job. Floor a 1."""
+    return max(1, env_int("ABM_FISH_PER_JOB_CONCURRENCY", 8))
+
+
+def rpm_limit():
+    """Richieste al minuto su tutto il processo (`ABM_FISH_RPM`, 0 = nessun
+    limite). Il canale gratuito ne concede 20 per account: 18 lascia margine."""
+    return max(0, env_int("ABM_FISH_RPM", 18))
+
+
+def attempts():
+    """Tentativi per gli errori del chunk (rete, 5xx, audio implausibile)."""
+    return max(1, env_int("ABM_FISH_ATTEMPTS", 5))
+
+
+def limited_wait_s():
+    """Quanto un chunk aspetta che il limite al minuto si sblocchi prima di
+    dare il motore per indisponibile."""
+    return max(60, env_int("ABM_FISH_LIMITED_WAIT_S", 1800))
+
+
+def free_slots():
+    return _gate.free()
+
+
+def slot(timeout=None):
+    return _gate.slot(timeout=timeout, what="Fish concurrency slot")
+
+
+def chunk_max_chars():
+    """Cap caratteri/chunk (`ABM_FISH_CHUNK_CHARS`)."""
+    val = env_int("ABM_FISH_CHUNK_CHARS", CHUNK_MAX_CHARS)
+    return max(_CHUNK_MIN_CHARS, min(_CHUNK_CEIL_CHARS, val))
+
+
+# --- listino ------------------------------------------------------------------
+
+def rate_eur_per_mchar():
+    """Tariffa all'utente in EUR per milione di caratteri; 0 = gratuito
+    (collaudo e catalogo)."""
+    return max(0.0, env_float("ABM_FISH_RATE_EUR_PER_MCHAR", 0.0))
+
+
+def cost_usd_per_mchar():
+    """Costo del provider per milione di caratteri: zero sul canale gratuito,
+    15 $ (a byte UTF-8, pesati dal fattore lingua) su quello a pagamento.
+    Alimenta solo audit e margine, mai il prezzo."""
+    default = 0.0 if is_free_channel() else _COST_USD_PER_MCHAR_PAID
+    return max(0.0, env_float("ABM_FISH_COST_USD_PER_MCHAR", default))
+
+
+def lang_price_factor(language=None):
+    """Moltiplicatore dei caratteri fatturati per lingua (1.0 = nessuno);
+    `ABM_FISH_LANG_FACTOR_<LANG>` lo sovrascrive, valori non positivi no."""
+    lang = (language or "")[:2].lower()
+    if not lang:
+        return 1.0
+    default = _LANG_PRICE_FACTOR.get(lang, 1.0)
+    val = env_float(f"ABM_FISH_LANG_FACTOR_{lang.upper()}", default)
+    return val if val > 0 else default
+
+
+def free_threshold_eur():
+    return env_float("ABM_FISH_FREE_THRESHOLD_EUR", 0.50)
+
+
+def min_price_eur():
+    """Importo minimo quando la quota gratuita non copre."""
+    return max(0.0, env_float("ABM_FISH_MIN_COST_EUR", 0.50))
+
+
+def free_max_chars(language=None):
+    """Caratteri del libro oltre i quali non e' mai gratuito (0 = nessun
+    tetto), pesati dal fattore lingua come il listino. A tariffa 0 nessun
+    tetto: tutto e' gratuito per definizione."""
+    if rate_eur_per_mchar() <= 0:
+        return 0
+    cap = max(0, env_int("ABM_FISH_FREE_MAX_CHARS", 100000))
+    return int(cap / lang_price_factor(language))
+
+
+def compute_user_price_eur(chars, language=None, voice=None):
+    """Prezzo per `chars` caratteri, stesse chiavi di `voxcpm_tts`."""
+    return _pricing.char_rate_price(chars, rate_eur_per_mchar(), cost_usd_per_mchar(),
+                                    free_threshold_eur(), factor=lang_price_factor(language))
+
+
+def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=True):
+    """Stima sui caratteri letti (corpo + titolo parlato)."""
+    chars_per_chapter, chars_total, _ = _pricing.billable_chars(
+        chapters, spoken_title_prefix, strip_round=strip_round, strip_square=strip_square)
+    price = compute_user_price_eur(chars_total, language)
+    return {
+        "chars_total": chars_total,
+        "chars_per_chapter": chars_per_chapter,
+        "lang_factor": price["lang_factor"],
+        "cost_usd": price["cost_usd"],
+        "list_price_eur": price["list_price_eur"],
+        "user_price_eur": price["user_price_eur"],
+        "is_free": price["is_free"],
+        "language": language,
+        "model_key": MODEL_ID,
+        "model_label": MODEL_LABEL,
+    }
+
+
+# --- voci ---------------------------------------------------------------------
+
+def voice_id_for(rec):
+    """Id Fish di un record del catalogo."""
+    return f"{FISH_VOICE_PREFIX}{MODEL_ID}:{rec['locale']}/{rec['name']}"
+
+
+def parse_voice_id(voice_id):
+    """('s3pro', 'it-IT', 'Alessia') da 'fish:s3pro:it-IT/Alessia'; ValueError altrimenti."""
+    if not is_fish_voice(voice_id):
+        raise ValueError(f"Invalid Fish voice ID: {voice_id!r}")
+    model_key, _, ref = voice_id[len(FISH_VOICE_PREFIX):].partition(":")
+    locale, _, name = ref.partition("/")
+    if model_key != MODEL_ID or len(locale) != 5 or locale[2] != "-" or not name:
+        raise ValueError(f"Invalid Fish voice ID: {voice_id!r} "
+                         f"(expected 'fish:{MODEL_ID}:<ll-CC>/<Nome>')")
+    return model_key, locale, name
+
+
+def voice_language(voice_id):
+    """Lingua a due lettere della voce ('it' da 'fish:s3pro:it-IT/Alessia')."""
+    return parse_voice_id(voice_id)[1][:2].lower()
+
+
+def voice_record(voice_id):
+    """Il record del catalogo della voce; ValueError se l'id e' malformato o
+    la voce non c'e' (piu') fra quelle con campione Gemini."""
+    _, locale, name = parse_voice_id(voice_id)
+    for rec in voices():
+        if rec["locale"] == locale and rec["name"] == name:
+            return rec
+    raise ValueError(f"voce non presente nel catalogo: {locale}/{name}")
+
+
+def get_voices():
+    """Catalogo per l'UI: {codice lingua: [entry, ...]}, vuoto se il modello
+    e' spento. L'ascolto e' il campione Gemini (`sample_url` della voce
+    VoxCPM gemella): le clip dimostrative sono rese da VoxCPM e qui
+    mentirebbero."""
+    if not is_offered():
+        return {}
+    out = {}
+    for rec in voices():
+        out.setdefault(rec["lang"], []).append({
+            "id": voice_id_for(rec),
+            "name": voxcpm_catalog._display_name(rec),
+            "locale": rec["locale"],
+            "engine": "fish",
+            "model_key": MODEL_ID,
+            "model_label": MODEL_LABEL,
+            "gender": rec["gender"],
+            "gender_icon": "\U0001f469" if rec["gender"] == "Female" else "\U0001f468",
+            "persona": rec["persona"],
+            "persona_role": rec["role"],
+            "sample_url": voxcpm_catalog._sample_url(rec["id"]),
+            "demos": [],
+        })
+    for entries in out.values():
+        entries.sort(key=lambda e: (e["gender"], e["name"]))
+    return out
+
+
+def _encode_reference(path):
+    """(base64, formato) del campione: FLAC mono a 44,1 kHz (meta' del WAV,
+    senza perdita); il WAV originale se ffmpeg fallisce."""
+    with ffmpeg_tools.temp_wav(suffix=".flac") as tmp:
+        try:
+            r = ffmpeg_tools.run_ffmpeg(["-i", path, "-ac", "1", "-ar", str(SAMPLE_RATE),
+                                         "-c:a", "flac", tmp], timeout=120)
+            if r.returncode == 0 and os.path.getsize(tmp) > 0:
+                with open(tmp, "rb") as fh:
+                    return base64.b64encode(fh.read()).decode("ascii"), "flac"
+            print(f"[fish] FLAC del campione fallito, uso il WAV: {(r.stderr or '')[-200:]}")
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+            print(f"[fish] FLAC del campione fallito, uso il WAV: {e}")
+    with open(path, "rb") as fh:
+        return base64.b64encode(fh.read()).decode("ascii"), "wav"
+
+
+def reference_for(rec):
+    """Campione codificato e trascrizione della voce, in cache per file."""
+    path = voxcpm_catalog.sample_path(rec["id"])
+    mtime = os.path.getmtime(path)
+    with _ref_lock:
+        hit = _ref_cache.get(rec["id"])
+        if hit and hit["mtime"] == mtime:
+            return hit
+    data, fmt = _encode_reference(path)
+    ref = {"mtime": mtime, "data": data, "format": fmt,
+           "transcript": (rec.get("transcript") or "")[:_TRANSCRIPT_MAX_CHARS]}
+    with _ref_lock:
+        _ref_cache[rec["id"]] = ref
+        while len(_ref_cache) > _REF_CACHE_MAX:
+            _ref_cache.pop(next(iter(_ref_cache)))
+    return ref
+
+
+def _reset_for_test():
+    """Azzera gate, limitatore, cache e blocco di quota (solo test)."""
+    global _quota_dead_until
+    _gate.reset()
+    with _rpm_lock:
+        _rpm_hits.clear()
+    with _ref_lock:
+        _ref_cache.clear()
+    with _quota_lock:
+        _quota_dead_until = 0.0
+
+
+# --- quota e limiti ------------------------------------------------------------
+
+def _next_utc_midnight(now):
+    day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()
+    nxt = datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time(),
+                                    tzinfo=datetime.timezone.utc)
+    return nxt.timestamp()
+
+
+def _mark_quota_dead(now=None):
+    """Quota del giorno finita: nessuna chiamata fino alla mezzanotte UTC."""
+    global _quota_dead_until
+    now = time.time() if now is None else now
+    with _quota_lock:
+        _quota_dead_until = max(_quota_dead_until, _next_utc_midnight(now))
+
+
+def _quota_dead(now=None):
+    now = time.time() if now is None else now
+    with _quota_lock:
+        return now < _quota_dead_until
+
+
+def _rpm_wait(sleep=time.sleep, clock=time.time):
+    """Aspetta un posto nella finestra di 60 s di `rpm_limit()` e lo prende."""
+    while True:
+        cap = rpm_limit()
+        if cap <= 0:
+            return
+        with _rpm_lock:
+            ok, retry, _, hits = ratelimit.window_check(_rpm_hits, ((60, cap),), clock())
+            _rpm_hits[:] = hits
+        if ok:
+            return
+        sleep(min(retry, 5))
+
+
+def preflight(n_calls):
+    """Prima della pre-sintesi: sul canale gratuito le richieste rimaste oggi
+    devono bastare per i `n_calls` chunk da fare. FishQuotaExhausted se non
+    bastano; un controllo che fallisce non blocca il libro."""
+    if n_calls <= 0 or not is_free_channel():
+        return
+    if _quota_dead():
+        raise FishQuotaExhausted("daily free-model requests exhausted until 00:00 UTC")
+    try:
+        left = _transport.openrouter_free_requests_left()
+    except _transport.TransportError as e:
+        print(f"[fish] richieste del giorno non verificabili: {e}")
+        return
+    if left is not None and left < n_calls:
+        raise FishQuotaExhausted(
+            f"daily free-model requests left: {left}, chunks to synthesize: {n_calls}")
+
+
+# --- sintesi ------------------------------------------------------------------
+
+def prepare_text(text):
+    """Testo per il modello: le quadre diventano tonde, altrimenti il loro
+    contenuto sarebbe preso per una direzione di regia e taciuto."""
+    return (text or "").replace("[", "(").replace("]", ")")
+
+
+def _timeout_s(text):
+    return max(_TIMEOUT_MIN_S, len(text) * _TIMEOUT_S_PER_CHAR)
+
+
+def _call_openrouter(text, ref, speed, timeout_s):
+    """(pcm, sample_rate) da OpenRouter; `TransportError` su errore."""
+    extra = {
+        "input_references": [
+            {"type": "input_audio", "input_audio": {"data": ref["data"], "format": ref["format"]}},
+        ],
+        # L'endpoint dichiara di non addestrare sui dati: la richiesta lo
+        # esige. Zero data retention non c'e' (con `zdr` il routing fallisce).
+        "provider": {"data_collection": "deny"},
+    }
+    if ref.get("transcript"):
+        extra["input_references"].append({"type": "text", "text": ref["transcript"]})
+    if abs(speed - 1.0) > 1e-3:
+        extra["speed"] = round(speed, 3)
+    out = _transport.openrouter_call(
+        final_text=text, voice_name=None, model_key=MODEL_ID, model_id=or_model(),
+        timeout_ms=int(timeout_s * 1000), temperature=None, extra=extra)
+    return out["pcm"], out.get("sample_rate") or SAMPLE_RATE
+
+
+# Un backend: (testo, riferimento, velocita', timeout) -> (pcm, sample_rate),
+# `gemini_transport.TransportError` sugli errori (stessi `kind`).
+_BACKEND_CALLS = {"openrouter": _call_openrouter}
+
+
+def _check_duration(n_chars, n_bytes):
+    """Messaggio d'errore se la durata non torna coi caratteri, None se va."""
+    seconds = n_bytes / float(SAMPLE_RATE * 2 * CHANNELS)
+    if n_chars >= _MIN_CHARS_FOR_CHECK and seconds < n_chars / _MAX_CHARS_PER_SEC:
+        return f"audio troppo corto: {seconds:.1f} s per {n_chars} caratteri"
+    if seconds > n_chars / _MIN_CHARS_PER_SEC + _RUNAWAY_GRACE_S:
+        return f"audio troppo lungo: {seconds:.1f} s per {n_chars} caratteri"
+    return None
+
+
+def _resample(pcm, rate, output_path):
+    """Porta il PCM a `SAMPLE_RATE` se il provider ne ha mandato un altro."""
+    with ffmpeg_tools.temp_wav(suffix=".pcm") as src:
+        with open(src, "wb") as fh:
+            fh.write(pcm)
+        if not ffmpeg_tools.pcm_transcode(src, output_path, out_rate=SAMPLE_RATE, in_rate=rate,
+                                          tag="fish resample"):
+            raise _FishRetry(f"ricampionamento da {rate} Hz fallito")
+    with open(output_path, "rb") as fh:
+        return fh.read()
+
+
+def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attempts=None,
+               sleep=None, clock=None):
+    """Sintetizza `text` con la voce `voice_id` e scrive il PCM in `output_path`.
+
+    Ritorna dict success/bytes_written/sample_rate/channels/billable_chars/
+    voice_name. `emotion` e' ignorata; `rate` ("+10%") diventa la velocita'
+    nativa del modello (0,5-2,0).
+
+    Limiti separati: `max_attempts` errori del chunk (rete, 5xx, audio
+    vuoto o implausibile), `limited_wait_s()` di 429 al minuto, che non
+    consuma tentativi. Raises FishUnavailable (chiave, modello o voce
+    assenti, quota del giorno, limite che non si sblocca), FishFatalError
+    (contenuto rifiutato), RuntimeError a tentativi esauriti.
+    """
+    if not is_available():
+        raise FishUnavailable("Fish S3 not available (check ABM_OPENROUTER_API_KEY and catalog)")
+    try:
+        rec = voice_record(voice_id)
+    except ValueError as e:
+        raise FishUnavailable(f"Fish voice not available: {e}") from e
+    if _quota_dead():
+        raise FishQuotaExhausted("daily free-model requests exhausted until 00:00 UTC")
+    try:
+        ref = reference_for(rec)
+    except (OSError, ValueError) as e:
+        # Campione sparito o fuori dal catalogo: ogni chunk fallirebbe uguale.
+        raise FishUnavailable(f"Fish voice sample not available: {e}") from e
+    prepared = prepare_text(text)
+    speed = rate_speed_factor(rate, floor=0.5, ceil=2.0)
+    call = _BACKEND_CALLS[backend()]
+    tries = max_attempts or attempts()
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    seen = {"errors": 0, "limited_since": None}
+
+    def _chunk_error(detail):
+        seen["errors"] += 1
+        if seen["errors"] >= tries:
+            return RuntimeError(f"Fish synthesis failed after {tries} attempts: {detail}")
+        return _FishRetry(detail)
+
+    def _limited(e):
+        if seen["limited_since"] is None:
+            seen["limited_since"] = clock()
+        elapsed = clock() - seen["limited_since"]
+        if elapsed > limited_wait_s():
+            return FishUnavailable(f"Fish rate limited for {int(elapsed)} s: {e}")
+        return _FishLimited(str(e), e.retry_after_sec or 20)
+
+    def _once(_attempt):
+        _rpm_wait(sleep)
+        try:
+            with slot():
+                pcm, sr = call(prepared, ref, speed, _timeout_s(prepared))
+        except _transport.TransportError as e:
+            if e.kind == "quota_daily":
+                _mark_quota_dead()
+                raise FishQuotaExhausted(str(e)) from e
+            if e.kind in ("backend_down", "fatal"):
+                raise FishUnavailable(str(e)) from e
+            if e.kind == "content_rejected":
+                raise FishFatalError(str(e)) from e
+            if e.kind == "rate_limited":
+                raise _limited(e) from e
+            raise _chunk_error(str(e)) from e
+        seen["limited_since"] = None
+        if not pcm:
+            raise _chunk_error("risposta senza audio")
+        if sr != SAMPLE_RATE:
+            pcm = _resample(pcm, sr, output_path)
+        problem = _check_duration(len(prepared), len(pcm))
+        if problem:
+            raise _chunk_error(problem)
+        with open(output_path, "wb") as fh:
+            fh.write(pcm)
+        return {
+            "success": True,
+            "bytes_written": len(pcm),
+            "sample_rate": SAMPLE_RATE,
+            "channels": CHANNELS,
+            "billable_chars": len(prepared),
+            "voice_name": rec["name"],
+        }
+
+    def _wait(_attempt, e):
+        if isinstance(e, _FishLimited):
+            return e.wait_s
+        return _retry.backoff(max(0, seen["errors"] - 1), base=5.0, cap=60.0)
+
+    # I limiti veri li tiene `_once`; questo e' solo un tetto alle iterazioni.
+    calls = tries + limited_wait_s() // 5 + 1
+    try:
+        return _retry.retry_call(
+            _once, attempts=calls, is_retryable=lambda e: isinstance(e, (_FishRetry, _FishLimited)),
+            wait=_wait, sleep=sleep)
+    except _FishLimited as e:
+        raise FishUnavailable(f"Fish rate limited: {e}") from e
+    except _FishRetry as e:
+        raise RuntimeError(f"Fish synthesis failed after {tries} attempts: {e}") from e

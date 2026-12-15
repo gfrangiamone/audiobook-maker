@@ -152,6 +152,7 @@ _MODEL_LABEL_KEYS = {
     "simba-3.5": "model_simba35",
     "voxcpm": "model_voxcpm",
     "pocket": "model_pocket",
+    "s3pro": "model_s3pro",
 }
 
 

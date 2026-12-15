@@ -13,6 +13,10 @@ Un adapter di trasporto ha questa firma:
 e solleva `TransportError` e nient'altro. `input_tokens`/`output_tokens` valgono
 None quando il provider non li restituisce: la stima spetta al chiamante, che
 conosce il modello.
+
+L'adapter OpenRouter (`openrouter_call`) serve anche Fish Audio S3
+(`fish_tts`): stesso endpoint `/audio/speech`, stessa chiave, campi in piu'
+del payload via `extra` (campione di riferimento, velocita', policy dati).
 """
 
 import base64
@@ -323,6 +327,12 @@ OR_API_URL = "https://openrouter.ai/api/v1/audio/speech"
 # Saldo del conto: crediti acquistati e spesi, in USD. Risponde anche alla
 # chiave di inferenza (verificato in prod il 05/11/2026).
 OR_CREDITS_URL = "https://openrouter.ai/api/v1/credits"
+# Dati della chiave: per i modelli `:free` le richieste del giorno UTC
+# (`free_model_daily_requests`: used/limit/remaining), contate per account.
+OR_KEY_URL = "https://openrouter.ai/api/v1/key"
+# 429 della quota giornaliera dei modelli `:free` ("free-models-per-day"):
+# riprovare oggi non serve, a differenza del limite al minuto.
+_OR_DAILY_MARKS = ("per-day", "per day")
 # Il generation id viaggia nell'header: `GET /generation?id=` lo risolve dopo
 # ~20 s con i token nativi e il costo esatto. Non e' sul percorso caldo.
 OR_GENERATION_HEADER = "X-Generation-Id"
@@ -370,6 +380,19 @@ def _or_retry_after(resp):
         return None
 
 
+def _or_sample_rate(ctype):
+    """Il `rate=` del Content-Type audio ('audio/pcm;rate=44100;channels=1'
+    -> 44100), None se assente o non numerico."""
+    for part in str(ctype or "").split(";")[1:]:
+        key, _, val = part.partition("=")
+        if key.strip().lower() == "rate":
+            try:
+                return int(val.strip())
+            except ValueError:
+                return None
+    return None
+
+
 def _interpret_openrouter_response(resp):
     """Traduce una risposta OpenRouter nel contratto di trasporto.
 
@@ -406,8 +429,9 @@ def _interpret_openrouter_response(resp):
         except Exception:
             gen_id = None
         # Nessun usage nella risposta: la stima dei token spetta al chiamante.
+        # Il sample rate viaggia nel Content-Type (Gemini 24000, Fish 44100).
         return {"pcm": bytes(pcm), "input_tokens": None, "output_tokens": None,
-                "generation_id": gen_id}
+                "generation_id": gen_id, "sample_rate": _or_sample_rate(ctype)}
 
     try:
         body = resp.json()
@@ -422,6 +446,10 @@ def _interpret_openrouter_response(resp):
             f"OpenRouter rifiuta per credito (HTTP 402): {message}",
             kind="backend_down", http_status=status)
     if status == 429:
+        if any(m in message.lower() for m in _OR_DAILY_MARKS):
+            raise TransportError(
+                f"OpenRouter quota giornaliera esaurita: {message}",
+                kind="quota_daily", http_status=status)
         raise TransportError(
             f"OpenRouter rate limit: {message}",
             kind="rate_limited", http_status=status,
@@ -463,24 +491,30 @@ def _or_headers(key):
 
 
 def openrouter_call(*, final_text, voice_name, model_key, model_id,
-                    timeout_ms, temperature, instructions=None):
+                    timeout_ms, temperature, instructions=None, extra=None):
     """Adapter di trasporto OpenRouter (/audio/speech).
 
     Una chiamata, nessun retry. `instructions` e' lo stile fuori dal testo
     (il chiamante lo estrae dal blocco "[style: ...]" per i modelli che lo
     vogliono cosi'; per gli altri resta inline in `final_text`).
-    `temperature` non e' esposta dall'endpoint e viene ignorata. La chiave
-    viene letta dall'ambiente e non compare mai in un messaggio di errore.
+    `temperature` non e' esposta dall'endpoint e viene ignorata. `voice_name`
+    vuoto o None non manda il campo `voice` (Fish: la voce e' il campione
+    in `extra["input_references"]`). `extra` aggiunge campi al payload
+    (`input_references`, `speed`, `provider`). La chiave viene letta
+    dall'ambiente e non compare mai in un messaggio di errore.
     """
     key = env_str("ABM_OPENROUTER_API_KEY")
     if not key:
         raise TransportError(
             "backend OpenRouter non configurato (ABM_OPENROUTER_API_KEY assente)",
             kind="fatal")
-    payload = {"model": model_id, "input": final_text, "voice": voice_name,
-               "response_format": "pcm"}
+    payload = {"model": model_id, "input": final_text, "response_format": "pcm"}
+    if voice_name:
+        payload["voice"] = voice_name
     if instructions:
         payload["instructions"] = str(instructions)
+    if extra:
+        payload.update(extra)
     try:
         resp = requests.post(OR_API_URL, headers=_or_headers(key), json=payload,
                              timeout=timeout_ms / 1000.0)
@@ -533,3 +567,36 @@ def openrouter_credit_left(*, timeout_sec=15.0):
         raise TransportError("saldo OpenRouter non finito",
                              kind="retryable", http_status=status)
     return left
+
+
+def openrouter_free_requests_left(*, timeout_sec=15.0):
+    """Richieste ai modelli `:free` che restano nel giorno UTC per l'account
+    della chiave (`free_model_daily_requests.remaining` di GET /key).
+
+    Una chiamata, nessun retry. None se la risposta non porta il campo (chiave
+    esente o API cambiata: nessun limite noto); `TransportError` su rete o
+    status non 200, mai con la chiave nel messaggio.
+    """
+    key = env_str("ABM_OPENROUTER_API_KEY")
+    if not key:
+        raise TransportError(
+            "backend OpenRouter non configurato (ABM_OPENROUTER_API_KEY assente)",
+            kind="fatal")
+    try:
+        resp = requests.get(OR_KEY_URL, headers=_or_headers(key), timeout=timeout_sec)
+    except requests.RequestException as e:
+        raise TransportError(f"errore di rete verso OpenRouter: "
+                             f"{type(e).__name__}", kind="retryable") from e
+    status = getattr(resp, "status_code", None)
+    if status != 200:
+        raise TransportError(f"dati della chiave OpenRouter: HTTP {status}",
+                             kind="retryable", http_status=status)
+    try:
+        daily = (resp.json().get("data") or {}).get("free_model_daily_requests")
+        if not isinstance(daily, dict) or daily.get("remaining") is None:
+            return None
+        return max(0, int(daily["remaining"]))
+    except (ValueError, TypeError, AttributeError) as e:
+        raise TransportError(
+            f"dati della chiave OpenRouter non interpretabili: {type(e).__name__}",
+            kind="retryable", http_status=status) from e

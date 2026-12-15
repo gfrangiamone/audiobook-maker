@@ -19,11 +19,13 @@ from dataclasses import dataclass
 
 from voice_utils import (POCKET_VOICE_PREFIX, VOXCPM_BATCH_PREFIX, VOXCPM_CATALOG_PREFIX,
                          batch_voice_id, engine_for_voice, is_cloned_voice,
-                         is_gemini_voice, is_pocket_voice, is_speechify_voice,
+                         is_fish_voice, is_gemini_voice, is_pocket_voice, is_speechify_voice,
                          is_voxcpm_batch_voice, is_voxcpm_voice)
 
 # Cap generico dei caratteri per chunk: default di `tts_split.split_text_into_chunks`
-# e tetto che nessun motore supera (F1c, 2026-10-10; prima in tts_split).
+# e tetto che nessun motore supera (F1c, 2026-10-10; prima in tts_split), salvo
+# Fish S3: il servizio spezza da se' e condiziona ogni pezzo sul precedente,
+# quindi i suoi chunk sono blocchi di paragrafi (`fish_tts.chunk_max_chars`).
 CHUNK_MAX_CHARS = 2000
 
 
@@ -75,6 +77,10 @@ class Engine:
     # Nome del motore nei testi per l'admin (allerte email). Mai nei testi
     # per l'utente, che non nominano i provider.
     admin_label: str = ""
+    # Controllo prima della pre-sintesi diretta (Fish: richieste del giorno
+    # rimaste sul canale gratuito): `mod.preflight(n_chunk)` solleva
+    # l'eccezione "non disponibile" invece di fermare il libro a meta'.
+    preflight: bool = False
 
     def mod(self):
         return importlib.import_module(self.module)
@@ -193,6 +199,13 @@ ENGINES = {
                      "PocketUnavailable", chunk_fallback=280, sample_rate_default=24000,
                      direct=True, chunk_fn="generate_chunk_pcm_pocket", fatal_exc="PocketFatalError",
                      book_queue=True, preview=False, admin_label="Pocket TTS"),
+    # Fish Audio S3 Pro (OpenRouter oggi, API Fish domani): vedi fish_tts.
+    # Niente anteprima: ogni chiamata consuma la quota giornaliera del canale
+    # gratuito, e la voce si ascolta dal campione Gemini.
+    "fish": Engine("fish", "fish_tts", is_fish_voice, "fish_estimate", "_write_fish_audit",
+                   "FishUnavailable", chunk_fallback=3000, sample_rate_default=44100,
+                   direct=True, chunk_fn="generate_chunk_pcm_fish", fatal_exc="FishFatalError",
+                   preview=False, preflight=True, admin_label="Fish Audio S3"),
 }
 PREMIUM = tuple(ENGINES)
 DIRECT = tuple(name for name, eng in ENGINES.items() if eng.direct)
@@ -201,10 +214,10 @@ NO_PREVIEW = tuple(name for name, eng in ENGINES.items() if not eng.preview)
 # ramo delle route di prezzo (Gemini ha il suo, con budget e RPD). Speechify
 # c'e' dal passaggio a Simba 3.5 (01/12/2026); prima aveva un ramo suo, solo
 # inglese.
-MULTILINGUAL_CHAR_PRICED = ("voxcpm", "pocket", "speechify")
+MULTILINGUAL_CHAR_PRICED = ("voxcpm", "pocket", "speechify", "fish")
 
 
-# `engine_for_voice(voice)` -> "gemini" / "speechify" / "voxcpm" / "pocket" / "edge" e'
+# `engine_for_voice(voice)` -> "gemini" / "speechify" / "voxcpm" / "pocket" / "fish" / "edge" e'
 # quello di voice_utils (B3), riesportato: il registro non ne tiene una copia.
 
 

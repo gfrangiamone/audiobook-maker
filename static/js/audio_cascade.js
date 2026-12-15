@@ -43,12 +43,17 @@ function _ePremium(id) {
   return id.indexOf('gemini:') === 0
       || id.indexOf('voxcpm:') === 0
       || id.indexOf('pocket:') === 0
+      || id.indexOf('fish:') === 0
       || id.indexOf('speechify:') === 0;
 }
 
 /* Prefisso degli id delle voci del modello fast di catalogo. Non 'voxcpm:'
    e basta: le voci del modello batch servito da VoxCPM sono 'voxcpm:batch:'. */
 var PREFISSO_FAST = 'voxcpm:v2:';
+
+/* Prefisso delle voci del modello studio (chiave 's3pro', Fish S3): le
+   stesse voci inventate del catalogo, col campione Gemini. */
+var PREFISSO_STUDIO = 'fish:s3pro:';
 
 /* Prefisso degli id delle voci del modello batch (chiave 'pocket' nella UI):
    lo dice il server, perche' dipende dal motore che lo serve
@@ -60,8 +65,9 @@ function prefissoBatch(catalog) {
 
 /* Modelli premium disponibili per la lingua. L'ordine e' quello mostrato
    nel selettore, e il primo e' anche il predefinito: VOXCPM2, il modello
-   batch (lento, a prezzo basso, sulle stesse voci), Simba, poi i Gemini
-   (3.1, 3.8 PREMIUM+). */
+   batch (lento, a prezzo basso, sulle stesse voci), lo studio (Fish S3, solo
+   dove il server lo accende: altrimenti le sue voci non arrivano), Simba,
+   poi i Gemini (3.1, 3.8 PREMIUM+). */
 function modelliPer(catalog, lang) {
   var voci = _voci(catalog, lang);
   var out = [];
@@ -69,6 +75,7 @@ function modelliPer(catalog, lang) {
   if (voxAttivo && _haPrefisso(voci, PREFISSO_FAST)) out.push('voxcpm');
   var pocketAttivo = !!(catalog && catalog._pocket && catalog._pocket.available);
   if (pocketAttivo && _haPrefisso(voci, prefissoBatch(catalog))) out.push('pocket');
+  if (_haPrefisso(voci, PREFISSO_STUDIO)) out.push('s3pro');
   /* Simba 3.5 e' multilingue: compare in ogni lingua per cui il catalogo
      del server porta voci (lingue con almeno 2 voci per genere). */
   if (_haPrefisso(voci, 'speechify:simba-3.5:')) out.push('simba-3.5');
@@ -168,6 +175,7 @@ function localiStandard(catalog, lang) {
 function vociPremium(catalog, lang, model) {
   var prefisso = model === 'voxcpm' ? PREFISSO_FAST
                : model === 'pocket' ? prefissoBatch(catalog)
+               : model === 's3pro' ? PREFISSO_STUDIO
                : model === 'simba-3.5' ? 'speechify:simba-3.5:'
                : 'gemini:' + model + ':';
   var out = [];

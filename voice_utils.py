@@ -61,15 +61,28 @@ def is_pocket_voice(voice):
     return bool(voice) and isinstance(voice, str) and voice.startswith(POCKET_VOICE_PREFIX)
 
 
+FISH_VOICE_PREFIX = "fish:"
+
+
+def is_fish_voice(voice):
+    """True se la voce e' una voce Fish Audio S3 (formato
+    fish:<modello>:<locale>/<Nome>, voci inventate del catalogo VoxCPM nate
+    dai campioni Gemini 3.8, clonate a ogni chiamata dal campione intero).
+
+    Safe su input non-stringa/None/"": ritorna False senza sollevare.
+    """
+    return bool(voice) and isinstance(voice, str) and voice.startswith(FISH_VOICE_PREFIX)
+
+
 def is_premium_voice(voice):
     """True per qualunque voce dei motori del registro (Gemini, Speechify,
-    VoxCPM, Pocket).
+    VoxCPM, Pocket, Fish).
 
     Governa retention dei download, protezione no-download e finestra calda:
     i motori premium hanno gli stessi criteri di disponibilita'.
     """
     return (is_gemini_voice(voice) or is_speechify_voice(voice) or is_voxcpm_voice(voice)
-            or is_pocket_voice(voice))
+            or is_pocket_voice(voice) or is_fish_voice(voice))
 
 
 # === Interruttori per modello PREMIUM ======================================
@@ -77,6 +90,7 @@ def is_premium_voice(voice):
 #   flash31    -> ABM_FLASH31_ENABLE
 #   flash38    -> ABM_FLASH38_ENABLE
 #   simba-3.5  -> ABM_SIMBA35_ENABLE
+#   s3pro      -> ABM_S3PRO_ENABLE (Fish Audio S3 Pro)
 # Default ABILITATO: serve un valore esplicitamente falso ("0", "false",
 # "no", "off") per togliere il modello dal catalogo voci e rifiutarlo sugli
 # ingressi HTTP (anteprima, stima, ordine PayPal, generazione).
@@ -85,8 +99,10 @@ def is_premium_voice(voice):
 
 _MODEL_DISABLE_VALUES = ("0", "false", "no", "off")
 # Modelli rilasciati spenti: servono un valore esplicitamente vero per
-# comparire (flash38 si accende dopo il collaudo dell'utente).
-_MODEL_DEFAULT_OFF = ("flash38",)
+# comparire (flash38 si accende dopo il collaudo dell'utente; s3pro resta
+# spento in produzione finche' OpenRouter non lo offre con piu' affidabilita':
+# si accende solo nelle istanze di collaudo e del catalogo).
+_MODEL_DEFAULT_OFF = ("flash38", "s3pro")
 _MODEL_ENABLE_VALUES = ("1", "true", "yes", "on")
 
 
@@ -115,11 +131,12 @@ def premium_model_enabled(model_key):
 
 
 def voice_model_key(voice):
-    """model_key di una voce premium ('gemini:flash31:Zephyr' -> 'flash31').
+    """model_key di una voce premium ('gemini:flash31:Zephyr' -> 'flash31',
+    'fish:s3pro:it-IT/Alessia' -> 's3pro').
 
     Ritorna "" per voci non premium o con id malformato.
     """
-    if not (is_gemini_voice(voice) or is_speechify_voice(voice)):
+    if not (is_gemini_voice(voice) or is_speechify_voice(voice) or is_fish_voice(voice)):
         return ""
     parts = voice.split(":")
     return parts[1] if len(parts) >= 3 and parts[1] else ""
@@ -231,7 +248,7 @@ def is_premium_log_voice(voice):
 
 def engine_for_voice(voice):
     """Motore TTS dal prefisso del voice id: 'gemini', 'speechify', 'voxcpm',
-    'pocket' o 'edge' (tutto il resto, incluse voci vuote)."""
+    'pocket', 'fish' o 'edge' (tutto il resto, incluse voci vuote)."""
     if is_gemini_voice(voice):
         return "gemini"
     if is_speechify_voice(voice):
@@ -240,6 +257,8 @@ def engine_for_voice(voice):
         return "voxcpm"
     if is_pocket_voice(voice):
         return "pocket"
+    if is_fish_voice(voice):
+        return "fish"
     return "edge"
 
 

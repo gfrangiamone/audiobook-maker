@@ -5,10 +5,10 @@ import generation_engine as ge
 
 
 def test_premium_name_and_table():
-    for name in ("gemini", "speechify", "voxcpm", "pocket"):
+    for name in ("gemini", "speechify", "voxcpm", "pocket", "fish"):
         assert ge._premium_name(name) == name
     assert ge._premium_name("edge") == "" and ge._premium_name("") == ""
-    assert set(ge._PREMIUM_AUDIT) == {"gemini", "speechify", "voxcpm", "pocket"}
+    assert set(ge._PREMIUM_AUDIT) == {"gemini", "speechify", "voxcpm", "pocket", "fish"}
     for name in ge._PREMIUM_AUDIT.values():
         assert callable(getattr(ge, name))
 

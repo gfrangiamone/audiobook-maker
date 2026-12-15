@@ -403,6 +403,23 @@ test('modello batch: dopo VOXCPM2, con le sole voci sue', () => {
   assert.deepStrictEqual(r.premium.voices.map(v => v.id), ['pocket:v1:it-IT/Bianca']);
 });
 
+/* Modello studio (Fish S3): voci `fish:s3pro:`, presenti nel catalogo solo
+   dove il server lo accende. Dopo il batch, mai nel tab gratuito. */
+test('modello studio: compare con le sue voci, fuori dal tab Standard', () => {
+  const c = conBatch(true);
+  c.it.voices.push({id: 'fish:s3pro:it-IT/Bianca', name: 'Bianca (IT)', gender: 'Female',
+                    locale: 'it-IT', engine: 'fish'});
+  const r = resolveAudioSelection({lang: 'it', catalog: c,
+                                   current: {tab: 'premium', model: 's3pro'}});
+  assert.deepStrictEqual(r.premium.models, ['voxcpm', 'pocket', 's3pro', 'flash31', 'flash38']);
+  assert.strictEqual(r.premium.model, 's3pro');
+  assert.deepStrictEqual(r.premium.voices.map(v => v.id), ['fish:s3pro:it-IT/Bianca']);
+  const std = resolveAudioSelection({lang: 'it', catalog: c, current: {tab: 'standard'}});
+  assert.ok(!std.standard.voices.some(v => v.id.startsWith('fish:')));
+  const spento = resolveAudioSelection({lang: 'it', catalog: conBatch(true), current: {}});
+  assert.ok(!spento.premium.models.includes('s3pro'));
+});
+
 test('modello batch spento: non compare, il predefinito resta VOXCPM2', () => {
   const r = resolveAudioSelection({lang: 'it', catalog: conBatch(false), current: {}});
   assert.ok(!r.premium.models.includes('pocket'));

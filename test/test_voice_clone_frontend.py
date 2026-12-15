@@ -46,10 +46,13 @@ def test_vociMie_esportata():
 def test_combo_voxcpm_mette_le_voci_personali_in_testa():
     corpo = _estrai_funzione(JS, "updVoicesPremium")
     ramo = corpo[corpo.index("_isVoxcpmModelSelected()"):corpo.index("_isSpeechifyModelSelected()")]
-    assert "vociMie(" in ramo
+    assert "_mieCatalogo(loc)" in ramo
     # Nel modello batch le voci campionate compaiono nella forma batch, e solo
-    # se il motore del batch le legge (vociMie, _pocket.clones).
-    assert "vociMie(voices,bookLangState.code||'it',loc,_isPocketModelSelected()?'pocket':'voxcpm')" in ramo
+    # se il motore del batch le legge (vociMie, _pocket.clones); lo studio
+    # (Fish S3) non le legge.
+    aiuto = _estrai_funzione(JS, "_mieCatalogo")
+    assert "vociMie(voices,bookLangState.code||'it',loc||'',_isPocketModelSelected()?'pocket':'voxcpm')" in aiuto
+    assert "_isStudioModelSelected()" in aiuto
     assert "t('vc_group_mine')" in ramo
     assert ramo.index("vc_group_mine") < ramo.index("'♀'"), "il gruppo Le tue voci deve precedere i gruppi di catalogo"
     assert "_vcJustCreated" in ramo
@@ -57,7 +60,7 @@ def test_combo_voxcpm_mette_le_voci_personali_in_testa():
 
 def test_voce_selezionata_cerca_anche_le_voci_personali():
     corpo = _estrai_funzione(JS, "_voxcpmSelectedVoice")
-    assert "vociMie(" in corpo
+    assert "_mieCatalogo(" in corpo
 
 
 def test_chiavi_combo_in_tutte_le_lingue():

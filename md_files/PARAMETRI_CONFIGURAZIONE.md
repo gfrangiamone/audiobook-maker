@@ -1089,6 +1089,7 @@ Ogni modello PREMIUM ha un proprio interruttore `ABM_<MODELLO>_ENABLE`. **Defaul
 |-----------|---------|---------|-------------|
 | `ABM_FLASH31_ENABLE` | *(abilitato)* | `flash31` (Gemini 3.1 Flash TTS) | A `false` il modello sparisce dal catalogo `/api/voices` e dal selettore PREMIUM, e gli ingressi HTTP che lo nominano rispondono `400 {"error_code": "voice_model_disabled"}`. File: `voice_utils.py:premium_model_enabled`, `gemini_tts.py:enabled_model_keys`. |
 | `ABM_FLASH38_ENABLE` | *(disabilitato — semantica invertita)* | `flash38` (Gemini 3.8, "PREMIUM+") | Deve valere `1`/`true`/`yes`/`on` perché il modello compaia. Senza questa env (o con un valore diverso da quelli veri) il modello resta nascosto anche se `ABM_GEMINI_API_KEY` e `ABM_GEMINI_BACKEND_FLASH38=apikey` sono già configurate — permette di predisporre l'infrastruttura in produzione senza esporla agli utenti. File: `voice_utils.py:_MODEL_DEFAULT_OFF`, `premium_model_enabled` (75-86). |
+| `ABM_S3PRO_ENABLE` | *(disabilitato — semantica invertita)* | `s3pro` (Fish Audio S3 Pro, «ABM TTS (studio)») | Come `flash38`: serve un valore vero perche' le voci `fish:s3pro:` compaiano e gli ingressi HTTP le accettino. Spento in produzione finche' OpenRouter non offre il modello con piu' affidabilita' (dal 15/12/2026 solo `:free`); acceso nelle istanze di collaudo e del catalogo. File: `voice_utils.py:_MODEL_DEFAULT_OFF`, `fish_tts.py:model_enabled`. Vedi §8c. |
 | `ABM_SIMBA35_ENABLE` | *(abilitato)* | `simba-3.5` (Speechify) | A `false` `speechify_tts.get_voices()` restituisce `{}`. Non tocca `ABM_SPEECHIFY_API_KEY` né la contabilità. Il motore resta comunque spento finche' `ABM_SIMBA35_RATE_EUR_PER_MCHAR` vale 0 (§8.1). |
 
 `ABM_FLASH25_ENABLE` rimossa con `flash25` (27/09/2026): non più letta da nessun modulo. `ABM_SIMBA32_ENABLE` non piu' letta dal 01/12/2026 (modello sostituito da `simba-3.5`).
@@ -1232,6 +1233,41 @@ Motore a chunk diretto come Speechify: una `POST /v1/synthesize` per chunk verso
 - `cost_usd` sempre 0 (canone fisso del VPS); l'audit (`provider: "pocket"`) registra caratteri e secondi di audio. Sul cancel la trattenuta si calcola su `list_price_eur` dei caratteri gia' letti, senza minimo.
 - Voucher: servizio `pocket` (`payment.VOUCHER_SERVICES`), etichetta «ABM TTS (batch)» nelle email e nella console voucher. Lo paga **ogni** voucher (`payment.VOUCHER_ALWAYS_SERVICES`, dal 13/11/2026): e' nei servizi predefiniti (`VOUCHER_DEFAULT_SERVICES`, quindi anche nei buoni degli abbonamenti), `normalize_voucher_services` lo aggiunge sempre, `voucher_covers` lo accetta anche dai voucher ristretti emessi prima e `voucher_services` lo mostra nella console e nelle email.
 - Riuso dei chunk dopo un riavvio: `pocket` e' in `chunk_reuse.REUSABLE_ENGINES` (sample rate fisso) e la pre-sintesi salta i chunk riusati.
+
+---
+
+## 8c. Fish Audio S3 Pro — modello «ABM TTS (studio)» (`fish_tts.py`, dal 15/12/2026)
+
+Motore a chunk diretto come Speechify e Pocket. Oggi passa da OpenRouter (`POST /api/v1/audio/speech`, chiave `ABM_OPENROUTER_API_KEY`, stesso adapter di Gemini: `gemini_transport.openrouter_call` con `extra`); l'unico slug instradabile e' `fish-audio/s3-pro:free` (quello a pagamento risponde 404), gratuito durante la promozione, **20 richieste al minuto e 1000 al giorno UTC per account**, senza garanzie di latenza ne' zero data retention. Il backend e' un punto di aggancio (`ABM_FISH_BACKEND`, `fish_tts._BACKEND_CALLS`): l'API diretta di Fish Audio si aggiunge con una funzione `(testo, riferimento, velocita', timeout) -> (pcm, sample_rate)`. PCM s16le mono a **44,1 kHz** (`SAMPLE_RATE`), da `Content-Type: audio/pcm;rate=44100`; un altro rate si ricampiona con `ffmpeg_tools.pcm_transcode`.
+
+**Voci**: `fish:s3pro:<locale>/<Nome>` = le voci inventate del catalogo VoxCPM con `provenance.corpus == "gemini-voice-design"` (campione disegnato da Gemini 3.8 Flash TTS; 203 su 205 al 15/12/2026). A ogni chiamata il campione intero va in `input_references` come FLAC mono 44,1 kHz in base64 (~1,2 MB, in cache per voce, massimo 16) insieme alla sua trascrizione: la voce di default del modello cambia da una richiesta all'altra. Ascolto in UI = il campione Gemini (`/api/voice_sample` della voce VoxCPM gemella), niente clip, niente anteprima, niente voci campionate. `provider.data_collection = "deny"` sempre.
+
+**Testo**: chunk da `ABM_FISH_CHUNK_CHARS` (3000) caratteri a frasi intere; il servizio spezza da se' e condiziona ogni pezzo sul precedente (48.000 caratteri = 57 minuti stabili nel collaudo). Le quadre diventano tonde (`prepare_text`: il modello tace il testo fra quadre, lo prende per una direzione di regia). L'italiano non e' fra le lingue che il modello normalizza: numeri e romani li legge come scritti. Velocita' nativa (`speed`, 0,5-2,0). Controllo di durata: sotto `caratteri / 45` s (chunk da almeno 200 caratteri) o sopra `caratteri / 2 + 30` s il chunk si rifa'.
+
+**Quota e limiti**: `_direct_presynth` chiama `fish_tts.preflight(chunk da fare)` sul canale `:free`; se le richieste rimaste oggi (`GET /api/v1/key`, `free_model_daily_requests.remaining`, via `gemini_transport.openrouter_free_requests_left`) non bastano, `FishQuotaExhausted` prima di ogni chunk (job fallito e rimborsato); un controllo che fallisce non blocca. Un 429 `per-day` (`TransportError.kind == "quota_daily"`) spegne il motore fino alla mezzanotte UTC senza altre chiamate. Il limite al minuto si rispetta in anticipo (`ABM_FISH_RPM`, finestra di 60 s su tutto il processo; due istanze con la stessa chiave lo condividono sul provider ma non qui); un 429 al minuto aspetta `Retry-After` (20 s se assente) senza consumare tentativi, fino a `ABM_FISH_LIMITED_WAIT_S`. 402/401/403/404 → `FishUnavailable`; contenuto rifiutato → `FishFatalError` (silenzio di 1 s, `failed_chunks`).
+
+**Listino** a milioni di caratteri come VoxCPM (`pricing_common.char_rate_price`): `tariffa x caratteri x fattore lingua`, gratuito sotto `ABM_FISH_FREE_THRESHOLD_EUR` con la quota gratuita premium, minimo `ABM_FISH_MIN_COST_EUR` quando la quota non copre, tetto del libro gratuito `ABM_FISH_FREE_MAX_CHARS` pesato dal fattore lingua. A tariffa 0 (default: collaudo e catalogo) tutto e' gratuito e il tetto non si applica. Voucher: nessun servizio dedicato (`payment.voucher_service_for_voice` → `""`): i buoni ristretti non lo pagano, quelli senza elenco si'.
+
+| Variabile | Descrizione | Default | File |
+|---|---|---|---|
+| `ABM_FISH_BACKEND` | Backend della sintesi. Oggi solo `openrouter`; un valore ignoto ricade sul default con un avviso. | `openrouter` | `fish_tts.py` `backend()` |
+| `ABM_FISH_OR_MODEL` | Slug del modello su OpenRouter. Con `:free` in coda valgono quota giornaliera, preflight e costo zero. | `fish-audio/s3-pro:free` | `fish_tts.py` `or_model()` |
+| `ABM_FISH_CHUNK_CHARS` | Cap caratteri per chunk, clampato a `[500, 10000]`. Fuori dal cap generico `tts_engines.CHUNK_MAX_CHARS` (2000). | `3000` | `fish_tts.py` `chunk_max_chars()` |
+| `ABM_FISH_MAX_CONCURRENCY` | Chiamate in volo su tutto il processo (`SlotGate`). | `8` | `fish_tts.py` `max_concurrency()` |
+| `ABM_FISH_PER_JOB_CONCURRENCY` | Chiamate in volo per singolo job. | `8` | `fish_tts.py` `per_job_concurrency()` |
+| `ABM_FISH_RPM` | Richieste al minuto su tutto il processo; `0` = nessun limite. Il canale gratuito ne concede 20. | `18` | `fish_tts.py` `rpm_limit()` |
+| `ABM_FISH_ATTEMPTS` | Tentativi per gli errori del chunk (rete, 5xx, `Provider returned error`, audio vuoto o di durata implausibile). Backoff 5-10-20-40-60 s. | `5` | `fish_tts.py` `attempts()` |
+| `ABM_FISH_LIMITED_WAIT_S` | Attesa massima per chunk di 429 al minuto (minimo 60 s); oltre, `FishUnavailable`. | `1800` | `fish_tts.py` `limited_wait_s()` |
+| `ABM_FISH_RATE_EUR_PER_MCHAR` | Tariffa all'utente in EUR per milione di caratteri pesati. `0` = gratuito. | `0` | `fish_tts.py` `rate_eur_per_mchar()` |
+| `ABM_FISH_COST_USD_PER_MCHAR` | Costo del provider per milione di caratteri pesati (solo audit e margine). | `0` su `:free`, `15` altrimenti (Fish: 15 $ per milione di byte UTF-8) | `fish_tts.py` `cost_usd_per_mchar()` |
+| `ABM_FISH_LANG_FACTOR_<LANG>` | Moltiplicatore dei caratteri per lingua (Fish fattura a byte UTF-8). Valori non positivi ricadono sul default. | `zh` 3,0, `hi` 2,6, altrimenti 1 | `fish_tts.py` `lang_price_factor()` |
+| `ABM_FISH_FREE_THRESHOLD_EUR` | Soglia sotto la quale il libro e' gratuito (con la quota gratuita premium). | `0.50` | `fish_tts.py` `free_threshold_eur()` |
+| `ABM_FISH_MIN_COST_EUR` | Importo minimo quando la quota gratuita non copre. | `0.50` | `fish_tts.py` `min_price_eur()` |
+| `ABM_FISH_FREE_MAX_CHARS` | Caratteri del libro oltre i quali non e' mai gratuito, divisi per il fattore lingua; ignorato a tariffa 0. | `100000` | `fish_tts.py` `free_max_chars()` |
+
+- Timeout per chiamata: `max(90 s, 0,05 s x carattere)` (`_TIMEOUT_MIN_S`, `_TIMEOUT_S_PER_CHAR`).
+- Audit `provider: "fish"`, `model_key: "s3pro"`; tag M4B `abm_model` = «ABM TTS (studio)».
+- Riuso dei chunk dopo un riavvio: `fish` e' in `chunk_reuse.REUSABLE_ENGINES` (sample rate fisso): un riavvio non brucia di nuovo la quota del giorno.
 
 ---
 

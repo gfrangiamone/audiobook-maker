@@ -354,11 +354,13 @@ function _confirmCancelGeminiModal(){calls.push('modal');return Promise.resolve(
     # si riaggancia ma i selettori dicono "voce standard" e il cancel partiva
     # con un beacon diretto, senza cancel_preview ne' modale.
     ("voxcpm:v2:en-GB/Colin", ["fetch /api/cancel_preview/J1", "modal"]),
+    # Fish S3 (15/12/2026): voce premium di catalogo, stesso percorso.
+    ("fish:s3pro:it-IT/Alessia", ["fetch /api/cancel_preview/J1", "modal"]),
     ("en-GB-RyanNeural", ["beacon /api/cancel/J1?force=1", "ui"]),
 ])
 def test_cancel_after_restore_behavior(tmp_path, voice, expected):
     names = ["_isGeminiVoiceId", "_isSpeechifyVoiceId", "_isVoxcpmVoiceId",
-             "_isPocketVoiceId", "_isCatalogVoiceId",
+             "_isPocketVoiceId", "_isFishVoiceId", "_isCatalogVoiceId",
              "_rehydrateJobFromServer", "cancelJob"]
     if "function _activeJobVoiceId(" in APP:
         names.append("_activeJobVoiceId")

@@ -23,6 +23,7 @@ import os
 
 import ffmpeg_tools
 import gemini_tts
+import fish_tts
 import pocket_tts
 import voxcpm_catalog
 from env_utils import env_str, is_public_https_url
@@ -72,12 +73,12 @@ def voice_traits(voice_id, lang, gemini_accent=None):
     if engine == "gemini":
         sesso = gemini_tts.GEMINI_VOICE_GENDER.get(voice_id.split(":")[-1])
         accento = gemini_accent or gemini_tts.default_accent_code(lang)
-    elif engine in ("voxcpm", "pocket"):
-        # Le voci Pocket sono quelle del catalogo VoxCPM (voci_inventate), con
-        # lo stesso locale e lo stesso nome: sesso e accento vengono da li'.
+    elif engine in ("voxcpm", "pocket", "fish"):
+        # Le voci Pocket e Fish sono quelle del catalogo VoxCPM (voci_inventate),
+        # con lo stesso locale e lo stesso nome: sesso e accento vengono da li'.
         try:
-            if engine == "pocket":
-                _, locale, name = pocket_tts.parse_voice_id(voice_id)
+            if engine in ("pocket", "fish"):
+                _, locale, name = (pocket_tts if engine == "pocket" else fish_tts).parse_voice_id(voice_id)
                 voice_id = f"{VOXCPM_CATALOG_PREFIX}{locale}/{name}"
             rec = voxcpm_catalog.parse_voice_id(voice_id)
         except ValueError:

@@ -755,6 +755,14 @@ def _premium_model_gate(voice):
         return jsonify({"error": "pocket_not_configured",
                         "error_code": "voice_model_disabled",
                         "model_key": "pocket"}), 400
+    # Fish S3 (OpenRouter): senza chiave o senza voci col campione Gemini il
+    # motore e' spento; l'interruttore del modello (ABM_S3PRO_ENABLE, spento
+    # di default) lo decide il controllo generico qui sotto.
+    if (tts_engines.engine_for_voice(voice) == "fish"
+            and not tts_engines.ENGINES["fish"].is_available()):
+        return jsonify({"error": "fish_not_configured",
+                        "error_code": "voice_model_disabled",
+                        "model_key": "s3pro"}), 400
     # Modello batch su VoxCPM (`voxcpm:batch:...`): scelto, a tariffa e con R2.
     if _is_voxcpm_batch_voice(voice) and not tts_engines.ENGINES["voxcpm"].is_available(voice):
         return jsonify({"error": "batch_not_configured",
@@ -2718,6 +2726,17 @@ async def _fetch_voices():
             # Un catalogo illeggibile toglie un motore, non l'applicazione.
             print(f"Error merging VoxCPM voices: {e}")
 
+    # 4b. Fish S3: le voci inventate col campione Gemini, solo dove il modello
+    # e' acceso (ABM_S3PRO_ENABLE: istanze di collaudo e del catalogo).
+    try:
+        _fish = tts_engines.ENGINES["fish"].mod()
+        if _fish.is_offered():
+            for lc_short, v_list in _fish.get_voices().items():
+                languages.setdefault(lc_short, {"name": LOCALE_NAMES.get(lc_short, lc_short.upper()),
+                                                "voices": []})["voices"].extend(v_list)
+    except Exception as e:
+        print(f"Error merging Fish voices: {e}")
+
     # 5. Modello batch: le stesse voci inventate, dal motore che lo serve
     # (`ABM_BATCH_ENGINE`). VoxCPM: tutte le voci del catalogo, id
     # `voxcpm:batch:`. Pocket: solo dove e' a pagamento (il modo catalogo,
@@ -2883,7 +2902,7 @@ def _voice_plan_info(voice):
     """(engine, model_key) per lo storico account: `engine` e' il piano
     ('standard' = voci gratuite, 'premium' = voci a pagamento), `model_key` e'
     la chiave del modello premium ('flash31', 'simba-3.5',
-    'voxcpm'), vuota per le voci standard. E' un identificatore interno: la
+    'voxcpm', 'pocket', 's3pro'), vuota per le voci standard. E' un identificatore interno: la
     pagina account lo traduce nella stessa etichetta che il selettore voci
     mostra all'utente. Non solleva: su voce ignota torna ('', '')."""
     try:
@@ -2901,6 +2920,8 @@ def _voice_plan_info(voice):
         # nello storico account e nei buoni: la usa anche il batch VoxCPM.
         if _is_voxcpm_batch_voice(v) or tts_engines.engine_for_voice(v) == "pocket":
             return "premium", "pocket"
+        if tts_engines.engine_for_voice(v) == "fish":
+            return "premium", "s3pro"
         if _is_voxcpm_voice(v):
             # Catalogo e voce campionata girano sullo stesso modello: una sola
             # etichetta, il token della voce clonata non entra mai qui.

@@ -78,8 +78,9 @@ _URL_RE = re.compile(r"""^(https?://|/)[^\s"'()<>\\]+$""")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 # Lettere latine accentate comprese: ci sono voci VoxCPM come pt-BR/Patrícia
 # (08/11/2026, il catalogo portoghese non si pubblicava). Voci pocket dal
-# 14/11/2026 (Moby Dick, pocket:v1:it-IT/Bruno).
-_VOICE_RE = re.compile(r"^(gemini|voxcpm|pocket):[A-Za-z0-9À-ÖØ-öø-ſ:_/.-]+$")
+# 14/11/2026 (Moby Dick, pocket:v1:it-IT/Bruno), voci fish dal 15/12/2026
+# (fish:s3pro:it-IT/Alessia).
+_VOICE_RE = re.compile(r"^(gemini|voxcpm|pocket|fish):[A-Za-z0-9À-ÖØ-öø-ſ:_/.-]+$")
 
 # Licenze del testo come le scrive la produzione del catalogo, in italiano
 # (abm-free-catalog: `catalog_cli.GUTENBERG_LICENSE`,

@@ -38,6 +38,7 @@ let MODELLO = 'voxcpm';
 let voices = {};
 globalThis.document = {getElementById: id => id === 'vmPremium' ? {value: MODELLO} : null};
 function _isPocketModelSelected(){ return MODELLO === 'pocket'; }
+function _isStudioModelSelected(){ return MODELLO === 's3pro'; }
 const T = {pocket_delivery_eta: 'batch {eta}', pocket_delivery_unknown: 'pocket ?',
            voxcpm_batch_delivery_unknown: 'batch ?', voxcpm_delivery_eta: 'fast {eta}',
            book_queued: 'in coda', book_queue_pos: 'posto {pos} fra {wait}',
@@ -72,6 +73,14 @@ voices = {_pocket: {prefix: 'voxcpm:batch:v2:', clones: true}};
 MODELLO = 'voxcpm';
 out.esplicito_batch = ['voxcpm:v2:it-IT/Stefano', 'voxcpm:mine:TOK'].map(id => _sameCatalogVoice(id, true));
 out.esplicito_fast = _sameCatalogVoice('voxcpm:batch:v2:it-IT/Stefano', false);
+// Lo studio (Fish S3) legge le stesse voci col suo prefisso; le campionate no.
+MODELLO = 's3pro';
+out.pref_studio = _catalogPrefix();
+out.verso_studio = ['voxcpm:v2:it-IT/Stefano', 'voxcpm:batch:v2:it-IT/Stefano', 'voxcpm:mine:TOK']
+  .map(_sameCatalogVoice);
+out.studio_esplicito_batch = _sameCatalogVoice('fish:s3pro:it-IT/Stefano', true);
+MODELLO = 'voxcpm';
+out.dallo_studio = _sameCatalogVoice('fish:s3pro:it-IT/Stefano');
 voices = {};
 
 out.consegna = [
@@ -117,6 +126,10 @@ def test_id_batch_nelle_funzioni_di_app_js():
     # Il modello chiesto vince su quello selezionato.
     assert out["esplicito_batch"] == ["voxcpm:batch:v2:it-IT/Stefano", "voxcpm:batch:mine:TOK"]
     assert out["esplicito_fast"] == "voxcpm:v2:it-IT/Stefano"
+    assert out["pref_studio"] == "fish:s3pro:"
+    assert out["verso_studio"] == ["fish:s3pro:it-IT/Stefano"] * 2 + ["voxcpm:mine:TOK"]
+    assert out["studio_esplicito_batch"] == "voxcpm:batch:v2:it-IT/Stefano"
+    assert out["dallo_studio"] == "voxcpm:v2:it-IT/Stefano"
     # Il batch su VoxCPM dice la consegna del batch, non quella del fast; senza
     # stima il suo avviso, che ha un tetto, non quello di Pocket.
     assert out["consegna"] == ["batch 30 min", "batch ?", "fast 10 min", "batch 60 min",

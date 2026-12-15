@@ -1,0 +1,501 @@
+"""Motore Fish Audio S3 (via OpenRouter): voci dal catalogo VoxCPM col campione
+Gemini, listino a milioni di caratteri, sintesi con riferimento fisso, quota
+giornaliera del canale gratuito, limite al minuto, cablaggio nel registro e
+nella pre-sintesi diretta."""
+import json
+import pathlib
+import types
+
+import pytest
+
+import fish_tts
+import free_quota
+import gemini_transport as gt
+import generation_engine as ge
+import premium_chunk
+import tts_engines
+import voice_utils
+from gemini_transport import TransportError
+
+VOICE = "fish:s3pro:it-IT/Alessia"
+SR = fish_tts.SAMPLE_RATE
+
+
+def _rec(name="Alessia", locale="it-IT", corpus="gemini-voice-design", gender="Female"):
+    return {"id": f"voxcpm:v2:{locale}/{name}", "name": name, "locale": locale,
+            "lang": locale[:2], "gender": gender, "persona": "calda", "role": "narratrice",
+            "transcript": "Testo del campione.", "corpus": corpus, "demos": [],
+            "sample_rel": f"{locale}/{name}.wav"}
+
+
+@pytest.fixture
+def fish_env(monkeypatch):
+    """Chiave presente, catalogo finto (una voce Gemini, una no), cache pulita,
+    riferimento finto (niente ffmpeg ne' file), nessun limite al minuto."""
+    monkeypatch.setenv("ABM_OPENROUTER_API_KEY", "sk-or-test")
+    monkeypatch.setenv("ABM_FISH_RPM", "0")
+    for name in ("ABM_FISH_BACKEND", "ABM_FISH_OR_MODEL", "ABM_FISH_RATE_EUR_PER_MCHAR",
+                 "ABM_FISH_COST_USD_PER_MCHAR", "ABM_S3PRO_ENABLE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(fish_tts.voxcpm_catalog, "voices",
+                        lambda: [_rec(), _rec("Bruno", corpus="", gender="Male")])
+    monkeypatch.setattr(fish_tts, "reference_for",
+                        lambda rec: {"data": "QUJD", "format": "flac",
+                                     "transcript": rec["transcript"]})
+    fish_tts._reset_for_test()
+    yield
+    fish_tts._reset_for_test()
+
+
+def _pcm(seconds):
+    return b"\x00\x00" * int(SR * seconds)
+
+
+class _Calls:
+    """Esiti in coda per `gemini_transport.openrouter_call`; registra i kwargs."""
+
+    def __init__(self, *outcomes):
+        self.outcomes = list(outcomes)
+        self.seen = []
+
+    def __call__(self, **kw):
+        self.seen.append(kw)
+        out = self.outcomes.pop(0)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+
+def _ok(seconds=2.0, rate=SR):
+    return {"pcm": _pcm(seconds), "input_tokens": None, "output_tokens": None,
+            "generation_id": "g", "sample_rate": rate}
+
+
+# --- voci e configurazione ---------------------------------------------------------
+
+def test_voice_prefix_engine_and_model_switch_default_off(monkeypatch):
+    monkeypatch.delenv("ABM_S3PRO_ENABLE", raising=False)
+    assert voice_utils.is_fish_voice(VOICE) and voice_utils.is_premium_voice(VOICE)
+    assert not voice_utils.is_fish_voice(None) and not voice_utils.is_fish_voice("voxcpm:v2:x")
+    assert voice_utils.engine_for_voice(VOICE) == "fish"
+    assert voice_utils.voice_model_key(VOICE) == "s3pro"
+    # spento in produzione finche' non si accende esplicitamente
+    assert not voice_utils.premium_model_enabled("s3pro")
+    monkeypatch.setenv("ABM_S3PRO_ENABLE", "1")
+    assert voice_utils.voice_model_enabled(VOICE)
+
+
+def test_parse_voice_id_and_language():
+    assert fish_tts.parse_voice_id(VOICE) == ("s3pro", "it-IT", "Alessia")
+    assert fish_tts.voice_language(VOICE) == "it"
+    for bad in ("fish:s3pro:Alessia", "fish:v1:it-IT/Alessia", "pocket:v1:it-IT/A", "fish:s3pro:it-IT/"):
+        with pytest.raises(ValueError):
+            fish_tts.parse_voice_id(bad)
+
+
+def test_only_gemini_sampled_voices_are_offered(fish_env, monkeypatch):
+    assert [r["name"] for r in fish_tts.voices()] == ["Alessia"]
+    assert fish_tts.voice_record(VOICE)["name"] == "Alessia"
+    with pytest.raises(ValueError):
+        fish_tts.voice_record("fish:s3pro:it-IT/Bruno")      # campione non Gemini
+    assert fish_tts.get_voices() == {}                        # modello spento
+    monkeypatch.setenv("ABM_S3PRO_ENABLE", "true")
+    (entry,) = fish_tts.get_voices()["it"]
+    assert entry["id"] == VOICE and entry["engine"] == "fish" and entry["model_key"] == "s3pro"
+    assert entry["name"] == "Alessia (IT)" and entry["demos"] == []
+    # l'ascolto e' il campione Gemini, servito dalla rotta delle voci di catalogo
+    assert entry["sample_url"] == "/api/voice_sample?voice=voxcpm%3Av2%3Ait-IT%2FAlessia"
+    assert "fish" not in entry["model_label"].lower()        # nessun provider nei testi utente
+
+
+def test_available_needs_key_and_voices(fish_env, monkeypatch):
+    assert fish_tts.is_available() and not fish_tts.is_offered()
+    monkeypatch.setenv("ABM_S3PRO_ENABLE", "1")
+    assert fish_tts.is_offered()
+    monkeypatch.delenv("ABM_OPENROUTER_API_KEY")
+    assert not fish_tts.is_available()
+
+
+def test_unknown_backend_falls_back_to_openrouter(monkeypatch):
+    monkeypatch.setenv("ABM_FISH_BACKEND", "fishaudio")
+    assert fish_tts.backend() == "openrouter"
+
+
+# --- listino ------------------------------------------------------------------------
+
+def test_price_default_is_free_and_costs_nothing_on_free_channel(fish_env):
+    p = fish_tts.compute_user_price_eur(2_000_000, "it")
+    assert p["is_free"] and p["user_price_eur"] == 0.0 and p["cost_usd"] == 0.0
+    assert fish_tts.free_max_chars("it") == 0               # a tariffa 0 nessun tetto
+
+
+def test_price_per_mchar_with_language_factor(fish_env, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_RATE_EUR_PER_MCHAR", "20")
+    monkeypatch.setenv("ABM_FISH_OR_MODEL", "fish-audio/s3-pro")   # canale a pagamento
+    p = fish_tts.compute_user_price_eur(1_000_000, "it")
+    assert p["user_price_eur"] == 20.0 and p["cost_usd"] == 15.0 and not p["is_free"]
+    zh = fish_tts.compute_user_price_eur(1_000_000, "zh")
+    assert zh["lang_factor"] == 3.0 and zh["user_price_eur"] == 60.0
+    monkeypatch.setenv("ABM_FISH_LANG_FACTOR_ZH", "2")
+    assert fish_tts.compute_user_price_eur(1_000_000, "zh")["user_price_eur"] == 40.0
+    assert fish_tts.free_max_chars("it") == 100000 and fish_tts.free_max_chars("zh") == 50000
+
+
+def test_estimate_and_free_quota_branches(fish_env, monkeypatch):
+    ch = types.SimpleNamespace(title="", text="Uno due tre.")
+    est = tts_engines.estimate("fish", [ch], VOICE, language="it")
+    assert est["chars_total"] == len("Uno due tre.") and est["model_key"] == "s3pro"
+    monkeypatch.setenv("ABM_FISH_FREE_THRESHOLD_EUR", "0.7")
+    monkeypatch.setenv("ABM_FISH_MIN_COST_EUR", "0.9")
+    assert free_quota._premium_threshold_eur(VOICE) == 0.7
+    assert free_quota._premium_floor_eur(VOICE) == 0.9
+    assert free_quota._premium_free_max_chars(VOICE, "it") == 0
+
+
+# --- registro e cablaggio ------------------------------------------------------------
+
+def test_registry_entry(fish_env, monkeypatch):
+    eng = tts_engines.ENGINES["fish"]
+    assert "fish" in tts_engines.DIRECT and "fish" in tts_engines.NO_PREVIEW
+    assert "fish" in tts_engines.MULTILINGUAL_CHAR_PRICED and eng.preflight
+    assert eng.chunk_max_chars() == 3000 and eng.sample_rate() == 44100
+    monkeypatch.setenv("ABM_FISH_CHUNK_CHARS", "99999")
+    assert eng.chunk_max_chars() == 10000
+    assert tts_engines.premium_for_voice(VOICE) is eng
+    assert eng.unavailable() is fish_tts.FishUnavailable
+    assert ge._direct_chunk_fn("fish") is ge.generate_chunk_pcm_fish
+    assert callable(ge._write_fish_audit)
+
+
+def test_catalog_voice_regexes_accept_fish():
+    import free_catalog
+    assert free_catalog._VOICE_RE.match(VOICE)
+    js = pathlib.Path(__file__).resolve().parents[1].joinpath("static/js/app.js").read_text("utf-8")
+    assert "(gemini|voxcpm|pocket|fish):" in js
+
+
+# --- testo e plausibilita' -------------------------------------------------------------
+
+def test_square_brackets_become_round():
+    assert fish_tts.prepare_text("Disse [piano] di no.") == "Disse (piano) di no."
+
+
+def test_duration_check():
+    assert fish_tts._check_duration(3000, len(_pcm(200))) is None
+    assert "corto" in fish_tts._check_duration(3000, len(_pcm(10)))
+    assert "lungo" in fish_tts._check_duration(300, len(_pcm(400)))
+    assert fish_tts._check_duration(50, len(_pcm(0.5))) is None   # chunk breve: niente minimo
+
+
+# --- sintesi --------------------------------------------------------------------------
+
+def test_synthesize_sends_fixed_reference_and_writes_pcm(fish_env, monkeypatch, tmp_path):
+    calls = _Calls(_ok(2.0))
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    out = tmp_path / "c.pcm"
+    res = fish_tts.synthesize("Disse [piano] di no.", VOICE, str(out), rate="+20%")
+    assert res["success"] and res["sample_rate"] == SR and res["voice_name"] == "Alessia"
+    assert res["bytes_written"] == out.stat().st_size == len(_pcm(2.0))
+    kw = calls.seen[0]
+    assert kw["final_text"] == "Disse (piano) di no." and kw["voice_name"] is None
+    assert kw["model_id"] == "fish-audio/s3-pro:free"
+    extra = kw["extra"]
+    assert extra["input_references"][0] == {"type": "input_audio",
+                                            "input_audio": {"data": "QUJD", "format": "flac"}}
+    assert extra["input_references"][1] == {"type": "text", "text": "Testo del campione."}
+    assert extra["provider"] == {"data_collection": "deny"} and extra["speed"] == 1.2
+    assert kw["timeout_ms"] == 90000
+
+
+def test_synthesize_normal_speed_omits_speed(fish_env, monkeypatch, tmp_path):
+    calls = _Calls(_ok())
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))
+    assert "speed" not in calls.seen[0]["extra"]
+
+
+def test_daily_quota_marks_engine_dead_until_midnight(fish_env, monkeypatch, tmp_path):
+    calls = _Calls(TransportError("free-models-per-day", kind="quota_daily", http_status=429))
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    with pytest.raises(fish_tts.FishQuotaExhausted):
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))
+    # i chunk successivi non chiamano piu' il provider
+    with pytest.raises(fish_tts.FishUnavailable):
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))
+    assert len(calls.seen) == 1
+
+
+def test_rate_limit_waits_without_consuming_attempts(fish_env, monkeypatch, tmp_path):
+    lim = TransportError("rate", kind="rate_limited", http_status=429, retry_after_sec=7)
+    calls = _Calls(lim, lim, lim, _ok())
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    slept = []
+    res = fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), max_attempts=1,
+                              sleep=slept.append)
+    assert res["success"] and slept == [7, 7, 7]
+
+
+def test_rate_limit_too_long_is_unavailable(fish_env, monkeypatch, tmp_path):
+    monkeypatch.setenv("ABM_FISH_LIMITED_WAIT_S", "60")
+    lim = TransportError("rate", kind="rate_limited", http_status=429, retry_after_sec=40)
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(*([lim] * 10)))
+    clock = types.SimpleNamespace(t=0.0)
+
+    def _sleep(s):
+        clock.t += s
+
+    with pytest.raises(fish_tts.FishUnavailable):
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), sleep=_sleep,
+                            clock=lambda: clock.t)
+
+
+def test_transient_errors_retry_then_give_up(fish_env, monkeypatch, tmp_path):
+    err = TransportError("502", kind="retryable", http_status=502)
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(err, _ok()))
+    slept = []
+    assert fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), sleep=slept.append)["success"]
+    assert slept == [5.0]
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(err, err, err))
+    with pytest.raises(RuntimeError) as ei:
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), max_attempts=3,
+                            sleep=lambda s: None)
+    assert not isinstance(ei.value, fish_tts.FishUnavailable)
+
+
+def test_implausible_audio_is_retried(fish_env, monkeypatch, tmp_path):
+    text = "Parola " * 100                                        # 700 caratteri
+    calls = _Calls(_ok(1.0), _ok(50.0))
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    res = fish_tts.synthesize(text, VOICE, str(tmp_path / "c.pcm"), sleep=lambda s: None)
+    assert res["success"] and len(calls.seen) == 2
+
+
+@pytest.mark.parametrize("kind,exc", [("content_rejected", fish_tts.FishFatalError),
+                                      ("fatal", fish_tts.FishUnavailable),
+                                      ("backend_down", fish_tts.FishUnavailable)])
+def test_error_kinds_map_to_engine_exceptions(fish_env, monkeypatch, tmp_path, kind, exc):
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(TransportError("x", kind=kind)))
+    with pytest.raises(exc):
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))
+
+
+def test_missing_voice_or_key_is_unavailable(fish_env, monkeypatch, tmp_path):
+    with pytest.raises(fish_tts.FishUnavailable):
+        fish_tts.synthesize("Ciao.", "fish:s3pro:it-IT/Bruno", str(tmp_path / "c.pcm"))
+    monkeypatch.delenv("ABM_OPENROUTER_API_KEY")
+    with pytest.raises(fish_tts.FishUnavailable):
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))
+
+
+def test_missing_sample_file_is_unavailable(fish_env, monkeypatch, tmp_path):
+    def _gone(rec):
+        raise FileNotFoundError("Alessia.wav")
+
+    monkeypatch.setattr(fish_tts, "reference_for", _gone)
+    monkeypatch.setattr(gt, "openrouter_call", lambda **kw: pytest.fail("nessuna chiamata"))
+    with pytest.raises(fish_tts.FishUnavailable):
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))
+
+
+def test_reference_is_flac_and_cached(monkeypatch, tmp_path):
+    import shutil
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg non disponibile")
+    fish_tts._reset_for_test()
+    wav = tmp_path / "Alessia.wav"
+    fish_tts.ffmpeg_tools.run_ffmpeg(["-f", "lavfi", "-i", "sine=frequency=220:duration=1",
+                                      "-ar", "48000", "-ac", "1", str(wav)], timeout=60)
+    monkeypatch.setattr(fish_tts.voxcpm_catalog, "sample_path", lambda vid: str(wav))
+    calls = []
+    real = fish_tts._encode_reference
+    monkeypatch.setattr(fish_tts, "_encode_reference", lambda p: calls.append(p) or real(p))
+    ref = fish_tts.reference_for(_rec())
+    assert ref["format"] == "flac" and ref["transcript"] == "Testo del campione."
+    assert fish_tts.reference_for(_rec()) is ref and len(calls) == 1
+    fish_tts._reset_for_test()
+
+
+def test_other_sample_rate_is_resampled(fish_env, monkeypatch, tmp_path):
+    def _transcode(src, dst, *, out_rate, in_rate=None, **kw):
+        assert out_rate == SR and in_rate == 24000
+        pathlib.Path(dst).write_bytes(_pcm(1.0))
+        return True
+
+    monkeypatch.setattr(fish_tts.ffmpeg_tools, "pcm_transcode", _transcode)
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(_ok(1.0, rate=24000)))
+    res = fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))
+    assert res["bytes_written"] == len(_pcm(1.0))
+
+
+def test_rpm_limiter_waits_for_the_window(fish_env, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_RPM", "2")
+    now = types.SimpleNamespace(t=1000.0)
+    slept = []
+
+    def _sleep(s):
+        slept.append(s)
+        now.t += s
+
+    for _ in range(3):
+        fish_tts._rpm_wait(_sleep, lambda: now.t)
+    assert sum(slept) >= 59
+
+
+def test_chunk_wrapper_silence_at_44k_on_fatal(fish_env, monkeypatch, tmp_path):
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(TransportError("no", kind="content_rejected")))
+    out = tmp_path / "c.pcm"
+    fi = {}
+    assert premium_chunk.generate_chunk_pcm_fish("Ciao.", VOICE, str(out), failure_info=fi) is False
+    assert out.stat().st_size == SR * 2 and fi["reason"] == "synthesize_failed"
+
+
+def test_chunk_wrapper_reraises_unavailable(fish_env, monkeypatch, tmp_path):
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(TransportError("x", kind="fatal")))
+    with pytest.raises(fish_tts.FishUnavailable):
+        premium_chunk.generate_chunk_pcm_fish("Ciao.", VOICE, str(tmp_path / "c.pcm"))
+
+
+# --- quota giornaliera e pre-sintesi -----------------------------------------------------
+
+def test_preflight(fish_env, monkeypatch):
+    monkeypatch.setattr(gt, "openrouter_free_requests_left", lambda: 50)
+    fish_tts.preflight(50)
+    with pytest.raises(fish_tts.FishQuotaExhausted):
+        fish_tts.preflight(51)
+    monkeypatch.setattr(gt, "openrouter_free_requests_left", lambda: None)
+    fish_tts.preflight(5000)                                    # nessun limite noto
+
+    def _down():
+        raise TransportError("x", kind="retryable")
+
+    monkeypatch.setattr(gt, "openrouter_free_requests_left", _down)
+    fish_tts.preflight(5000)                                    # controllo fallito: non blocca
+    monkeypatch.setenv("ABM_FISH_OR_MODEL", "fish-audio/s3-pro")
+    monkeypatch.setattr(gt, "openrouter_free_requests_left", lambda: pytest.fail("non serve"))
+    fish_tts.preflight(5000)                                    # canale a pagamento
+
+
+def test_presynth_runs_preflight_on_chunks_to_do(fish_env, monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(fish_tts, "preflight", asked.append)
+
+    def _fake(text, voice, path, emotion=None, rate="+0%", failure_info=None):
+        return {"success": True, "bytes_written": SR * 2, "sample_rate": SR,
+                "billable_chars": len(text)}
+
+    monkeypatch.setattr(ge, "generate_chunk_pcm_fish", _fake)
+    plan = [{"text": f"chunk {i}"} for i in range(5)]
+    job = {"fish_actual": ge._new_direct_actual()}
+    out = ge._direct_presynth(job, "fish", plan, tmp_path, VOICE, emotion=None, rate="+0%",
+                              check_cancelled=lambda: False, start_time=0.0, skip={0, 1})
+    assert asked == [3] and sorted(out) == [2, 3, 4]
+    assert job["fish_actual"]["model_key"] == "s3pro" and job["fish_actual"]["audio_seconds"] == 3.0
+
+
+def test_presynth_stops_before_any_chunk_when_quota_is_short(fish_env, monkeypatch, tmp_path):
+    monkeypatch.setattr(gt, "openrouter_free_requests_left", lambda: 1)
+    monkeypatch.setattr(ge, "generate_chunk_pcm_fish", lambda *a, **k: pytest.fail("nessun chunk"))
+    with pytest.raises(fish_tts.FishUnavailable):
+        ge._direct_presynth({}, "fish", [{"text": "a"}, {"text": "b"}], tmp_path, VOICE,
+                            emotion=None, rate="+0%", check_cancelled=lambda: False, start_time=0.0)
+
+
+def test_audit_tags_and_labels(fish_env, monkeypatch):
+    job = {"fish_actual": ge._new_direct_actual()}
+    ge._accumulate_direct_actual(job, "fish", {"text": "ciao"},
+                                 {"billable_chars": 4, "bytes_written": SR * 2, "sample_rate": SR})
+    recs = []
+    monkeypatch.setattr(ge.gemini_cost_audit, "append_record", recs.append)
+    ge._write_fish_audit("J", job, VOICE, "it", "completed")
+    assert recs and recs[0]["provider"] == "fish" and recs[0]["model_key"] == "s3pro"
+    assert recs[0]["google_cost_eur_actual"] == 0.0 and recs[0]["audio_seconds_actual"] == 1.0
+    info = types.SimpleNamespace(title="Libro", author="Autore", language="it")
+    tags = ge._generation_tags({}, info, VOICE, "+0%")
+    assert tags["abm_model"] == fish_tts.MODEL_LABEL and tags["abm_voice"] == "Alessia"
+    assert tags["abm_language"] == "it-IT"
+    assert ge._friendly_voice_name(VOICE) == "Alessia"
+    assert ge._premium_model_label(VOICE) == fish_tts.MODEL_LABEL
+
+
+def test_model_gate(fish_env, monkeypatch):
+    import audiobook_app
+    with audiobook_app.app.test_request_context():
+        resp, status = audiobook_app._premium_model_gate(VOICE)          # modello spento
+        assert status == 400 and resp.get_json()["model_key"] == "s3pro"
+        monkeypatch.setenv("ABM_S3PRO_ENABLE", "1")
+        assert audiobook_app._premium_model_gate(VOICE) is None
+        monkeypatch.delenv("ABM_OPENROUTER_API_KEY")
+        resp, status = audiobook_app._premium_model_gate(VOICE)
+        assert status == 400 and resp.get_json()["error"] == "fish_not_configured"
+    assert audiobook_app._voice_plan_info(VOICE) == ("premium", "s3pro")
+
+
+# --- trasporto OpenRouter: aggiunte per Fish ------------------------------------------------
+
+class _Resp:
+    def __init__(self, status_code, content=b"", headers=None, payload=None):
+        self.status_code = status_code
+        self.content = content
+        self.headers = headers or {}
+        self._payload = payload
+        self.text = json.dumps(payload or {})
+
+    def json(self):
+        if self._payload is None:
+            raise ValueError("non JSON")
+        return self._payload
+
+
+def test_transport_reports_sample_rate_and_daily_quota():
+    ok = _Resp(200, b"\x01\x02", {"Content-Type": "audio/pcm;rate=44100;channels=1"})
+    assert gt._interpret_openrouter_response(ok)["sample_rate"] == 44100
+    assert gt._or_sample_rate("audio/pcm") is None and gt._or_sample_rate("audio/pcm;rate=x") is None
+    day = _Resp(429, headers={"Content-Type": "application/json"},
+                payload={"error": {"message": "Rate limit exceeded: free-models-per-day. "
+                                              "Add 10 credits to unlock 1000 free model requests per day",
+                                   "code": 429}})
+    with pytest.raises(TransportError) as ei:
+        gt._interpret_openrouter_response(day)
+    assert ei.value.kind == "quota_daily"
+    minute = _Resp(429, headers={"Content-Type": "application/json", "Retry-After": "12"},
+                   payload={"error": {"message": "Rate limit exceeded: free-models-per-min.",
+                                      "code": 429}})
+    with pytest.raises(TransportError) as ei:
+        gt._interpret_openrouter_response(minute)
+    assert ei.value.kind == "rate_limited"
+
+
+def test_transport_extra_payload_and_optional_voice(monkeypatch):
+    monkeypatch.setenv("ABM_OPENROUTER_API_KEY", "k")
+    seen = {}
+
+    def _post(url, headers=None, json=None, timeout=None):
+        seen.update(body=json)
+        return _Resp(200, b"\x01\x02", {"Content-Type": "audio/pcm;rate=44100;channels=1"})
+
+    monkeypatch.setattr(gt.requests, "post", _post)
+    gt.openrouter_call(final_text="Ciao.", voice_name=None, model_key="s3pro",
+                       model_id="fish-audio/s3-pro:free", timeout_ms=1000, temperature=None,
+                       extra={"speed": 1.1, "provider": {"data_collection": "deny"}})
+    assert "voice" not in seen["body"]
+    assert seen["body"]["speed"] == 1.1 and seen["body"]["provider"] == {"data_collection": "deny"}
+
+
+def test_free_requests_left(monkeypatch):
+    monkeypatch.setenv("ABM_OPENROUTER_API_KEY", "sk-or-segreta")
+    body = {"data": {"free_model_daily_requests": {"used": 10, "limit": 1000, "remaining": 990}}}
+    monkeypatch.setattr(gt.requests, "get", lambda url, headers=None, timeout=None:
+                        _Resp(200, payload=body))
+    assert gt.openrouter_free_requests_left() == 990
+    monkeypatch.setattr(gt.requests, "get", lambda url, headers=None, timeout=None:
+                        _Resp(200, payload={"data": {}}))
+    assert gt.openrouter_free_requests_left() is None
+    monkeypatch.setattr(gt.requests, "get", lambda url, headers=None, timeout=None:
+                        _Resp(401, payload={}))
+    with pytest.raises(TransportError) as ei:
+        gt.openrouter_free_requests_left()
+    assert "segreta" not in str(ei.value)
+    monkeypatch.delenv("ABM_OPENROUTER_API_KEY")
+    with pytest.raises(TransportError) as ei:
+        gt.openrouter_free_requests_left()
+    assert ei.value.kind == "fatal"
