@@ -23,7 +23,7 @@ def test_engine_for_voice_and_registry_shape():
     assert set(tts_engines.ENGINES) == set(tts_engines.PREMIUM) == {"gemini", "speechify", "voxcpm",
                                                                      "pocket", "fish"}
     assert tts_engines.DIRECT == ("speechify", "pocket", "fish")
-    assert tts_engines.NO_PREVIEW == ("voxcpm", "pocket", "fish")
+    assert tts_engines.NO_PREVIEW == ("voxcpm", "pocket")
     assert tts_engines.MULTILINGUAL_CHAR_PRICED == ("voxcpm", "pocket", "speechify", "fish")
     for name, eng in tts_engines.ENGINES.items():
         assert eng.name == name and eng.mod().__name__ == eng.module

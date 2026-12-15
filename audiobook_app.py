@@ -3511,6 +3511,13 @@ def api_voices():
                 }
             except Exception:
                 pass
+        # Fish: attesa massima dell'anteprima contestuale, +5 s come Gemini.
+        try:
+            _fish_pv = tts_engines.ENGINES["fish"].mod()
+            if _fish_pv.is_offered():
+                voices["_fish"] = {"preview_timeout_ms": (_fish_pv.preview_timeout_sec() + 5) * 1000}
+        except Exception:
+            pass
         # Stato VoxCPM per il tab premium: se il motore non e' disponibile la
         # UI non mostra il modello, invece di mostrarlo con la combo vuota.
         # `personas` e' l'elenco dei CARATTERI presenti nel catalogo di oggi:
@@ -4234,9 +4241,10 @@ def api_preview_audio(job_id):
     )
     preview_text = _prepared or preview_text
 
-    # Per Gemini e Speechify riduciamo il testo a ~20-30 sec di audio (250-400
-    # char) per contenere il costo per-token/per-carattere fatturato.
-    if _is_gemini_voice(voice) or _is_speechify_voice(voice):
+    # Per Gemini, Speechify e Fish riduciamo il testo a ~20-30 sec di audio
+    # (250-400 char) per contenere il costo per-token/per-carattere fatturato.
+    use_fish_preview = tts_engines.engine_for_voice(voice) == "fish"
+    if _is_gemini_voice(voice) or _is_speechify_voice(voice) or use_fish_preview:
         _t = re.sub(r'\s+', ' ', preview_text).strip()
         if len(_t) > 400:
             _window = _t[250:400]
@@ -4340,9 +4348,9 @@ def api_preview_audio(job_id):
             # downstream che bloccare un preview legittimo.
             print(f"[preview] preflight check error (non-fatal): {_pf_err}")
 
-    # Speechify: nessun preview cap ne' RPD (a differenza di Gemini). Serve
-    # solo il preflight ffmpeg, perche' il PCM nativo va convertito in MP3.
-    if use_speechify_preview:
+    # Speechify e Fish: nessun preview cap ne' RPD (a differenza di Gemini).
+    # Serve solo il preflight ffmpeg, perche' il PCM nativo va convertito in MP3.
+    if use_speechify_preview or use_fish_preview:
         if not _preview_ffmpeg_ok():
             return jsonify({
                 "error": ("Anteprima voci PREMIUM non disponibile: ffmpeg "
@@ -4445,6 +4453,21 @@ def api_preview_audio(job_id):
                         os.remove(pcm_tmp)
                     except OSError:
                         pass
+        elif use_fish_preview:
+            # Una sola chiamata, fuori dalla fila dei libri in corso; gli
+            # errori li traduce fish_tts.preview_error piu' sotto.
+            pcm_tmp = str(preview_path) + ".pcm"
+            try:
+                res = tts_engines.ENGINES["fish"].mod().synthesize(
+                    preview_text, voice, pcm_tmp, rate=rate, max_attempts=1, preview=True)
+                pcm_to_mp3([pcm_tmp], str(preview_path),
+                           sample_rate=int(res.get("sample_rate") or 44100), channels=1)
+            finally:
+                if os.path.exists(pcm_tmp):
+                    try:
+                        os.remove(pcm_tmp)
+                    except OSError:
+                        pass
         else:
             edge_engine.synthesize_preview(preview_text, voice, rate, str(preview_path))
 
@@ -4453,7 +4476,9 @@ def api_preview_audio(job_id):
     # che il provider sta completando (504 spuri). Il client aspetta +5 s.
     # Edge ha un budget suo (tentativi e ripieghi): il wrapper resta una rete.
     _wrapper_timeout = 30
-    if not (use_gemini_preview or use_speechify_preview):
+    if use_fish_preview:
+        _wrapper_timeout = tts_engines.ENGINES["fish"].mod().preview_timeout_sec()
+    elif not (use_gemini_preview or use_speechify_preview):
         _wrapper_timeout = edge_engine.preview_budget_sec() + 5
     if use_gemini_preview:
         try:
@@ -4475,6 +4500,10 @@ def api_preview_audio(job_id):
             "code": "tts_failed",
         }), 502
     except Exception as e:
+        if use_fish_preview:
+            print(f"[preview] fish failed: {type(e).__name__}: {e}")
+            _body, _status = tts_engines.ENGINES["fish"].mod().preview_error(e)
+            return jsonify(_body), _status
         # EMPTY-RESPONSE: Gemini ha risposto senza audio (finish_reason=OTHER
         # o simili). Tipicamente combo voce/rate/lingua poco stabile su un
         # modello specifico (es. flash31). Restituiamo 502 con messaggio

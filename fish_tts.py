@@ -192,6 +192,12 @@ def limited_wait_s():
     return max(60, env_int("ABM_FISH_LIMITED_WAIT_S", 1800))
 
 
+def preview_timeout_sec():
+    """Tetto dell'anteprima contestuale, chiamata compresa: oltre, il client
+    (che aspetta 5 s in piu') riceve un 504 invece di uno spinner infinito."""
+    return max(15, env_int("ABM_FISH_PREVIEW_TIMEOUT_S", 45))
+
+
 def free_slots():
     return _gate.free()
 
@@ -423,6 +429,13 @@ def _rpm_wait(sleep=time.sleep, clock=time.time):
         sleep(min(retry, 5))
 
 
+def _rpm_note(clock=time.time):
+    """Conta nella finestra al minuto una chiamata che non fa la fila
+    (anteprima): i libri in corso ne tengono conto, lei non li aspetta."""
+    with _rpm_lock:
+        _rpm_hits.append(clock())
+
+
 def preflight(n_calls):
     """Prima della pre-sintesi: sul canale gratuito le richieste rimaste oggi
     devono bastare per i `n_calls` chunk da fare. FishQuotaExhausted se non
@@ -501,7 +514,7 @@ def _resample(pcm, rate, output_path):
 
 
 def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attempts=None,
-               sleep=None, clock=None):
+               sleep=None, clock=None, preview=False):
     """Sintetizza `text` con la voce `voice_id` e scrive il PCM in `output_path`.
 
     Ritorna dict success/bytes_written/sample_rate/channels/billable_chars/
@@ -510,7 +523,10 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
 
     Limiti separati: `max_attempts` errori del chunk (rete, 5xx, audio
     vuoto o implausibile), `limited_wait_s()` di 429 al minuto, che non
-    consuma tentativi. Raises FishUnavailable (chiave, modello o voce
+    consuma tentativi. `preview=True` (anteprima contestuale): niente fila
+    sui posti dei libri ne' sul limite al minuto, timeout di
+    `preview_timeout_sec()`, un 429 e' un fallimento immediato. Raises
+    FishUnavailable (chiave, modello o voce
     assenti, quota del giorno, limite che non si sblocca), FishFatalError
     (contenuto rifiutato), RuntimeError a tentativi esauriti.
     """
@@ -542,6 +558,8 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         return _FishRetry(detail)
 
     def _limited(e):
+        if preview:
+            return _chunk_error(f"rate limited: {e}")
         if seen["limited_since"] is None:
             seen["limited_since"] = clock()
         elapsed = clock() - seen["limited_since"]
@@ -549,11 +567,17 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             return FishUnavailable(f"Fish rate limited for {int(elapsed)} s: {e}")
         return _FishLimited(str(e), e.retry_after_sec or 20)
 
-    def _once(_attempt):
+    def _call():
+        if preview:
+            _rpm_note()
+            return call(prepared, ref, speed, min(_timeout_s(prepared), preview_timeout_sec()))
         _rpm_wait(sleep)
+        with slot():
+            return call(prepared, ref, speed, _timeout_s(prepared))
+
+    def _once(_attempt):
         try:
-            with slot():
-                pcm, sr = call(prepared, ref, speed, _timeout_s(prepared))
+            pcm, sr = _call()
         except _transport.TransportError as e:
             if e.kind == "quota_daily":
                 _mark_quota_dead()
@@ -599,3 +623,19 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         raise FishUnavailable(f"Fish rate limited: {e}") from e
     except _FishRetry as e:
         raise RuntimeError(f"Fish synthesis failed after {tries} attempts: {e}") from e
+
+
+def preview_error(exc):
+    """(payload, status HTTP) di un'anteprima fallita. Testi senza provider,
+    con i `code` che il client gia' distingue per le altre voci PREMIUM."""
+    if isinstance(exc, FishQuotaExhausted):
+        return {"error": ("Il modello voci PREMIUM ha raggiunto il limite giornaliero. "
+                          "Riprova piu` tardi o seleziona un modello differente."),
+                "code": "quota_exhausted"}, 503
+    if isinstance(exc, FishUnavailable):
+        return {"error": ("Il modello voci PREMIUM non e` disponibile in questo momento. "
+                          "Riprova piu` tardi o seleziona un modello differente."),
+                "code": "unavailable"}, 503
+    return {"error": ("Il servizio voci non ha prodotto audio. Riprova tra "
+                      "qualche secondo o scegli un'altra voce."),
+            "code": "tts_failed"}, 502

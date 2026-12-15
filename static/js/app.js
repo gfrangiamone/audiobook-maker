@@ -843,7 +843,11 @@ async function loadVoices(){
     }else{
         _premiumStatus=null;
     }
-    try{ window._geminiPreviewTimeouts=(data._gemini&&data._gemini.preview_timeout_ms)||{}; }catch(_){}
+    // Attesa massima dell'anteprima per modello; lo studio (Fish S3) ne ha una sola.
+    try{
+      window._geminiPreviewTimeouts=Object.assign({},(data._gemini&&data._gemini.preview_timeout_ms)||{},
+        (data._fish&&data._fish.preview_timeout_ms)?{s3pro:data._fish.preview_timeout_ms}:{});
+    }catch(_){}
     // Disponibilita' traduzione libro: se il backend non ha un modello di
     // traduzione configurato (ABM_TRANSLATE_MODEL) la feature e' nascosta.
     if('_translate_available' in data){
@@ -1543,7 +1547,11 @@ function _onPremiumModelChanged(){
      basta a decidere: senza il tab, il box comparirebbe fra le voci
      gratuite, che con VOXCPM2 non c'entrano niente. */
   const inPremium=!!(wizardState&&wizardState.audioTab==='premium');
-  if(sampleRow)sampleRow.hidden=!(vox&&inPremium);
+  // Lo studio (Fish S3) ha l'anteprima contestuale come Gemini, non il box
+  // d'ascolto del campione: i due box non convivono (vedi html_head).
+  const studio=_isStudioModelSelected();
+  if(sampleRow)sampleRow.hidden=!(vox&&inPremium&&!studio);
+  if(studio)_pauseVoxcpmSample();
   if(vox){
     // La visibilita' della riga la decide _populateVoxcpmAccents(): con un
     // solo locale non c'e' niente da scegliere.
@@ -3295,8 +3303,10 @@ function _updatePreviewBtn(){
   // Su VoxCPM l'anteprima non esiste: si ascolta il campione (§5.2), e
   // /api/preview risponde 400 per queste voci. Spegnere il bottone evita
   // all'utente un errore per una funzione che gli e' stata sostituita.
+  // Lo studio (Fish S3) invece l'anteprima contestuale ce l'ha.
   const sez=document.getElementById('previewSection');
-  const vox=_isCatalogVoiceId(getCurrentVoiceId());
+  const _pvId=getCurrentVoiceId();
+  const vox=_isCatalogVoiceId(_pvId)&&!_isFishVoiceId(_pvId);
   if(sez)sez.hidden=vox;
   if(vox){btn.disabled=true;btn.classList.remove('loading');return;}
   const ok=!!(bookData&&bookData.preview_text&&!generating&&!jobDone);
@@ -3425,8 +3435,9 @@ async function previewRead(){
   const _sigAtRequest=_getPreviewSig();
   const url=_buildPreviewUrl();
 
-  // Voci Gemini: prefetch via fetch() per intercettare 429 (cap superato) e 503 (non configurato).
-  if(_isGeminiVoice(voice)){
+  // Voci Gemini e studio (Fish S3): prefetch via fetch() per intercettare 429
+  // (cap superato), 503 (non configurato, quota del giorno) e 502.
+  if(_isGeminiVoice(voice)||_isFishVoiceId(voice)){
     // Client-side timeout via AbortController, model-aware.
     // Catena server: HTTP provider -> wrapper ThreadPoolExecutor -> handler.
     // Il wrapper per modello arriva da /api/voices (_gemini.preview_timeout_ms,

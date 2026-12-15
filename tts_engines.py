@@ -200,12 +200,12 @@ ENGINES = {
                      direct=True, chunk_fn="generate_chunk_pcm_pocket", fatal_exc="PocketFatalError",
                      book_queue=True, preview=False, admin_label="Pocket TTS"),
     # Fish Audio S3 Pro (OpenRouter oggi, API Fish domani): vedi fish_tts.
-    # Niente anteprima: ogni chiamata consuma la quota giornaliera del canale
-    # gratuito, e la voce si ascolta dal campione Gemini.
+    # Anteprima contestuale come Gemini (una richiesta della quota del giorno,
+    # fuori dalla fila dei libri), non l'ascolto del campione.
     "fish": Engine("fish", "fish_tts", is_fish_voice, "fish_estimate", "_write_fish_audit",
                    "FishUnavailable", chunk_fallback=3000, sample_rate_default=44100,
                    direct=True, chunk_fn="generate_chunk_pcm_fish", fatal_exc="FishFatalError",
-                   preview=False, preflight=True, admin_label="Fish Audio S3"),
+                   preflight=True, admin_label="Fish Audio S3"),
 }
 PREMIUM = tuple(ENGINES)
 DIRECT = tuple(name for name, eng in ENGINES.items() if eng.direct)

@@ -156,7 +156,7 @@ def test_estimate_and_free_quota_branches(fish_env, monkeypatch):
 
 def test_registry_entry(fish_env, monkeypatch):
     eng = tts_engines.ENGINES["fish"]
-    assert "fish" in tts_engines.DIRECT and "fish" in tts_engines.NO_PREVIEW
+    assert "fish" in tts_engines.DIRECT and "fish" not in tts_engines.NO_PREVIEW
     assert "fish" in tts_engines.MULTILINGUAL_CHAR_PRICED and eng.preflight
     assert eng.chunk_max_chars() == 3000 and eng.sample_rate() == 44100
     monkeypatch.setenv("ABM_FISH_CHUNK_CHARS", "99999")
@@ -339,6 +339,124 @@ def test_rpm_limiter_waits_for_the_window(fish_env, monkeypatch):
     for _ in range(3):
         fish_tts._rpm_wait(_sleep, lambda: now.t)
     assert sum(slept) >= 59
+
+
+# --- anteprima contestuale -------------------------------------------------------------
+
+def test_preview_skips_the_queue_and_caps_the_timeout(fish_env, monkeypatch, tmp_path):
+    """L'anteprima non aspetta i posti ne' il limite al minuto dei libri in
+    corso, ma si conta nella finestra; timeout dell'anteprima, non del chunk."""
+    monkeypatch.setenv("ABM_FISH_RPM", "1")
+    monkeypatch.setenv("ABM_FISH_PREVIEW_TIMEOUT_S", "30")
+    monkeypatch.setattr(fish_tts, "slot", lambda timeout=None: pytest.fail("niente fila"))
+    fish_tts._rpm_note()                                  # finestra gia' piena
+    calls = _Calls(_ok(2.0))
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    res = fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), max_attempts=1,
+                              preview=True, sleep=lambda s: pytest.fail("nessuna attesa"))
+    assert res["success"] and calls.seen[0]["timeout_ms"] == 30000
+    assert len(fish_tts._rpm_hits) == 2
+
+
+def test_preview_rate_limit_fails_at_once(fish_env, monkeypatch, tmp_path):
+    lim = TransportError("rate", kind="rate_limited", http_status=429, retry_after_sec=7)
+    calls = _Calls(lim, _ok())
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    with pytest.raises(RuntimeError):
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), max_attempts=1,
+                            preview=True, sleep=lambda s: pytest.fail("nessuna attesa"))
+    assert len(calls.seen) == 1
+
+
+def test_preview_error_codes():
+    body, status = fish_tts.preview_error(fish_tts.FishQuotaExhausted("q"))
+    assert status == 503 and body["code"] == "quota_exhausted"
+    body, status = fish_tts.preview_error(fish_tts.FishUnavailable("u"))
+    assert status == 503 and body["code"] == "unavailable"
+    body, status = fish_tts.preview_error(RuntimeError("x"))
+    assert status == 502 and body["code"] == "tts_failed"
+    for exc in (fish_tts.FishQuotaExhausted("q"), RuntimeError("x")):
+        testo = fish_tts.preview_error(exc)[0]["error"].lower()
+        assert "fish" not in testo and "openrouter" not in testo
+
+
+@pytest.fixture
+def preview_job(fish_env, monkeypatch, tmp_path):
+    import audiobook_app
+    from epub_to_tts import BookInfo, Chapter
+    monkeypatch.setenv("ABM_S3PRO_ENABLE", "1")
+    # L'anteprima resta in cache nella cartella del job: mai quella vera.
+    monkeypatch.setattr(audiobook_app, "UPLOAD_DIR", tmp_path)
+    audiobook_app._invalidate_voices_cache()
+    audiobook_app.app.config["TESTING"] = True
+    job_id = "fish-preview-1"
+    testo = "Era una notte buia e tempestosa. " * 30
+    ch = Chapter(index=0, title="Cap0", text=testo)
+    info = BookInfo(title="T", author="A", language="it", chapters=[ch],
+                    total_words=ch.word_count, total_chars=ch.char_count,
+                    estimated_duration_minutes=1.0)
+    with audiobook_app._jobs_lock:
+        audiobook_app.jobs[job_id] = {"info": info, "status": "analyzed", "preview_text": testo}
+    yield audiobook_app, job_id
+    with audiobook_app._jobs_lock:
+        audiobook_app.jobs.pop(job_id, None)
+    audiobook_app._invalidate_voices_cache()
+
+
+@pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="ffmpeg non disponibile")
+def test_preview_route_reads_the_book_excerpt(preview_job, monkeypatch):
+    app_mod, job_id = preview_job
+    seen = {}
+
+    def _fake(text, voice_id, output_path, rate="+0%", max_attempts=None, preview=False, **kw):
+        seen.update(text=text, voice=voice_id, rate=rate, attempts=max_attempts, preview=preview)
+        with open(output_path, "wb") as fh:
+            fh.write(_pcm(0.2))
+        return {"success": True, "sample_rate": SR, "bytes_written": len(_pcm(0.2))}
+
+    monkeypatch.setattr(fish_tts, "synthesize", _fake)
+    r = app_mod.app.test_client().get(f"/api/preview_audio/{job_id}",
+                                      query_string={"voice": VOICE, "rate": "+10%"})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert r.mimetype == "audio/mpeg"
+    assert seen["voice"] == VOICE and seen["preview"] and seen["attempts"] == 1
+    assert seen["rate"] == "+10%" and seen["text"].startswith("Era una notte buia")
+    assert 250 <= len(seen["text"]) <= 400
+
+
+def test_preview_route_maps_the_daily_quota(preview_job, monkeypatch):
+    app_mod, job_id = preview_job
+
+    def _dead(*a, **kw):
+        raise fish_tts.FishQuotaExhausted("finita")
+
+    monkeypatch.setattr(fish_tts, "synthesize", _dead)
+    monkeypatch.setattr(app_mod, "_preview_ffmpeg_ok", lambda: True)
+    r = app_mod.app.test_client().get(f"/api/preview_audio/{job_id}", query_string={"voice": VOICE})
+    assert r.status_code == 503 and r.get_json()["code"] == "quota_exhausted"
+
+
+def test_voices_expose_the_preview_timeout(preview_job):
+    app_mod, _ = preview_job
+    data = app_mod.app.test_client().get("/api/voices").get_json()
+    assert data["_fish"]["preview_timeout_ms"] == (fish_tts.preview_timeout_sec() + 5) * 1000
+
+
+def _js_fn(js, firma):
+    i = js.index(firma)
+    return js[i:js.index("\n}\n", i)]
+
+
+def test_frontend_studio_has_the_contextual_preview():
+    """Lo studio mostra il bottone dell'anteprima (non il box del campione),
+    la chiede via fetch per leggere gli errori, col suo timeout."""
+    js = pathlib.Path("static/js/app.js").read_text(encoding="utf-8")
+    assert "!_isFishVoiceId(_pvId)" in _js_fn(js, "function _updatePreviewBtn(")
+    modello = _js_fn(js, "function _onPremiumModelChanged(")
+    assert "sampleRow.hidden=!(vox&&inPremium&&!studio)" in modello
+    assert "if(studio)_pauseVoxcpmSample();" in modello
+    assert "_isGeminiVoice(voice)||_isFishVoiceId(voice)" in _js_fn(js, "async function previewRead(")
+    assert "{s3pro:data._fish.preview_timeout_ms}" in js
 
 
 def test_chunk_wrapper_silence_at_44k_on_fatal(fish_env, monkeypatch, tmp_path):

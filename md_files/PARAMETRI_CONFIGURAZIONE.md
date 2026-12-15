@@ -1258,6 +1258,7 @@ Motore a chunk diretto come Speechify e Pocket. Oggi passa da OpenRouter (`POST 
 | `ABM_FISH_RPM` | Richieste al minuto su tutto il processo; `0` = nessun limite. Il canale gratuito ne concede 20. | `18` | `fish_tts.py` `rpm_limit()` |
 | `ABM_FISH_ATTEMPTS` | Tentativi per gli errori del chunk (rete, 5xx, `Provider returned error`, audio vuoto o di durata implausibile). Backoff 5-10-20-40-60 s. | `5` | `fish_tts.py` `attempts()` |
 | `ABM_FISH_LIMITED_WAIT_S` | Attesa massima per chunk di 429 al minuto (minimo 60 s); oltre, `FishUnavailable`. | `1800` | `fish_tts.py` `limited_wait_s()` |
+| `ABM_FISH_PREVIEW_TIMEOUT_S` | Tetto dell'anteprima contestuale (`/api/preview_audio`), chiamata compresa (minimo 15 s): timeout HTTP della chiamata e del wrapper della route; il client aspetta 5 s in piu' (`/api/voices` → `_fish.preview_timeout_ms`). | `45` | `fish_tts.py` `preview_timeout_sec()` |
 | `ABM_FISH_RATE_EUR_PER_MCHAR` | Tariffa all'utente in EUR per milione di caratteri pesati. `0` = gratuito. | `0` | `fish_tts.py` `rate_eur_per_mchar()` |
 | `ABM_FISH_COST_USD_PER_MCHAR` | Costo del provider per milione di caratteri pesati (solo audit e margine). | `0` su `:free`, `15` altrimenti (Fish: 15 $ per milione di byte UTF-8) | `fish_tts.py` `cost_usd_per_mchar()` |
 | `ABM_FISH_LANG_FACTOR_<LANG>` | Moltiplicatore dei caratteri per lingua (Fish fattura a byte UTF-8). Valori non positivi ricadono sul default. | `zh` 3,0, `hi` 2,6, altrimenti 1 | `fish_tts.py` `lang_price_factor()` |
@@ -1266,6 +1267,7 @@ Motore a chunk diretto come Speechify e Pocket. Oggi passa da OpenRouter (`POST 
 | `ABM_FISH_FREE_MAX_CHARS` | Caratteri del libro oltre i quali non e' mai gratuito, divisi per il fattore lingua; ignorato a tariffa 0. | `100000` | `fish_tts.py` `free_max_chars()` |
 
 - Timeout per chiamata: `max(90 s, 0,05 s x carattere)` (`_TIMEOUT_MIN_S`, `_TIMEOUT_S_PER_CHAR`).
+- Anteprima contestuale come Gemini (dal 15/12/2026, `ENGINES["fish"].preview`): estratto del libro da 250-400 caratteri, una sola richiesta (`max_attempts=1`, `preview=True`) fuori dai posti di `ABM_FISH_MAX_CONCURRENCY` e senza attendere `ABM_FISH_RPM` (si conta nella finestra), un 429 la fa fallire subito. Consuma una richiesta della quota del giorno; nessun cap per client oltre ai limiti IP delle anteprime. Errori: quota del giorno → 503 `quota_exhausted`, motore indisponibile → 503 `unavailable`, altro → 502 `tts_failed` (`fish_tts.preview_error`).
 - Audit `provider: "fish"`, `model_key: "s3pro"`; tag M4B `abm_model` = «ABM TTS (studio)».
 - Riuso dei chunk dopo un riavvio: `fish` e' in `chunk_reuse.REUSABLE_ENGINES` (sample rate fisso): un riavvio non brucia di nuovo la quota del giorno.
 
