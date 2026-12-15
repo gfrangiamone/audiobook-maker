@@ -205,6 +205,17 @@ def accepted_ext():
 
 
 DEMO_NAMES = ("demo_common.wav", "demo_extra.wav")
+# Motore che genera le demo: quello del modello da cui la voce e' stata
+# creata. `fish` = lo studio, che legge il campione a ogni richiesta: le sue
+# demo suonano come i suoi libri, quelle di VoxCPM no (e viceversa).
+DEMO_ENGINES = ("voxcpm", "fish")
+
+
+def demo_engine(rec):
+    """Motore delle demo della voce; `voxcpm` per le voci nate prima che
+    il record lo dicesse."""
+    e = ((rec or {}).get("demo") or {}).get("engine")
+    return e if e in DEMO_ENGINES else "voxcpm"
 
 
 # ---------------------------------------------------------------------------
@@ -1118,7 +1129,9 @@ def mine(cid, now=None):
         pub["sample_url"] = f"/api/voice_clone/{rec['id']}/sample.wav"
         if not pub["owner"]:
             pub.pop("voice_code", None)
-        if rec.get("state") == "ready":
+        # Anche in `demos_ready`: chi riapre il wizard per approvare deve
+        # poter riascoltare le prove (prima i player restavano vuoti).
+        if rec.get("state") in ("demos_ready", "ready"):
             pub["demo_urls"] = {"common": f"/api/voice_clone/{rec['id']}/demo/common",
                                 "extra": f"/api/voice_clone/{rec['id']}/demo/extra"}
         out.append(pub)
@@ -1236,7 +1249,7 @@ def unlink_account(clone_id):
 
 
 def commit(clone_id, cid, *, email, extra_id, extra_text, common_text,
-           payment_token, price_eur, now=None, account_id=None):
+           payment_token, price_eur, now=None, account_id=None, demo_engine="voxcpm"):
     """Dal campione alla voce pagata (`paid`). `account_id` e' l'account della
     richiesta (None se anonima): un voucher legato a un altro account e' rifiutato.
 
@@ -1245,9 +1258,12 @@ def commit(clone_id, cid, *, email, extra_id, extra_text, common_text,
     PermissionError; un'email gia' in uso su una voce viva riceve
     EmailHasVoice PRIMA di toccare il pagamento (§10). Con `price_eur <= 0`
     la voce e' gratis. Altrimenti il token viene consumato per primo e, se
-    la scrittura del record fallisce, rilasciato (§7.2).
+    la scrittura del record fallisce, rilasciato (§7.2). `demo_engine` e'
+    il motore che generera' le demo (`DEMO_ENGINES`).
     """
     email = _norm_email(email)
+    if demo_engine not in DEMO_ENGINES:
+        raise ValueError(f"motore delle demo non valido: {demo_engine!r}")
     t = _now(now)
     with _lock:
         rec = get(clone_id)
@@ -1277,7 +1293,8 @@ def commit(clone_id, cid, *, email, extra_id, extra_text, common_text,
         patch = {
             "owner_email": email, "owner_email_hash": email_hash(email),
             "demo": {"common_text": common_text, "extra_id": extra_id,
-                     "extra_text": extra_text, "runpod_job_id": None},
+                     "extra_text": extra_text, "runpod_job_id": None,
+                     "engine": demo_engine},
             "payment": pay,
             "resume_token": {"value": rec["resume_token"]["value"],
                              "expires_at": t + RESUME_TOKEN_DAYS * 86400},

@@ -251,6 +251,22 @@ test('vociMie: studio che legge le voci campionate -> forma fish:mine', () => {
   assert.equal(out[0].clone_id, 'vc_a1');
   assert.equal(out[0].name, 'Nonna Pina');
   assert.equal(out[0].speed, 1.3);
+  // Lo studio non fa sentire clip: anteprima sul testo del libro.
+  assert.deepEqual(out[0].demos, []);
+});
+
+test('vociMie: le clip generate dallo studio non valgono per fast e batch', () => {
+  const studioNata = Object.assign({}, CAT._mine[0], {demo: {engine: 'fish'}});
+  const cat = Object.assign({}, CAT, {_mine: [studioNata], _pocket: {available: true, clones: true}});
+  for (const model of ['voxcpm', 'pocket']) {
+    const out = vociMie(cat, 'it', 'it-IT', model);
+    assert.equal(out.length, 1);
+    assert.deepEqual(out[0].demos, []);
+    assert.equal(out[0].sample_url, '/api/voice_clone/vc_a1/sample.wav');
+  }
+  // Clip di VoxCPM (campo assente o 'voxcpm'): restano nel fast.
+  const vox = Object.assign({}, CAT._mine[0], {demo: {engine: 'voxcpm'}});
+  assert.equal(vociMie(Object.assign({}, CAT, {_mine: [vox]}), 'it', 'it-IT', 'voxcpm')[0].demos.length, 2);
 });
 
 test('vociMie: studio con le voci campionate spente -> nessuna', () => {

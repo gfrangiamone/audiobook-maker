@@ -1,8 +1,9 @@
-"""Demo della voce campione sul worker VoxCPM, approvazione, rigenerazione,
+"""Demo della voce campione sul worker VoxCPM (o sullo studio, per le voci
+create da li': `voice_clone.demo_engine`), approvazione, rigenerazione,
 rifiuto con rimborso (spec §3.5, §5.5, §7.4, §10).
 
-Modulo foglia: `voice_clone`, `voxcpm_tts`, `payment`, stdlib. Mai
-`audiobook_app`. Le notifiche (email, log, digest) arrivano da un notifier
+Modulo foglia: `voice_clone`, `voxcpm_tts`, `fish_tts`, `payment`, stdlib.
+Mai `audiobook_app`. Le notifiche (email, log, digest) arrivano da un notifier
 iniettato con `configure()`.
 
 Deviazione dichiarata dalla spec §10/§11: le due demo sono due job
@@ -19,10 +20,12 @@ import threading
 import time
 import traceback
 
+import fish_tts
 import payment
 import voice_clone as vc
 import voice_denoise
 import voxcpm_tts
+from voice_utils import FISH_MINE_PREFIX
 
 _notifier = None
 _threads = {}                 # clone_id -> Thread
@@ -47,12 +50,21 @@ def _notify(event, rec, **extra):
 # ---------------------------------------------------------------------------
 # audio
 # ---------------------------------------------------------------------------
+def pcm_to_wav(pcm_path, wav_path, sample_rate):
+    """PCM s16le mono -> wav (§5.5). Cancella il PCM."""
+    ffmpeg_tools.run_ffmpeg(["-f", "s16le", "-ar", str(int(sample_rate)), "-ac", "1",
+                             "-i", pcm_path, wav_path], timeout=120, check=True)
+    _rimuovi(pcm_path)
+
+
 def pcm_to_wav48(pcm_path, wav_path):
-    """PCM s16le mono 48 kHz del worker -> wav (§5.5). Cancella il PCM."""
-    ffmpeg_tools.run_ffmpeg(["-f", "s16le", "-ar", "48000", "-ac", "1", "-i", pcm_path, wav_path],
-                            timeout=120, check=True)
+    """PCM del worker VoxCPM (48 kHz) -> wav."""
+    pcm_to_wav(pcm_path, wav_path, 48000)
+
+
+def _rimuovi(path):
     try:
-        os.remove(pcm_path)
+        os.remove(path)
     except OSError:
         pass
 
@@ -68,24 +80,43 @@ def _demo_texts(rec):
             (vc.DEMO_NAMES[1], demo.get("extra_text") or ""))
 
 
-def _registra_costo(clone_id, stats):
-    """Costo GPU della demo nel record, per l'audit admin. E' una stima per
-    difetto: un tentativo che solleva non restituisce le sue righe di
-    fattura, e la GPU che ha bruciato resta fuori dal conto."""
-    if not isinstance(stats, dict):
-        return
+def _registra_costo(clone_id, fattura):
+    """Costo della demo nel record, per l'audit admin. `fattura()` ritorna
+    {cost_usd, gpu_seconds, jobs}. E' una stima per difetto: un tentativo
+    che solleva non restituisce le sue righe di fattura, e la GPU che ha
+    bruciato resta fuori dal conto."""
     try:
-        f = voxcpm_tts.gpu_cost_usd(stats.get("runpod") or [])
+        f = fattura()
         vc.add_demo_cost(clone_id, f.get("cost_usd"), f.get("gpu_seconds"), f.get("jobs"))
     except Exception:       # noqa: BLE001 - l'audit non deve far fallire la demo
         pass
 
 
+def _demo_voxcpm(clone_id, voice_id, text, pcm, wav):
+    """Una demo sul worker VoxCPM: un job da un chunk con audio inline."""
+    stats = voxcpm_tts.synthesize_chapter([text], voice_id, pcm, key="")
+    _registra_costo(clone_id, lambda: voxcpm_tts.gpu_cost_usd((stats or {}).get("runpod") or []))
+    pcm_to_wav48(pcm, wav)
+
+
+def _demo_fish(clone_id, voice_id, text, pcm, wav):
+    """Una demo sullo studio: una richiesta, un solo tentativo (i ritentativi
+    li conta `generate_demos`). Costo zero sul canale gratuito."""
+    res = fish_tts.synthesize(text, voice_id, pcm, max_attempts=1)
+    chars = int((res or {}).get("billable_chars") or len(text))
+    _registra_costo(clone_id, lambda: {"cost_usd": chars * fish_tts.cost_usd_per_mchar() / 1e6,
+                                       "gpu_seconds": 0.0, "jobs": 1})
+    pcm_to_wav(pcm, wav, fish_tts.SAMPLE_RATE)
+
+
 def generate_demos(clone_id, *, sleep=time.sleep):
-    """Sincrona. Una demo per volta, ognuna un job da un chunk con audio
-    inline (`key=""`). Ritenta `demo_retries()` volte per demo con pausa
-    2**n s (tetto 30). Ritorna ("ok", "") | ("failed", ultimo errore) |
-    ("unusable", errore) quando il worker rifiuta il campione (§10)."""
+    """Sincrona. Una demo per volta, sul motore della voce
+    (`voice_clone.demo_engine`): VoxCPM, un job da un chunk con audio inline
+    (`key=""`), o lo studio, una richiesta. Ritenta `demo_retries()` volte
+    per demo con pausa 2**n s (tetto 30). Ritorna ("ok", "") | ("failed",
+    ultimo errore) | ("unusable", errore) quando il motore rifiuta il
+    campione (§10). Lo studio fuori servizio (quota del giorno, chiave,
+    voci campionate spente) e' subito "failed": ritentare ora non serve."""
     rec = vc.get(clone_id)
     if rec is None:
         return "failed", "record assente"
@@ -99,7 +130,10 @@ def generate_demos(clone_id, *, sleep=time.sleep):
               f"{type(e).__name__}: {e}", flush=True)
     d = vc.voice_dir(rec["token"])
     os.makedirs(d, exist_ok=True)
-    voice_id = vc.voice_id_of(rec)
+    if vc.demo_engine(rec) == "fish":
+        voice_id, demo = FISH_MINE_PREFIX + rec["token"], _demo_fish
+    else:
+        voice_id, demo = vc.voice_id_of(rec), _demo_voxcpm
     ultimo = ""
     for name, text in _demo_texts(rec):
         wav = os.path.join(d, name)
@@ -109,21 +143,24 @@ def generate_demos(clone_id, *, sleep=time.sleep):
         ok = False
         for tentativo in range(vc.demo_retries()):
             try:
-                stats = voxcpm_tts.synthesize_chapter([text], voice_id, pcm, key="")
-                _registra_costo(clone_id, stats)
-                pcm_to_wav48(pcm, wav)
+                demo(clone_id, voice_id, text, pcm, wav)
                 ok = True
                 break
             except voxcpm_tts.VoxcpmJobError as e:
                 ultimo = f"{type(e).__name__}: {e}"[:300]
                 if _is_unusable(e):
                     return "unusable", ultimo
+            except fish_tts.FishFatalError as e:
+                # Lo studio rifiuta la richiesta con questo campione: come il
+                # worker VoxCPM che rifiuta il campione.
+                _rimuovi(pcm)
+                return "unusable", f"{type(e).__name__}: {e}"[:300]
+            except fish_tts.FishUnavailable as e:
+                _rimuovi(pcm)
+                return "failed", f"{type(e).__name__}: {e}"[:300]
             except Exception as e:      # noqa: BLE001 - ffmpeg, disco, rete
                 ultimo = f"{type(e).__name__}: {e}"[:300]
-            try:
-                os.remove(pcm)
-            except OSError:
-                pass
+            _rimuovi(pcm)
             if tentativo + 1 < vc.demo_retries():
                 sleep(min(30, 2 ** tentativo))
         if not ok:

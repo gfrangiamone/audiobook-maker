@@ -212,6 +212,26 @@ def test_il_secondo_brano_lo_sorteggia_il_server(client, tmp_path, monkeypatch):
     assert demo["extra_text"] in candidati and demo["extra_id"]
 
 
+@pytest.mark.parametrize("model,offerte,motore", [
+    ("s3pro", True, "fish"),       # voce creata dallo studio: demo dello studio
+    ("s3pro", False, "voxcpm"),    # voci campionate spente sullo studio
+    ("voxcpm", True, "voxcpm"),
+    (None, True, "voxcpm"),
+])
+def test_commit_sceglie_il_motore_delle_demo(client, tmp_path, monkeypatch, model, offerte, motore):
+    import fish_tts
+    monkeypatch.setattr(payment, "EUR_CLONED_VOICE", 0.0)
+    monkeypatch.setattr(fish_tts, "clones_offered", lambda: offerte)
+    rec = _draft(tmp_path)
+    body = {"clone_id": rec["id"], "email": "u@example.com", "email2": "u@example.com",
+            "payment_token": ""}
+    if model:
+        body["model"] = model
+    r = client.post("/api/voice_clone/commit", json=body)
+    assert r.status_code == 200, r.get_json()
+    assert vc.demo_engine(vc.get(rec["id"])) == motore
+
+
 def test_check_email_dice_subito_se_l_indirizzo_e_occupato(client, tmp_path):
     """Senza questa rotta il conflitto si scopriva dentro commit, cioe' dopo
     aver pagato: il pagamento viene rilasciato, ma l'utente lo scopre a cose

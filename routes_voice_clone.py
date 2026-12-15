@@ -30,6 +30,7 @@ from flask import Blueprint, Response, abort, jsonify, redirect, request, send_f
 
 import community_translator
 import email_service
+import fish_tts
 import i18n as _i18n
 import page_brand
 import payment
@@ -423,11 +424,17 @@ def api_vc_commit():
         return _vc_err("bad_request", "No demo phrases for this locale", 400)
     extra = secrets.choice(testi["extra"])
     price = payment.voice_clone_price_eur()
+    # Voce creata dallo studio: le demo le genera lo studio, perche' quelle
+    # di VoxCPM non dicono come suonera' li'. Con le voci campionate spente
+    # sullo studio restano quelle di VoxCPM.
+    demo_engine = ("fish" if data.get("model") == "s3pro" and fish_tts.clones_offered()
+                   else "voxcpm")
     try:
         out, created = voice_clone.commit(
             rec["id"], cid, email=e1, extra_id=extra["id"], extra_text=extra["text"],
             common_text=testi["common"]["text"], payment_token=(data.get("payment_token") or "").strip(),
-            price_eur=price, account_id=(_current_account() or {}).get("id"))
+            price_eur=price, account_id=(_current_account() or {}).get("id"),
+            demo_engine=demo_engine)
     except voice_clone.EmailHasVoice:
         return _vc_err("email_has_voice", "This email already has a voice sample", 409)
     except voice_clone.VoiceGone:

@@ -306,11 +306,20 @@
     var vm = $('vmPremium');
     var voxOk = (typeof voices === 'object' && voices && voices._voxcpm && voices._voxcpm.available);
     var inPremium = !!(typeof wizardState === 'object' && wizardState && wizardState.audioTab === 'premium');
-    // Lo studio legge le stesse voci campionate (`_fish.clones`); il
-    // campionamento resta quello di VoxCPM, che ne genera le demo.
-    var studioOk = !!(voices && voices._fish && voices._fish.clones);
     var model = vm ? vm.value : '';
-    return !!(vm && voxOk && inPremium && (model === 'voxcpm' || (model === 's3pro' && studioOk)));
+    return !!(vm && inPremium && ((model === 'voxcpm' && voxOk) || (model === 's3pro' && vcStudioOk())));
+  }
+
+  /* Lo studio legge le voci campionate (`_fish.clones`) e genera da se' le
+     demo delle voci create da li'. */
+  function vcStudioOk() {
+    return !!(typeof voices === 'object' && voices && voices._fish && voices._fish.clones);
+  }
+
+  /* Il modello da cui nasce la voce: decide chi ne genera le demo. */
+  function vcCommitModel() {
+    var vm = $('vmPremium');
+    return (vm && vm.value === 's3pro' && vcStudioOk()) ? 's3pro' : 'voxcpm';
   }
 
   /* Il microfono accanto alla combo compare solo con il modello VoxCPM (o lo
@@ -856,7 +865,7 @@
 
   function vcCommit(paymentToken) {
     var body = {clone_id: S.cur.clone_id, email: $('vcEmail').value.trim(), email2: $('vcEmail2').value.trim(),
-                payment_token: paymentToken || ''};
+                payment_token: paymentToken || '', model: vcCommitModel()};
     vcSetBusy(true);
     vcPost('/api/voice_clone/commit', body).then(function (r) {
       vcSetBusy(false);

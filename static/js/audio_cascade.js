@@ -198,7 +198,10 @@ function vociPremium(catalog, lang, model) {
    (`voxcpm:batch:mine:<token>`, voice_utils.batch_voice_id) se il motore del
    batch legge le voci campionate (`_pocket.clones`), nessuna altrimenti.
    `model` 's3pro' (lo studio): la forma `fish:mine:<token>` se lo studio le
-   legge (`_fish.clones`), nessuna altrimenti. */
+   legge (`_fish.clones`), nessuna altrimenti, e senza clip: lo studio fa
+   l'anteprima sul testo del libro. Le clip valgono solo per il motore che le
+   ha generate: quelle dello studio (`demo.engine` 'fish') non si fanno
+   sentire per il fast e il batch. */
 function vociMie(catalog, lang, locale, model) {
   var batch = model === 'pocket';
   var studio = model === 's3pro';
@@ -213,8 +216,9 @@ function vociMie(catalog, lang, locale, model) {
     if (locale && m.locale !== locale) continue;
     var d = m.demo_urls || {};
     var demos = [];
-    if (d.common) demos.push({common: true, url: d.common});
-    if (d.extra) demos.push({common: false, url: d.extra});
+    var clipOk = !studio && !(m.demo && m.demo.engine === 'fish');
+    if (clipOk && d.common) demos.push({common: true, url: d.common});
+    if (clipOk && d.extra) demos.push({common: false, url: d.extra});
     var id = m.voice_id;
     if (batch && id.indexOf('voxcpm:') === 0) id = 'voxcpm:batch:' + id.slice(7);
     if (studio && id.indexOf('voxcpm:mine:') === 0) id = 'fish:mine:' + id.slice(12);

@@ -303,4 +303,10 @@ def test_frontend_microfono_anche_nello_studio():
     js = open("static/js/voice_clone.js", encoding="utf-8").read()
     i = js.index("function vcVoxSelected(")
     corpo = js[i:js.index("\n  }\n", i)]
-    assert "voices._fish.clones" in corpo and "model === 's3pro' && studioOk" in corpo
+    # Lo studio non ha bisogno di VoxCPM: le demo della voce nata li' le
+    # genera lui, e il commit gli dice da quale modello nasce la voce.
+    assert "(model === 's3pro' && vcStudioOk())" in corpo
+    assert "(model === 'voxcpm' && voxOk)" in corpo
+    assert "voices._fish.clones" in js[js.index("function vcStudioOk("):]
+    i = js.index("function vcCommit(")
+    assert "model: vcCommitModel()" in js[i:js.index("\n  }\n", i)]

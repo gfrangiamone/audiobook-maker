@@ -84,6 +84,100 @@ def test_generate_demos_produce_i_due_file_con_due_job_da_un_chunk(tmp_path, mon
     assert vc.get(rec["id"])["demo"]["runpod_job_id"] is None
 
 
+def test_motore_delle_demo_nel_record(tmp_path):
+    rec = voce_pagata(tmp_path)
+    assert rec["demo"]["engine"] == "voxcpm" and vc.demo_engine(rec) == "voxcpm"
+    # Voci nate prima del campo: VoxCPM.
+    assert vc.demo_engine({"demo": {"common_text": "x"}}) == "voxcpm"
+    assert vc.demo_engine({"demo": {"engine": "boh"}}) == "voxcpm"
+    bozza = vc.create_draft("cid-due", lang="it", locale="it-IT", gender="f", prompt_text=PROMPT,
+                            sample_wav=_file(tmp_path, "d-s.wav"),
+                            original_path=_file(tmp_path, "d-o.webm", b"webm"),
+                            original_ext="webm", metrics={}, ui_lang="it")
+    with pytest.raises(ValueError):
+        vc.commit(bozza["id"], "cid-due", email="d@example.com", extra_id="m", extra_text="e",
+                  common_text="c", payment_token="", price_eur=0.0, demo_engine="gemini")
+    out, _ = vc.commit(bozza["id"], "cid-due", email="d@example.com", extra_id="m",
+                       extra_text="e", common_text="c", payment_token="", price_eur=0.0,
+                       demo_engine="fish")
+    assert vc.demo_engine(out) == "fish"
+
+
+class StudioFinto:
+    """Doppio di fish_tts.synthesize: un copione di esiti per chiamata."""
+
+    def __init__(self, *esiti):
+        self.esiti = list(esiti)
+        self.chiamate = []
+
+    def __call__(self, text, voice_id, output_path, **kw):
+        self.chiamate.append((text, voice_id, kw.get("max_attempts")))
+        e = self.esiti.pop(0) if self.esiti else "ok"
+        if isinstance(e, Exception):
+            raise e
+        with open(output_path, "wb") as f:
+            f.write(b"\x01\x02" * 100)
+        return {"success": True, "billable_chars": len(text)}
+
+
+def _voce_dello_studio(tmp_path):
+    bozza = vc.create_draft("cid-st", lang="it", locale="it-IT", gender="f", prompt_text=PROMPT,
+                            sample_wav=_file(tmp_path, "st-s.wav"),
+                            original_path=_file(tmp_path, "st-o.webm", b"webm"),
+                            original_ext="webm", metrics={}, ui_lang="it")
+    out, _ = vc.commit(bozza["id"], "cid-st", email="st@example.com", extra_id="memory",
+                       extra_text="Frase extra.", common_text="Frase comune.", payment_token="",
+                       price_eur=0.0, demo_engine="fish")
+    return out
+
+
+def test_demo_della_voce_nata_nello_studio_le_genera_lo_studio(tmp_path, monkeypatch):
+    rec = _voce_dello_studio(tmp_path)
+    studio = StudioFinto()
+    monkeypatch.setattr(vcd.fish_tts, "synthesize", studio)
+    monkeypatch.setattr(vcd.fish_tts, "cost_usd_per_mchar", lambda: 15.0)
+    monkeypatch.setattr(voxcpm_tts, "synthesize_chapter",
+                        lambda *a, **k: pytest.fail("VoxCPM non deve generare queste demo"))
+    rate = []
+    monkeypatch.setattr(vcd, "pcm_to_wav", lambda p, w, sr: (rate.append(sr), shutil.move(p, w)))
+    esito, _ = vcd.generate_demos(rec["id"], sleep=lambda s: None)
+    assert esito == "ok"
+    vid = "fish:mine:" + rec["token"]
+    assert studio.chiamate == [("Frase comune.", vid, 1), ("Frase extra.", vid, 1)]
+    assert rate == [vcd.fish_tts.SAMPLE_RATE] * 2
+    d = vc.voice_dir(rec["token"])
+    assert all(os.path.exists(os.path.join(d, n)) for n in vc.DEMO_NAMES)
+    costo = vc.get(rec["id"])["demo_cost"]
+    assert costo["jobs"] == 2 and costo["gpu_seconds"] == 0
+    assert costo["usd"] == pytest.approx(len("Frase comune.Frase extra.") * 15.0 / 1e6)
+
+
+def test_studio_fuori_servizio_demo_fallita_senza_ritentare(tmp_path, monkeypatch):
+    rec = _voce_dello_studio(tmp_path)
+    studio = StudioFinto(vcd.fish_tts.FishQuotaExhausted("quota del giorno finita"))
+    monkeypatch.setattr(vcd.fish_tts, "synthesize", studio)
+    esito, errore = vcd.generate_demos(rec["id"], sleep=lambda s: None)
+    assert esito == "failed" and "FishQuotaExhausted" in errore
+    assert len(studio.chiamate) == 1
+
+
+def test_studio_che_rifiuta_il_campione_lo_rende_inutilizzabile(tmp_path, monkeypatch):
+    rec = _voce_dello_studio(tmp_path)
+    monkeypatch.setattr(vcd.fish_tts, "synthesize",
+                        StudioFinto(vcd.fish_tts.FishFatalError("rifiutato")))
+    esito, _ = vcd.generate_demos(rec["id"], sleep=lambda s: None)
+    assert esito == "unusable"
+
+
+def test_studio_errore_transitorio_ritenta(tmp_path, monkeypatch):
+    rec = _voce_dello_studio(tmp_path)
+    studio = StudioFinto(RuntimeError("rete"))
+    monkeypatch.setattr(vcd.fish_tts, "synthesize", studio)
+    monkeypatch.setattr(vcd, "pcm_to_wav", lambda p, w, sr: shutil.move(p, w))
+    esito, _ = vcd.generate_demos(rec["id"], sleep=lambda s: None)
+    assert esito == "ok" and len(studio.chiamate) == 3
+
+
 def test_generate_demos_salta_le_demo_gia_presenti(tmp_path, monkeypatch):
     rec = voce_pagata(tmp_path)
     open(os.path.join(vc.voice_dir(rec["token"]), "demo_common.wav"), "wb").write(b"x")

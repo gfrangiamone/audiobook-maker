@@ -76,7 +76,8 @@ def test_commit_gratis_crea_la_voce_paid(tmp_path):
     assert out["owner_email_hash"] == vc.email_hash("utente@example.com")
     assert out["payment"] == {"type": "free", "token": "", "amount_eur": 0.0, "paid_at": 1_000_000}
     assert out["demo"] == {"common_text": "Frase comune.", "extra_id": "memory",
-                           "extra_text": "Frase extra.", "runpod_job_id": None}
+                           "extra_text": "Frase extra.", "runpod_job_id": None,
+                           "engine": "voxcpm"}
     assert out["paid_at"] == 1_000_000
     assert out["resume_token"]["expires_at"] == 1_000_000 + vc.RESUME_TOKEN_DAYS * 86400
     assert out["resume_token"]["value"] == rec["resume_token"]["value"]
@@ -159,6 +160,17 @@ def test_email_unica_sotto_concorrenza(tmp_path):
     for t in th:
         t.join()
     assert esiti.count("ok") == 1 and esiti.count("dup") == 5
+
+
+def test_mine_espone_le_prove_anche_in_attesa_di_approvazione(tmp_path):
+    """Chi riapre il wizard per approvare deve poter riascoltare le prove:
+    prima di `demos_ready` non ci sono, da li' si'."""
+    rec = bozza(tmp_path)
+    _commit(rec)
+    vc.transition(rec["id"], "demos_generating")
+    assert "demo_urls" not in vc.mine("cid-uno")[0]
+    vc.transition(rec["id"], "demos_ready")
+    assert vc.mine("cid-uno")[0]["demo_urls"]["common"].endswith("/demo/common")
 
 
 def test_mine_espone_demo_urls_e_codice_solo_al_proprietario(tmp_path):
