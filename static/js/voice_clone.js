@@ -316,9 +316,11 @@
     return !!(typeof voices === 'object' && voices && voices._fish && voices._fish.clones);
   }
 
-  /* Il modello da cui nasce la voce: decide chi ne genera le demo. */
+  /* Il modello da cui nasce la voce: decide chi ne genera le demo. Dall'area
+     personale (`?vc=new`) la voce non nasce da un modello: VoxCPM, come prima. */
   function vcCommitModel() {
     var vm = $('vmPremium');
+    if (S.fromAccount) return 'voxcpm';
     return (vm && vm.value === 's3pro' && vcStudioOk()) ? 's3pro' : 'voxcpm';
   }
 
@@ -407,6 +409,7 @@
   /* Apre il wizard dal bottone: in sospeso -> pannello dello stato;
      con voci -> «Le tue voci»; altrimenti condizioni. */
   function vcOpen(force) {
+    S.fromAccount = false;
     vcDismissMicTip();
     vcRefreshMine().then(function (mine) {
       if (force) return vcShow(force);
@@ -1452,6 +1455,7 @@
         setTimeout(function () {
           var p = vcPending(S.mine);
           if (p) return vcResume(p.id);
+          S.fromAccount = true;
           vcClearName();
           vcShow(1);
         }, 0);

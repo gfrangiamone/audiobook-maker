@@ -199,9 +199,10 @@ function vociPremium(catalog, lang, model) {
    batch legge le voci campionate (`_pocket.clones`), nessuna altrimenti.
    `model` 's3pro' (lo studio): la forma `fish:mine:<token>` se lo studio le
    legge (`_fish.clones`), nessuna altrimenti, e senza clip: lo studio fa
-   l'anteprima sul testo del libro. Le clip valgono solo per il motore che le
-   ha generate: quelle dello studio (`demo.engine` 'fish') non si fanno
-   sentire per il fast e il batch. */
+   l'anteprima sul testo del libro. Il fast e il batch fanno sentire le clip
+   VoxCPM (`fast_demo_urls`); una voce nata nello studio compare li' solo
+   quando VoxCPM le ha generate (`fast_ready`), in background dopo
+   l'approvazione. */
 function vociMie(catalog, lang, locale, model) {
   var batch = model === 'pocket';
   var studio = model === 's3pro';
@@ -214,11 +215,11 @@ function vociMie(catalog, lang, locale, model) {
     if (!m || m.state !== 'ready' || !m.voice_id) continue;
     if (lang && m.lang !== lang) continue;
     if (locale && m.locale !== locale) continue;
-    var d = m.demo_urls || {};
+    if (!studio && m.fast_ready === false) continue;
+    var d = (!studio && m.fast_demo_urls) || {};
     var demos = [];
-    var clipOk = !studio && !(m.demo && m.demo.engine === 'fish');
-    if (clipOk && d.common) demos.push({common: true, url: d.common});
-    if (clipOk && d.extra) demos.push({common: false, url: d.extra});
+    if (d.common) demos.push({common: true, url: d.common});
+    if (d.extra) demos.push({common: false, url: d.extra});
     var id = m.voice_id;
     if (batch && id.indexOf('voxcpm:') === 0) id = 'voxcpm:batch:' + id.slice(7);
     if (studio && id.indexOf('voxcpm:mine:') === 0) id = 'fish:mine:' + id.slice(12);

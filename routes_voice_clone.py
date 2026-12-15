@@ -168,9 +168,9 @@ def _vc_view(rec):
     demo = rec.get("demo") or {}
     if demo:
         pub["extra_id"] = demo.get("extra_id")
-    if rec.get("state") in ("demos_ready", "ready"):
-        pub["demo_urls"] = {"common": f"/api/voice_clone/{rec['id']}/demo/common",
-                            "extra": f"/api/voice_clone/{rec['id']}/demo/extra"}
+    du = voice_clone.demo_urls(rec)
+    if du:
+        pub["demo_urls"] = du
     return pub
 
 
@@ -903,9 +903,12 @@ def api_vc_sample_file(clone_id):
 
 @bp.route("/api/voice_clone/<clone_id>/demo/<which>")
 def api_vc_demo_file(clone_id, which):
-    if which not in ("common", "extra"):
+    # common/extra: le prove dell'approvazione; vox_common/vox_extra: le clip
+    # VoxCPM di una voce nata nello studio, per il fast e il batch.
+    nome = voice_clone.demo_file(which)
+    if nome is None:
         return _vc_err("voice_not_found", "File not available", 404)
-    return _vc_send_audio(clone_id, f"demo_{which}.wav")
+    return _vc_send_audio(clone_id, nome)
 
 
 # Lo stesso marchio dell'intestazione del sito: chi arriva qui da un link
@@ -1310,14 +1313,15 @@ def vc_speed(token):
 def vc_speed_demo(token):
     """La prova comune della voce per la pagina di gestione: chi apre il link
     dell'email puo' non essere un dispositivo autorizzato, quindi l'accesso
-    passa dal token di gestione e non dal cookie."""
+    passa dal token di gestione e non dal cookie. E' la clip VoxCPM (per una
+    voce nata nello studio, quella dello studio finche' VoxCPM non la genera)."""
     if _vc_gate():
         abort(404)
     rec = _vc_rec_by_manage(token)
     if rec is None or rec.get("state") != "ready":
         abort(404)
     try:
-        path = voice_clone._ensure_local(rec, "demo_common.wav")
+        path = voice_clone._ensure_local(rec, voice_clone.reference_demo_name(rec))
     except Exception:
         path = None
     if not path or not os.path.exists(path):

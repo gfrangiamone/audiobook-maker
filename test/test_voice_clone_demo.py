@@ -178,6 +178,157 @@ def test_studio_errore_transitorio_ritenta(tmp_path, monkeypatch):
     assert esito == "ok" and len(studio.chiamate) == 3
 
 
+# ---------------------------------------------------------------------------
+# clip VoxCPM delle voci nate nello studio (fast e batch, in background)
+# ---------------------------------------------------------------------------
+def _approvata_dallo_studio(tmp_path, monkeypatch):
+    """Voce dello studio approvata; l'avvio delle clip VoxCPM e' registrato,
+    non eseguito. Ritorna (record, avvii, start_vox_demos vero)."""
+    rec = _voce_dello_studio(tmp_path)
+    vc.transition(rec["id"], "demos_generating")
+    vc.transition(rec["id"], "demos_ready")
+    d = vc.voice_dir(rec["token"])
+    os.makedirs(d, exist_ok=True)
+    for n in vc.DEMO_NAMES:
+        with open(os.path.join(d, n), "wb") as f:
+            f.write(b"STUDIO")
+    vero = vcd.start_vox_demos
+    avvii = []
+    monkeypatch.setattr(vcd, "start_vox_demos", lambda cid, **kw: avvii.append(cid))
+    out = vcd.approve(rec["id"], "cid-st")
+    monkeypatch.setattr(vcd, "start_vox_demos", vero)
+    return out, avvii, vero
+
+
+def test_approvare_una_voce_dello_studio_avvia_le_clip_voxcpm(tmp_path, monkeypatch):
+    rec, avvii, _ = _approvata_dallo_studio(tmp_path, monkeypatch)
+    assert rec["state"] == "ready" and avvii == [rec["id"]]
+    assert vc.vox_demo_state(rec) == "pending"
+    # Finche' VoxCPM non ha le sue clip la voce e' del solo studio.
+    assert vc.fast_ready(rec) is False and vc.fast_demo_urls(rec) is None
+    tok = rec["token"]
+    assert vc.check_use("voxcpm:mine:" + tok, "cid-st", "it") == "voice_not_ready"
+    assert vc.check_use("voxcpm:batch:mine:" + tok, "cid-st", "it") == "voice_not_ready"
+    assert vc.check_use("fish:mine:" + tok, "cid-st", "it") == ""
+    # Le prove dell'approvazione restano quelle dello studio.
+    assert vc.demo_urls(rec)["common"].endswith("/demo/common")
+
+
+def test_approvare_una_voce_voxcpm_non_genera_altre_clip(tmp_path, monkeypatch):
+    rec = voce_pagata(tmp_path)
+    vc.transition(rec["id"], "demos_generating")
+    vc.transition(rec["id"], "demos_ready")
+    avvii = []
+    monkeypatch.setattr(vcd, "start_vox_demos", lambda cid, **kw: avvii.append(cid))
+    out = vcd.approve(rec["id"], "cid-uno")
+    assert avvii == [] and "vox_demo" not in out
+    assert vc.fast_ready(out) and vc.vox_demo_state(out) == ""
+    assert vc.fast_demo_urls(out) == vc.demo_urls(out)
+    assert vcd.start_vox_demos(rec["id"], background=False) is None
+
+
+def test_clip_voxcpm_pronte_aprono_fast_e_batch(tmp_path, monkeypatch):
+    rec, _, vero = _approvata_dallo_studio(tmp_path, monkeypatch)
+    w = WorkerFinto()
+    monkeypatch.setattr(voxcpm_tts, "synthesize_chapter", w)
+    out = vero(rec["id"], background=False)
+    vid = "voxcpm:mine:" + rec["token"]
+    assert [(c, v) for c, v, _k in w.chiamate] == [(["Frase comune."], vid), (["Frase extra."], vid)]
+    d = vc.voice_dir(rec["token"])
+    assert all(os.path.exists(os.path.join(d, n)) for n in vc.VOX_DEMO_NAMES)
+    # Le prove dello studio non si toccano.
+    assert all(open(os.path.join(d, n), "rb").read() == b"STUDIO" for n in vc.DEMO_NAMES)
+    assert vc.vox_demo_state(out) == "ready" and vc.fast_ready(out)
+    assert vc.fast_demo_urls(out) == {"common": f"/api/voice_clone/{rec['id']}/demo/vox_common",
+                                      "extra": f"/api/voice_clone/{rec['id']}/demo/vox_extra"}
+    assert vc.check_use("voxcpm:mine:" + rec["token"], "cid-st", "it") == ""
+    assert vc.reference_demo_name(out) == "demo_vox_common.wav"
+    assert set(vc.VOX_DEMO_NAMES) <= set(vc._files_to_replicate(out))
+    mio = vc.mine("cid-st")[0]
+    assert mio["fast_ready"] is True and mio["fast_demo_urls"]["extra"].endswith("/vox_extra")
+    # Gia' pronte: un nuovo avvio non fa nulla.
+    assert vero(rec["id"], background=False) is None
+
+
+def test_clip_voxcpm_fallite_si_ritentano_con_attesa_crescente(tmp_path, monkeypatch):
+    rec, _, vero = _approvata_dallo_studio(tmp_path, monkeypatch)
+    monkeypatch.setattr(vc, "demo_retries", lambda: 1)
+    monkeypatch.setattr(voxcpm_tts, "synthesize_chapter", WorkerFinto(RuntimeError("worker giu'")))
+    out = vero(rec["id"], background=False)
+    vd = out["vox_demo"]
+    assert vd["state"] == "failed" and vd["tries"] == 1 and "worker giu'" in vd["last_error"]
+    assert not vc.fast_ready(out) and "fast_demo_urls" not in vc.mine("cid-st")[0]
+    t = vd["at"]
+    assert not vc.vox_demo_due(out, now=t + 3599) and vc.vox_demo_due(out, now=t + 3600)
+    out = vc.store().update(rec["id"], {"vox_demo": dict(vd, tries=3)})
+    assert not vc.vox_demo_due(out, now=t + 4 * 3600 - 1) and vc.vox_demo_due(out, now=t + 4 * 3600)
+    out = vc.store().update(rec["id"], {"vox_demo": dict(vd, tries=9)})
+    assert vc.vox_demo_due(out, now=t + vc.VOX_DEMO_RETRY_MAX_SEC)
+    out = vc.store().update(rec["id"], {"vox_demo": dict(vd, tries=vc.VOX_DEMO_MAX_TRIES)})
+    assert not vc.vox_demo_due(out, now=t + 30 * 86400)
+
+
+def test_campione_rifiutato_da_voxcpm_resta_del_solo_studio(tmp_path, monkeypatch):
+    rec, _, vero = _approvata_dallo_studio(tmp_path, monkeypatch)
+    monkeypatch.setattr(voxcpm_tts, "synthesize_chapter",
+                        WorkerFinto(voxcpm_tts.VoxcpmJobError("prompt audio non valido")))
+    out = vero(rec["id"], background=False)
+    assert vc.vox_demo_state(out) == "unusable" and not vc.fast_ready(out)
+    assert not vc.vox_demo_due(out, now=out["vox_demo"]["at"] + 30 * 86400)
+    assert vero(rec["id"], background=False) is None
+
+
+def test_voce_eliminata_mentre_voxcpm_genera_le_clip(tmp_path, monkeypatch):
+    rec, _, vero = _approvata_dallo_studio(tmp_path, monkeypatch)
+
+    def worker(chunks, voice_id, dest_path, **kw):
+        vc.transition(rec["id"], "deleted")
+        with open(dest_path, "wb") as f:
+            f.write(b"\x01")
+    monkeypatch.setattr(voxcpm_tts, "synthesize_chapter", worker)
+    vero(rec["id"], background=False)
+    assert not os.path.exists(vc.voice_dir(rec["token"]))
+    assert vc.set_vox_demo(rec["id"], "ready") is None
+
+
+def test_stati_delle_clip_voxcpm(tmp_path, monkeypatch):
+    rec, _, _ = _approvata_dallo_studio(tmp_path, monkeypatch)
+    with pytest.raises(ValueError):
+        vc.set_vox_demo(rec["id"], "boh")
+    # Mai partite (at assente) o ferme in volo da un'ora: si rilanciano.
+    assert vc.vox_demo_due(dict(rec, vox_demo={"state": "pending"}))
+    st = vc.set_vox_demo(rec["id"], "generating", now=1_000_000)
+    assert not vc.vox_demo_due(st, now=1_000_000 + 3599)
+    assert vc.vox_demo_due(st, now=1_000_000 + vc.STALE_INFLIGHT_SEC)
+    assert vc.demo_file("vox_common") == "demo_vox_common.wav"
+    assert vc.demo_file("common") == "demo_common.wav" and vc.demo_file("../sample") is None
+    # Finche' VoxCPM non c'e', la pagina di gestione fa sentire la prova dello studio.
+    assert vc.reference_demo_name(st) == "demo_common.wav"
+    assert not set(vc.VOX_DEMO_NAMES) & set(vc._files_to_replicate(st))
+    altra = voce_pagata(tmp_path)
+    assert vc.set_vox_demo(altra["id"], "ready") is None       # non e' dello studio
+
+
+def test_recover_e_sweep_rilanciano_le_clip_voxcpm(tmp_path, monkeypatch):
+    rec, _, _ = _approvata_dallo_studio(tmp_path, monkeypatch)
+    avvii = []
+    monkeypatch.setattr(vcd, "start_vox_demos", lambda cid, **kw: avvii.append(("vox", cid)))
+    monkeypatch.setattr(vcd, "start_demos", lambda cid, **kw: avvii.append(("demo", cid)))
+    monkeypatch.setattr(vc, "reconcile_orphan_captures", lambda now=None: 0)
+    assert vcd.recover() == 1 and avvii == [("vox", rec["id"])]
+    # Fallite: al boot no, le riprende lo sweep passata l'attesa.
+    st = vc.set_vox_demo(rec["id"], "failed", "x", now=1_000_000)
+    avvii.clear()
+    assert vcd.recover() == 0
+    rilanci = []
+    monkeypatch.setitem(vc._hooks, "relaunch_vox", rilanci.append)
+    out = {"relaunched": 0, "warned": 0, "expired": 0}
+    vc._sweep_one(st, 1_000_000 + 1800, out)
+    assert rilanci == []
+    vc._sweep_one(st, 1_000_000 + 3600, out)
+    assert rilanci == [rec["id"]] and out["relaunched"] == 1
+
+
 def test_generate_demos_salta_le_demo_gia_presenti(tmp_path, monkeypatch):
     rec = voce_pagata(tmp_path)
     open(os.path.join(vc.voice_dir(rec["token"]), "demo_common.wav"), "wb").write(b"x")

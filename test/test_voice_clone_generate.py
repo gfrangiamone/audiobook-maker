@@ -112,6 +112,16 @@ def test_generate_rifiuta_voce_sparita(client, tmp_path, monkeypatch):
     assert r.status_code == 410 and r.get_json()["error_code"] == "voice_gone"
 
 
+def test_generate_rifiuta_il_fast_finche_le_clip_voxcpm_non_ci_sono(client, tmp_path, monkeypatch):
+    """Voce nata nello studio: VoxCPM (fast e batch) la legge solo quando ne
+    ha generato le clip, in background dopo l'approvazione."""
+    rec = _ready(tmp_path)
+    vc.store().update(rec["id"], {"demo": dict(rec["demo"], engine="fish"),
+                                  "vox_demo": {"state": "generating", "at": 1}})
+    r = _generate(client, _job(monkeypatch), "voxcpm:mine:" + rec["token"])
+    assert r.status_code == 400 and r.get_json()["error_code"] == "voice_not_ready"
+
+
 def test_generate_accetta_e_rinnova_la_retention(client, tmp_path, monkeypatch):
     rec = _ready(tmp_path)
     vc.store().update(rec["id"], {"last_used_at": 1, "expires_at": 2})

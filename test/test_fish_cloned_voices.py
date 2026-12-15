@@ -310,3 +310,29 @@ def test_frontend_microfono_anche_nello_studio():
     assert "voices._fish.clones" in js[js.index("function vcStudioOk("):]
     i = js.index("function vcCommit(")
     assert "model: vcCommitModel()" in js[i:js.index("\n  }\n", i)]
+
+
+def test_frontend_area_personale_resta_su_voxcpm():
+    """Dall'area personale (`?vc=new`) la voce non nasce da un modello: le
+    demo le genera VoxCPM come prima, qualunque modello sia nella combo."""
+    js = open("static/js/voice_clone.js", encoding="utf-8").read()
+    i = js.index("function vcCommitModel(")
+    corpo = js[i:js.index("\n  }\n", i)]
+    assert "if (S.fromAccount) return 'voxcpm';" in corpo
+    i = js.index("function vcOpen(")
+    assert "S.fromAccount = false;" in js[i:js.index("\n  }\n", i)]
+    i = js.index("S.resumeId === 'new'")
+    assert "S.fromAccount = true;" in js[i:i + 600]
+
+
+def test_frontend_fast_rilegge_le_voci_in_attesa_delle_clip():
+    js = open("static/js/app.js", encoding="utf-8").read()
+    i = js.index("function _handleVcGenerateError(")
+    assert "code!=='voice_not_ready'" in js[i:js.index("\n}\n", i)]
+    i = js.index("function _refreshMineIfFastPending(")
+    corpo = js[i:js.index("\n}\n", i)]
+    assert "m.fast_ready===false" in corpo and "<30000" in corpo
+    i = js.index("function _onPremiumModelChanged(")
+    assert "_refreshMineIfFastPending();" in js[i:js.index("\n}\n", i)]
+    i18n = open("templates/_fragments/i18n_data.js", encoding="utf-8").read()
+    assert i18n.count("vc_err_voice_not_ready:") == i18n.count("vc_err_voice_gone:")

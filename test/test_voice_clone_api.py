@@ -1195,6 +1195,26 @@ def test_pagina_gestione_imposta_la_velocita(client, tmp_path):
     assert vc.speed_of(vc.get(rec["id"])) == 1.1
 
 
+def test_clip_voxcpm_di_una_voce_dello_studio(client, tmp_path):
+    """La rotta delle prove serve anche le clip VoxCPM (`vox_*`) di una voce
+    nata nello studio, e la pagina di gestione le preferisce appena ci sono."""
+    rec = _pronta(tmp_path)
+    vc.store().update(rec["id"], {"demo": dict(rec["demo"], engine="fish"),
+                                  "vox_demo": {"state": "generating", "at": 1}})
+    d = vc.voice_dir(rec["token"])
+    for nome, dato in (("demo_common.wav", b"STUDIO"), ("demo_vox_common.wav", b"VOX")):
+        with open(os.path.join(d, nome), "wb") as f:
+            f.write(dato)
+    tok = vc.get(rec["id"])["manage_token"]
+    assert client.get(f"/vc/{tok}/demo.wav").data == b"STUDIO"
+    vc.set_vox_demo(rec["id"], "ready")
+    assert client.get(f"/vc/{tok}/demo.wav").data == b"VOX"
+    r = client.get(f"/api/voice_clone/{rec['id']}/demo/vox_common")
+    assert r.status_code == 200 and r.data == b"VOX"
+    assert client.get(f"/api/voice_clone/{rec['id']}/demo/vox_extra").status_code == 404
+    assert client.get(f"/api/voice_clone/{rec['id']}/demo/sample").status_code == 404
+
+
 def test_prova_della_pagina_di_gestione(client, tmp_path):
     rec = _pronta(tmp_path)
     tok = rec["manage_token"]

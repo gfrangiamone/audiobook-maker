@@ -74,10 +74,10 @@ def _is_unusable(exc):
     return any(k in msg for k in _UNUSABLE_MARKERS)
 
 
-def _demo_texts(rec):
+def _demo_texts(rec, names=vc.DEMO_NAMES):
     demo = rec.get("demo") or {}
-    return ((vc.DEMO_NAMES[0], demo.get("common_text") or ""),
-            (vc.DEMO_NAMES[1], demo.get("extra_text") or ""))
+    return ((names[0], demo.get("common_text") or ""),
+            (names[1], demo.get("extra_text") or ""))
 
 
 def _registra_costo(clone_id, fattura):
@@ -128,14 +128,31 @@ def generate_demos(clone_id, *, sleep=time.sleep):
     except Exception as e:      # noqa: BLE001 - modello, disco, R2
         print(f"[voice_clone] pulizia del campione fallita per {clone_id}: "
               f"{type(e).__name__}: {e}", flush=True)
-    d = vc.voice_dir(rec["token"])
-    os.makedirs(d, exist_ok=True)
     if vc.demo_engine(rec) == "fish":
         voice_id, demo = FISH_MINE_PREFIX + rec["token"], _demo_fish
     else:
         voice_id, demo = vc.voice_id_of(rec), _demo_voxcpm
+    return _genera(clone_id, rec, _demo_texts(rec), voice_id, demo, sleep)
+
+
+def generate_vox_demos(clone_id, *, sleep=time.sleep):
+    """Sincrona. Le clip VoxCPM di una voce nata nello studio
+    (`voice_clone.VOX_DEMO_NAMES`), per il fast e il batch: stessi testi e
+    stessi ritentativi delle demo. Stessi esiti di `generate_demos`."""
+    rec = vc.get(clone_id)
+    if rec is None:
+        return "failed", "record assente"
+    return _genera(clone_id, rec, _demo_texts(rec, vc.VOX_DEMO_NAMES), vc.voice_id_of(rec),
+                   _demo_voxcpm, sleep)
+
+
+def _genera(clone_id, rec, coppie, voice_id, demo, sleep):
+    """Il ciclo delle due clip: salta quelle gia' presenti, ritenta
+    `demo_retries()` volte con pausa 2**n s (tetto 30)."""
+    d = vc.voice_dir(rec["token"])
+    os.makedirs(d, exist_ok=True)
     ultimo = ""
-    for name, text in _demo_texts(rec):
+    for name, text in coppie:
         wav = os.path.join(d, name)
         if os.path.exists(wav):
             continue
@@ -215,24 +232,79 @@ def _run(clone_id):
             print(f"[voice_clone_demo] _run fallback demo_failed fallito per {clone_id}: "
                  f"{type(e2).__name__}", flush=True)
     finally:
-        # I2: nel frattempo un altro attore (utente, sweep) puo' avere
-        # rimborsato/cancellato la voce mentre questo thread generava: se il
-        # record e' sparito o e' ormai terminale, i file appena scritti da
-        # questo giro non servono piu' a nessuno. Fuori da qualunque lock.
-        cur = vc.get(clone_id)
-        if cur is not None:
-            if cur.get("state") in vc._TERMINAL:
-                vc.remove_files(cur)
-        elif last_seen is not None:
-            vc.remove_files(last_seen)
+        _pulisci_se_finita(clone_id, last_seen)
 
 
-def _run_and_forget(clone_id):
+def _pulisci_se_finita(clone_id, last_seen):
+    """I2: nel frattempo un altro attore (utente, sweep) puo' avere
+    rimborsato/cancellato la voce mentre questo thread generava: se il
+    record e' sparito o e' ormai terminale, i file appena scritti da
+    questo giro non servono piu' a nessuno. Fuori da qualunque lock."""
+    cur = vc.get(clone_id)
+    if cur is not None:
+        if cur.get("state") in vc._TERMINAL:
+            vc.remove_files(cur)
+    elif last_seen is not None:
+        vc.remove_files(last_seen)
+
+
+def _run_and_forget(clone_id, run=None, key=None):
     try:
-        _run(clone_id)
+        (run or _run)(clone_id)
     finally:
         with _threads_lock:
-            _threads.pop(clone_id, None)
+            _threads.pop(key or clone_id, None)
+
+
+# ---------------------------------------------------------------------------
+# clip VoxCPM delle voci nate nello studio (in background, dopo l'approvazione)
+# ---------------------------------------------------------------------------
+def _run_vox(clone_id):
+    try:
+        esito, dettaglio = generate_vox_demos(clone_id)
+    except Exception as e:      # noqa: BLE001
+        traceback.print_exc()
+        esito, dettaglio = "failed", f"{type(e).__name__}: {e}"[:300]
+    last_seen = vc.get(clone_id)
+    try:
+        if last_seen is None or last_seen.get("state") != "ready":
+            return
+        if esito == "ok":
+            for name in vc.VOX_DEMO_NAMES:
+                vc.upload_to_r2(last_seen, name)
+            vc.set_vox_demo(clone_id, "ready")
+        else:
+            vc.set_vox_demo(clone_id, "unusable" if esito == "unusable" else "failed", dettaglio)
+        print(f"[voice_clone] clip VoxCPM di {clone_id}: {esito}"
+              + (f" ({dettaglio})" if dettaglio else ""), flush=True)
+    finally:
+        _pulisci_se_finita(clone_id, last_seen)
+
+
+def start_vox_demos(clone_id, *, background=True):
+    """Avvia la generazione delle clip VoxCPM di una voce `ready` nata nello
+    studio, se non sono gia' pronte (o rifiutate). Un secondo avvio mentre la
+    prima lavora e' un no-op. Ritorna il record, None se non c'e' nulla da fare."""
+    key = clone_id + ":vox"
+    with vc._lock:
+        rec = vc.get(clone_id)
+        if (rec is None or rec.get("state") != "ready"
+                or vc.vox_demo_state(rec) in ("", "ready", "unusable")):
+            return None
+        with _threads_lock:
+            th = _threads.get(key)
+            if th is not None and th.is_alive():
+                return rec
+            rec = vc.set_vox_demo(clone_id, "generating")
+            if background:
+                th = threading.Thread(target=_run_and_forget, args=(clone_id, _run_vox, key),
+                                      name=f"vc-vox-{clone_id}", daemon=True)
+                _threads[key] = th
+                th.start()
+    if not background:
+        _run_vox(clone_id)
+        return vc.get(clone_id)
+    return rec
 
 
 def start_demos(clone_id, *, background=True):
@@ -294,6 +366,11 @@ def approve(clone_id, cid, now=None):
     for name in ("sample.wav", f"original.{ext}") + vc.DEMO_NAMES:
         if os.path.exists(os.path.join(vc.voice_dir(out["token"]), name)):
             vc.upload_to_r2(out, name)
+    # Voce nata nello studio: le clip del fast e del batch le genera VoxCPM
+    # adesso, in background; l'utente non le aspetta e non le riascolta.
+    if vc.demo_engine(out) == "fish":
+        out = vc.set_vox_demo(clone_id, "pending", now=t) or out
+        start_vox_demos(clone_id)
     return out
 
 
@@ -394,9 +471,13 @@ def recover():
     all'avvio, prima che lo `sweep` periodico riprenda a girare)."""
     n = 0
     for rec in vc._all():
-        if rec.get("state") in ("paid", "demos_generating"):
+        # Le clip VoxCPM di una voce dello studio rimaste in volo: il thread
+        # e' morto col processo. Quelle fallite le rilancia lo sweep.
+        vox = (rec.get("state") == "ready"
+               and vc.vox_demo_state(rec) in ("pending", "generating"))
+        if rec.get("state") in ("paid", "demos_generating") or vox:
             try:
-                start_demos(rec["id"])
+                (start_vox_demos if vox else start_demos)(rec["id"])
                 n += 1
             except Exception as e:      # noqa: BLE001
                 print(f"[voice_clone_demo] recover {rec.get('id')}: {type(e).__name__}", flush=True)

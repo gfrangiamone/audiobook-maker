@@ -1527,6 +1527,20 @@ function _applyCatalogVoice(){
   _onPremiumModelChanged();
 }
 
+// Una voce nata nello studio compare nel fast e nel batch quando VoxCPM ne
+// ha generato le clip, in background dopo l'approvazione (`fast_ready`):
+// passando a quei modelli si rilegge l'elenco, al piu' ogni 30 s.
+let _vcFastRefreshAt=0;
+function _refreshMineIfFastPending(){
+  const vm=document.getElementById('vmPremium');
+  if(!vm||(vm.value!=='voxcpm'&&vm.value!=='pocket'))return;
+  const mine=(voices&&Array.isArray(voices._mine))?voices._mine:[];
+  if(!mine.some(m=>m&&m.state==='ready'&&m.fast_ready===false))return;
+  if(Date.now()-_vcFastRefreshAt<30000)return;
+  _vcFastRefreshAt=Date.now();
+  Promise.resolve(loadVoices()).then(()=>updVoicesPremium()).catch(()=>{});
+}
+
 // Mostra/nasconde i controlli in base al modello premium selezionato e
 // (ri)popola voci/accento coerentemente.
 function _onPremiumModelChanged(){
@@ -1571,6 +1585,7 @@ function _onPremiumModelChanged(){
     if(typeof _updateAccentDropdown==='function')_updateAccentDropdown();
   }
   updVoicesPremium();
+  _refreshMineIfFastPending();
   if(typeof _onPreviewParamsChanged==='function')_onPreviewParamsChanged();
   if(typeof vcSyncButton==='function')vcSyncButton();
 }
@@ -7097,7 +7112,7 @@ function _handlePremiumPaymentRequired(d){
 // coincide. Messaggio dedicato e combo ricaricata: mai il testo del server.
 function _handleVcGenerateError(gd){
   const code=gd&&gd.error_code;
-  if(code!=='voice_gone'&&code!=='voice_not_authorized'&&code!=='voice_lang_mismatch')return false;
+  if(code!=='voice_gone'&&code!=='voice_not_authorized'&&code!=='voice_lang_mismatch'&&code!=='voice_not_ready')return false;
   showErr('s3err',t('vc_err_'+code));
   _voxcpmVoiceSel='';
   loadVoices().then(()=>{updVoicesPremium();if(typeof vcSyncButton==='function')vcSyncButton();}).catch(()=>{if(typeof vcSyncButton==='function')vcSyncButton();});

@@ -9,13 +9,15 @@ const CAT = {
   _mine: [
     {id: 'vc_a1', state: 'ready', voice_id: 'voxcpm:mine:TOKA', lang: 'it', locale: 'it-IT',
      gender: 'f', owner: true, pending: false, name: 'Nonna Pina', speed: 1.3,
-     demo_urls: {common: '/api/voice_clone/vc_a1/demo/common', extra: '/api/voice_clone/vc_a1/demo/extra'}},
+     fast_ready: true,
+     fast_demo_urls: {common: '/api/voice_clone/vc_a1/demo/common', extra: '/api/voice_clone/vc_a1/demo/extra'}},
     {id: 'vc_b2', state: 'ready', voice_id: 'voxcpm:mine:TOKB', lang: 'it', locale: 'it-CH',
      gender: 'm', owner: false, pending: false,
-     demo_urls: {common: '/api/voice_clone/vc_b2/demo/common', extra: '/api/voice_clone/vc_b2/demo/extra'}},
+     fast_ready: true,
+     fast_demo_urls: {common: '/api/voice_clone/vc_b2/demo/common', extra: '/api/voice_clone/vc_b2/demo/extra'}},
     {id: 'vc_c3', state: 'demos_ready', lang: 'it', locale: 'it-IT', gender: 'f', owner: true, pending: true},
     {id: 'vc_d4', state: 'ready', voice_id: 'voxcpm:mine:TOKD', lang: 'en', locale: 'en-US',
-     gender: 'f', owner: true, pending: false, demo_urls: {common: '/c', extra: '/e'}},
+     gender: 'f', owner: true, pending: false, fast_ready: true, fast_demo_urls: {common: '/c', extra: '/e'}},
   ],
 };
 
@@ -255,18 +257,25 @@ test('vociMie: studio che legge le voci campionate -> forma fish:mine', () => {
   assert.deepEqual(out[0].demos, []);
 });
 
-test('vociMie: le clip generate dallo studio non valgono per fast e batch', () => {
-  const studioNata = Object.assign({}, CAT._mine[0], {demo: {engine: 'fish'}});
-  const cat = Object.assign({}, CAT, {_mine: [studioNata], _pocket: {available: true, clones: true}});
+test('vociMie: voce nata nello studio nel fast e nel batch solo con le clip VoxCPM', () => {
+  const inAttesa = Object.assign({}, CAT._mine[0], {
+    demo: {engine: 'fish'}, fast_ready: false, fast_demo_urls: undefined,
+    demo_urls: {common: '/api/voice_clone/vc_a1/demo/common', extra: '/api/voice_clone/vc_a1/demo/extra'}});
+  const cat = Object.assign({}, CAT, {_mine: [inAttesa], _pocket: {available: true, clones: true},
+                                      _fish: {clones: true}});
+  for (const model of ['voxcpm', 'pocket']) assert.deepEqual(vociMie(cat, 'it', 'it-IT', model), []);
+  // Nello studio c'e' subito, senza clip.
+  const st = vociMie(cat, 'it', 'it-IT', 's3pro');
+  assert.equal(st.length, 1);
+  assert.deepEqual(st[0].demos, []);
+  // Clip VoxCPM pronte: compare con quelle, mai con le prove dello studio.
+  const pronta = Object.assign({}, inAttesa, {fast_ready: true, fast_demo_urls: {
+    common: '/api/voice_clone/vc_a1/demo/vox_common', extra: '/api/voice_clone/vc_a1/demo/vox_extra'}});
   for (const model of ['voxcpm', 'pocket']) {
-    const out = vociMie(cat, 'it', 'it-IT', model);
-    assert.equal(out.length, 1);
-    assert.deepEqual(out[0].demos, []);
-    assert.equal(out[0].sample_url, '/api/voice_clone/vc_a1/sample.wav');
+    const out = vociMie(Object.assign({}, cat, {_mine: [pronta]}), 'it', 'it-IT', model);
+    assert.deepEqual(out[0].demos.map(d => d.url),
+                     ['/api/voice_clone/vc_a1/demo/vox_common', '/api/voice_clone/vc_a1/demo/vox_extra']);
   }
-  // Clip di VoxCPM (campo assente o 'voxcpm'): restano nel fast.
-  const vox = Object.assign({}, CAT._mine[0], {demo: {engine: 'voxcpm'}});
-  assert.equal(vociMie(Object.assign({}, CAT, {_mine: [vox]}), 'it', 'it-IT', 'voxcpm')[0].demos.length, 2);
 });
 
 test('vociMie: studio con le voci campionate spente -> nessuna', () => {

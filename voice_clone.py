@@ -24,7 +24,7 @@ import hmac
 import json
 import os
 from client_identity import email_hash as _ci_email_hash, norm_email as _norm_email
-from voice_utils import VOXCPM_MINE_PREFIX, clone_token as _clone_token
+from voice_utils import VOXCPM_MINE_PREFIX, clone_token as _clone_token, cloned_voice_kind
 from env_utils import env_int as _env_int, env_str
 import re
 import secrets
@@ -216,6 +216,110 @@ def demo_engine(rec):
     il record lo dicesse."""
     e = ((rec or {}).get("demo") or {}).get("engine")
     return e if e in DEMO_ENGINES else "voxcpm"
+
+
+# Clip VoxCPM di una voce nata nello studio: sono quelle che fanno sentire il
+# fast e il batch. Si generano in background dopo l'approvazione (fatta sulle
+# demo dello studio, DEMO_NAMES), senza farle ascoltare all'utente; finche'
+# non ci sono entrambe la voce resta del solo studio. Stato in `vox_demo`:
+# pending -> generating -> ready | failed (lo sweep la rilancia con attesa
+# crescente, fino a VOX_DEMO_MAX_TRIES) | unusable (VoxCPM rifiuta il campione).
+VOX_DEMO_NAMES = ("demo_vox_common.wav", "demo_vox_extra.wav")
+VOX_DEMO_STATES = ("pending", "generating", "ready", "failed", "unusable")
+VOX_DEMO_MAX_TRIES = 10
+VOX_DEMO_RETRY_MAX_SEC = 24 * 3600
+
+
+def vox_demo_state(rec):
+    """Stato delle clip VoxCPM di una voce nata nello studio ('' per le altre)."""
+    if demo_engine(rec) != "fish":
+        return ""
+    st = ((rec or {}).get("vox_demo") or {}).get("state")
+    return st if st in VOX_DEMO_STATES else "pending"
+
+
+def fast_ready(rec):
+    """Il fast e il batch possono usare la voce: le sue clip VoxCPM ci sono
+    (per le voci nate su VoxCPM sono le demo dell'approvazione)."""
+    return demo_engine(rec) == "voxcpm" or vox_demo_state(rec) == "ready"
+
+
+def fast_demo_names(rec):
+    """I file delle clip VoxCPM della voce (pronte o da generare)."""
+    return DEMO_NAMES if demo_engine(rec) == "voxcpm" else VOX_DEMO_NAMES
+
+
+def vox_demo_due(rec, now=None):
+    """True se le clip VoxCPM della voce vanno (ri)generate adesso: mai
+    partite o ferme in volo da STALE_INFLIGHT_SEC (thread perso), o fallite
+    e trascorsa l'attesa (1 h, raddoppiata a ogni tentativo, tetto
+    VOX_DEMO_RETRY_MAX_SEC) entro VOX_DEMO_MAX_TRIES tentativi."""
+    if (rec or {}).get("state") != "ready":
+        return False
+    st = vox_demo_state(rec)
+    vd = rec.get("vox_demo") or {}
+    attesa = _now(now) - float(vd.get("at") or 0)
+    if st in ("pending", "generating"):
+        return not vd.get("at") or attesa >= STALE_INFLIGHT_SEC
+    if st == "failed":
+        tries = int(vd.get("tries") or 0)
+        return (tries < VOX_DEMO_MAX_TRIES
+                and attesa >= min(VOX_DEMO_RETRY_MAX_SEC, 3600 * 2 ** max(0, tries - 1)))
+    return False
+
+
+def set_vox_demo(clone_id, state, error="", now=None):
+    """Scrive lo stato delle clip VoxCPM (`vox_demo`) di una voce viva nata
+    nello studio. Un fallimento conta un tentativo. None se la voce non c'e'
+    piu' o non e' dello studio."""
+    if state not in VOX_DEMO_STATES:
+        raise ValueError(f"stato delle clip VoxCPM non valido: {state!r}")
+    with _lock:
+        rec = get(clone_id)
+        if rec is None or rec.get("state") in _TERMINAL or demo_engine(rec) != "fish":
+            return None
+        vd = dict(rec.get("vox_demo") or {})
+        vd.update({"state": state, "at": _now(now)})
+        if state == "failed":
+            vd["tries"] = int(vd.get("tries") or 0) + 1
+        if state in ("failed", "unusable"):
+            vd["last_error"] = str(error or "")[:300]
+        elif state == "ready":
+            vd["last_error"] = ""
+        return store().update(clone_id, {"vox_demo": vd})
+
+
+def demo_file(which):
+    """Il file servito da `/api/voice_clone/<id>/demo/<which>`, None per un
+    `which` sconosciuto."""
+    nome = f"demo_{which}.wav"
+    return nome if nome in DEMO_NAMES + VOX_DEMO_NAMES else None
+
+
+def _demo_urls(rec, names):
+    return {k: f"/api/voice_clone/{rec['id']}/demo/{n[len('demo_'):-len('.wav')]}"
+            for k, n in zip(("common", "extra"), names)}
+
+
+def demo_urls(rec):
+    """Le prove dell'approvazione (del motore da cui la voce e' nata), da
+    `demos_ready`: chi riapre il wizard per approvare deve poterle riascoltare."""
+    if (rec or {}).get("state") not in ("demos_ready", "ready"):
+        return None
+    return _demo_urls(rec, DEMO_NAMES)
+
+
+def fast_demo_urls(rec):
+    """Le clip VoxCPM che fanno sentire il fast e il batch, se ci sono."""
+    if (rec or {}).get("state") != "ready" or not fast_ready(rec):
+        return None
+    return _demo_urls(rec, fast_demo_names(rec))
+
+
+def reference_demo_name(rec):
+    """La prova comune della pagina di gestione (passo della voce): quella
+    VoxCPM, o quella dello studio finche' VoxCPM non l'ha generata."""
+    return fast_demo_names(rec)[0] if fast_ready(rec) else DEMO_NAMES[0]
 
 
 # ---------------------------------------------------------------------------
@@ -521,6 +625,8 @@ def _files_to_replicate(rec):
         nomi.append(RAW_SAMPLE)
     if rec.get("state") == "ready":
         nomi += list(DEMO_NAMES)
+        if vox_demo_state(rec) == "ready":
+            nomi += list(VOX_DEMO_NAMES)
     return nomi
 
 
@@ -1079,6 +1185,10 @@ def check_use(voice_id, cid, lang, locale=None):
         return "voice_gone"
     if not _has_cid(rec, cid):
         return "voice_not_authorized"
+    # Voce nata nello studio: il fast e il batch la leggono quando ci sono le
+    # sue clip VoxCPM (la combo la nasconde fino ad allora).
+    if cloned_voice_kind(voice_id) == "voxcpm:mine" and not fast_ready(rec):
+        return "voice_not_ready"
     if (lang or "").lower() != rec["lang"]:
         return "voice_lang_mismatch"
     if locale and locale != rec["locale"]:
@@ -1129,11 +1239,15 @@ def mine(cid, now=None):
         pub["sample_url"] = f"/api/voice_clone/{rec['id']}/sample.wav"
         if not pub["owner"]:
             pub.pop("voice_code", None)
-        # Anche in `demos_ready`: chi riapre il wizard per approvare deve
-        # poter riascoltare le prove (prima i player restavano vuoti).
-        if rec.get("state") in ("demos_ready", "ready"):
-            pub["demo_urls"] = {"common": f"/api/voice_clone/{rec['id']}/demo/common",
-                                "extra": f"/api/voice_clone/{rec['id']}/demo/extra"}
+        du = demo_urls(rec)
+        if du:
+            pub["demo_urls"] = du
+        if rec.get("state") == "ready":
+            # Il fast e il batch: la voce compare quando ha le clip VoxCPM.
+            pub["fast_ready"] = fast_ready(rec)
+            fu = fast_demo_urls(rec)
+            if fu:
+                pub["fast_demo_urls"] = fu
         out.append(pub)
     out.sort(key=lambda p: (p["pending"], -(p.get("created_at") or 0)))
     return out
@@ -1551,11 +1665,12 @@ def check_and_record_resend(clone_id, now=None):
 # ---------------------------------------------------------------------------
 # ciclo di vita (§6.5, §10)
 # ---------------------------------------------------------------------------
-_hooks = {"notify": None, "relaunch": None, "refund": None}
+_hooks = {"notify": None, "relaunch": None, "refund": None, "relaunch_vox": None}
 
 
-def set_hooks(notify=None, relaunch=None, refund=None):
-    _hooks.update({"notify": notify, "relaunch": relaunch, "refund": refund})
+def set_hooks(notify=None, relaunch=None, refund=None, relaunch_vox=None):
+    _hooks.update({"notify": notify, "relaunch": relaunch, "refund": refund,
+                   "relaunch_vox": relaunch_vox})
 
 
 def _hook(name, *args, **kw):
@@ -1598,6 +1713,9 @@ def _sweep_one(rec, t, out):
             store().update(cid, {"expiry_warned_at": t})
             out["warned"] += 1
             _hook("notify", "expiring", rec, days=max(0, int((exp - t) // 86400)))
+        if vox_demo_due(rec, t):
+            out["relaunched"] += 1
+            _hook("relaunch_vox", cid)
         return
     if state in _TERMINAL:
         stamp = _num(rec.get(_STAMP_ON_ENTER.get(state) or "") or rec.get("created_at"))

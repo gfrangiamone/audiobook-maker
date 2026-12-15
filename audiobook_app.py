@@ -9063,7 +9063,8 @@ def _ensure_background_threads():
             notify=routes_voice_clone._voice_clone_notify,
             relaunch=lambda cid: voice_clone_demo.start_demos(cid),
             refund=lambda cid, reason: voice_clone_demo.refund(
-                cid, reason, bonus=(reason == "demo_failed_timeout")))
+                cid, reason, bonus=(reason == "demo_failed_timeout")),
+            relaunch_vox=lambda cid: voice_clone_demo.start_vox_demos(cid))
         email_service.set_voice_clone_provider(voice_clone.digest_data)
         if voxcpm_tts is not None and voice_clone.enabled():
             n = voice_clone_demo.recover()
