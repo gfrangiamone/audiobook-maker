@@ -29,13 +29,16 @@ def _rec(name="Alessia", locale="it-IT", corpus="gemini-voice-design", gender="F
 
 
 @pytest.fixture
-def fish_env(monkeypatch):
+def fish_env(monkeypatch, tmp_path):
     """Chiave presente, catalogo finto (una voce Gemini, una no), cache pulita,
-    riferimento finto (niente ffmpeg ne' file), nessun limite al minuto."""
+    riferimento finto (niente ffmpeg ne' file), nessun limite al minuto,
+    cartella dati temporanea (tetto delle anteprime)."""
     monkeypatch.setenv("ABM_OPENROUTER_API_KEY", "sk-or-test")
     monkeypatch.setenv("ABM_FISH_RPM", "0")
+    monkeypatch.setenv("ABM_DATA_DIR", str(tmp_path / "data"))
     for name in ("ABM_FISH_BACKEND", "ABM_FISH_OR_MODEL", "ABM_FISH_RATE_EUR_PER_MCHAR",
-                 "ABM_FISH_COST_USD_PER_MCHAR", "ABM_S3PRO_ENABLE"):
+                 "ABM_FISH_COST_USD_PER_MCHAR", "ABM_S3PRO_ENABLE", "ABM_FISH_PREVIEW_CAP",
+                 "ABM_FISH_PREVIEW_WINDOW_SEC", "ABM_FISH_PREVIEW_CAP_PER_DAY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(fish_tts.voxcpm_catalog, "voices",
                         lambda: [_rec(), _rec("Bruno", corpus="", gender="Male")])
@@ -380,6 +383,40 @@ def test_preview_error_codes():
         assert "fish" not in testo and "openrouter" not in testo
 
 
+def test_preview_cap_limits(fish_env, monkeypatch):
+    assert fish_tts.preview_cap_limits() == ((300, 3), (86400, 30))
+    monkeypatch.setenv("ABM_FISH_PREVIEW_CAP", "0")
+    assert fish_tts.preview_cap_limits() == ((86400, 30),)
+    monkeypatch.setenv("ABM_FISH_PREVIEW_CAP_PER_DAY", "0")
+    assert fish_tts.preview_cap_limits() == ()
+    fish_tts.record_preview("c1")
+    assert fish_tts.preview_cap_block("c1") is None
+
+
+def test_preview_cap_window_and_day(fish_env, monkeypatch):
+    import time
+    t0 = float(int(time.time()))     # la potatura al salvataggio usa l'ora vera
+    for i in range(3):
+        fish_tts.record_preview("c1", now=t0 + i)
+    blocco = fish_tts.preview_cap_block("c1", now=t0 + 10)
+    assert blocco == {"used": 3, "cap": 3, "reset_in_seconds": 290}
+    assert fish_tts.preview_cap_block("c2", now=t0 + 10) is None      # per client
+    assert fish_tts.preview_cap_block("c1", now=t0 + 301) is None
+    # tetto del giorno: 30 anteprime distanziate passano la finestra breve
+    for i in range(3, 30):
+        fish_tts.record_preview("c1", now=t0 + i * 400)
+    blocco = fish_tts.preview_cap_block("c1", now=t0 + 30 * 400)
+    assert blocco["cap"] == 30 and blocco["used"] == 30
+    assert fish_tts.preview_cap_block("c1", now=t0 + 86400 + 1) is None
+
+
+def test_preview_cap_prunes_old_clients(fish_env):
+    fish_tts.record_preview("vecchio", now=1.0)
+    fish_tts.record_preview("nuovo")
+    doc = json.loads(fish_tts.fileio.data_path("fish_tts_previews.json").read_text(encoding="utf-8"))
+    assert list(doc) == ["nuovo"]
+
+
 @pytest.fixture
 def preview_job(fish_env, monkeypatch, tmp_path):
     import audiobook_app
@@ -422,6 +459,36 @@ def test_preview_route_reads_the_book_excerpt(preview_job, monkeypatch):
     assert seen["voice"] == VOICE and seen["preview"] and seen["attempts"] == 1
     assert seen["rate"] == "+10%" and seen["text"].startswith("Era una notte buia")
     assert 250 <= len(seen["text"]) <= 400
+    # contata una volta: la stessa anteprima dalla cache non consuma il tetto
+    client = next(iter(json.loads(
+        fish_tts.fileio.data_path("fish_tts_previews.json").read_text(encoding="utf-8")).values()))
+    assert len(client) == 1
+
+
+@pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="ffmpeg non disponibile")
+def test_preview_route_counts_and_caps_per_client(preview_job, monkeypatch):
+    app_mod, job_id = preview_job
+    monkeypatch.setenv("ABM_FISH_PREVIEW_CAP", "2")
+    calls = []
+
+    def _fake(text, voice_id, output_path, rate="+0%", **kw):
+        calls.append(rate)
+        with open(output_path, "wb") as fh:
+            fh.write(_pcm(0.2))
+        return {"success": True, "sample_rate": SR}
+
+    monkeypatch.setattr(fish_tts, "synthesize", _fake)
+    client = app_mod.app.test_client()
+    client.set_cookie(app_mod._CLIENT_COOKIE_NAME, "cid-studio-test")
+    url = f"/api/preview_audio/{job_id}"
+    assert client.get(url, query_string={"voice": VOICE, "rate": "+0%"}).status_code == 200
+    assert client.get(url, query_string={"voice": VOICE, "rate": "+0%"}).status_code == 200  # cache
+    assert client.get(url, query_string={"voice": VOICE, "rate": "+10%"}).status_code == 200
+    r = client.get(url, query_string={"voice": VOICE, "rate": "+20%"})
+    assert r.status_code == 429 and len(calls) == 2
+    body = r.get_json()
+    assert body["error"] == "preview_cap_exceeded" and body["used"] == 2 and body["cap"] == 2
+    assert 0 < body["reset_in_seconds"] <= 300
 
 
 def test_preview_route_maps_the_daily_quota(preview_job, monkeypatch):

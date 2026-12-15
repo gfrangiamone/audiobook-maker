@@ -43,11 +43,13 @@ import time
 
 from env_utils import env_choice, env_float, env_int, env_str
 import ffmpeg_tools
+import fileio
 import gemini_transport as _transport
 import pricing_common as _pricing
 import ratelimit
 import retry_util as _retry
 import voxcpm_catalog
+from monthly_ledger import JsonDoc
 from slot_gate import SlotGate
 from text_reflow import spoken_title_prefix
 from voice_utils import (FISH_VOICE_PREFIX, is_fish_voice, premium_model_enabled,
@@ -196,6 +198,21 @@ def preview_timeout_sec():
     """Tetto dell'anteprima contestuale, chiamata compresa: oltre, il client
     (che aspetta 5 s in piu') riceve un 504 invece di uno spinner infinito."""
     return max(15, env_int("ABM_FISH_PREVIEW_TIMEOUT_S", 45))
+
+
+def preview_cap_limits():
+    """Tetto delle anteprime per client, come `(finestra_s, massimo)` in
+    ordine di finestra: quello di Gemini (`ABM_FISH_PREVIEW_CAP` in
+    `ABM_FISH_PREVIEW_WINDOW_SEC`) e uno al giorno, perche' ogni anteprima
+    consuma la quota giornaliera dell'account. Un massimo <= 0 toglie il suo."""
+    limits = []
+    cap, win = env_int("ABM_FISH_PREVIEW_CAP", 3), env_int("ABM_FISH_PREVIEW_WINDOW_SEC", 300)
+    if cap > 0 and win > 0:
+        limits.append((win, cap))
+    day = env_int("ABM_FISH_PREVIEW_CAP_PER_DAY", 30)
+    if day > 0:
+        limits.append((86400, day))
+    return tuple(sorted(limits))
 
 
 def free_slots():
@@ -378,6 +395,44 @@ def reference_for(rec):
         while len(_ref_cache) > _REF_CACHE_MAX:
             _ref_cache.pop(next(iter(_ref_cache)))
     return ref
+
+
+def _prune_previews(doc):
+    """Via i client che non hanno colpi nella finestra piu' lunga."""
+    limits = preview_cap_limits()
+    longest = max((w for w, _ in limits), default=0)
+    now = time.time()
+    for key in [k for k, hits in doc.items()
+                if not isinstance(hits, list) or not any(now - t < longest for t in hits)]:
+        del doc[key]
+
+
+_previews = JsonDoc(lambda: fileio.data_path("fish_tts_previews.json"), prune=_prune_previews)
+
+
+def preview_cap_block(client_id, now=None):
+    """None se il client puo' chiedere un'anteprima, altrimenti
+    {used, cap, reset_in_seconds} del tetto che la blocca (forma della
+    risposta 429 di Gemini, che il client sa gia' mostrare). Non conta."""
+    limits = preview_cap_limits()
+    if not limits:
+        return None
+    now = time.time() if now is None else now
+    hits = _previews.read().get(client_id) or []
+    ok, retry, idx, hits = ratelimit.window_check(hits, limits, now, record=False)
+    if ok:
+        return None
+    win, cap = limits[idx]
+    return {"used": sum(1 for t in hits if now - t < win), "cap": cap,
+            "reset_in_seconds": int(retry)}
+
+
+def record_preview(client_id, now=None):
+    """Conta un'anteprima generata (le risposte dalla cache non contano)."""
+    if not preview_cap_limits():
+        return
+    with _previews.mutate() as doc:
+        ratelimit.window_record(doc, client_id, now)
 
 
 def _reset_for_test():

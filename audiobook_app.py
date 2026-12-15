@@ -4348,8 +4348,8 @@ def api_preview_audio(job_id):
             # downstream che bloccare un preview legittimo.
             print(f"[preview] preflight check error (non-fatal): {_pf_err}")
 
-    # Speechify e Fish: nessun preview cap ne' RPD (a differenza di Gemini).
-    # Serve solo il preflight ffmpeg, perche' il PCM nativo va convertito in MP3.
+    # Speechify e Fish: nessun RPD (a differenza di Gemini). Serve il
+    # preflight ffmpeg, perche' il PCM nativo va convertito in MP3.
     if use_speechify_preview or use_fish_preview:
         if not _preview_ffmpeg_ok():
             return jsonify({
@@ -4357,6 +4357,13 @@ def api_preview_audio(job_id):
                           "non installato sul server."),
                 "code": "ffmpeg_missing",
             }), 503
+    # Fish: tetto per client come Gemini (piu' uno al giorno: ogni anteprima
+    # consuma la quota giornaliera dell'account). Stessa risposta 429.
+    if use_fish_preview:
+        client_id = _get_client_id() or "anon"
+        _fish_block = tts_engines.ENGINES["fish"].mod().preview_cap_block(client_id)
+        if _fish_block is not None:
+            return jsonify({"error": "preview_cap_exceeded", **_fish_block}), 429
 
     def _generate():
         if use_gemini_preview:
@@ -4458,10 +4465,12 @@ def api_preview_audio(job_id):
             # errori li traduce fish_tts.preview_error piu' sotto.
             pcm_tmp = str(preview_path) + ".pcm"
             try:
-                res = tts_engines.ENGINES["fish"].mod().synthesize(
+                _fish_pv = tts_engines.ENGINES["fish"].mod()
+                res = _fish_pv.synthesize(
                     preview_text, voice, pcm_tmp, rate=rate, max_attempts=1, preview=True)
                 pcm_to_mp3([pcm_tmp], str(preview_path),
                            sample_rate=int(res.get("sample_rate") or 44100), channels=1)
+                _fish_pv.record_preview(client_id)
             finally:
                 if os.path.exists(pcm_tmp):
                     try:
