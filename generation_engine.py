@@ -248,6 +248,7 @@ from voice_utils import is_pocket_voice as _is_pocket_voice
 from voice_utils import is_fish_voice as _is_fish_voice
 from voice_utils import is_premium_voice as _is_premium_voice
 from voice_utils import is_cloned_voice as _is_cloned_voice, parse_rate_pct as _parse_rate_pct, rate_step as _rate_step
+from voice_utils import cloned_voice_kind as _cloned_voice_kind
 from voice_utils import voice_for_log as _voice_for_log
 
 
@@ -5035,6 +5036,16 @@ def _speed_label(rate):
     return "%.2fx (%s)" % (1.0 + pct / 100.0, raw if raw.startswith(("+", "-")) else "+" + raw)
 
 
+def _cloned_voice_language(voice_id, default):
+    """Lingua di una voce campionata per i tag: la sa solo il record
+    (voice_clone.py); `default` se lo store non risponde."""
+    try:
+        import voice_clone as _vcl
+        return _vcl.language_of(voice_id) or ""
+    except Exception:
+        return default
+
+
 def _generation_tags(job, info, voice, rate, style_instruction=None, emotion=None):
     """Parametri che hanno prodotto l'audio, come tag custom del file.
 
@@ -5100,11 +5111,7 @@ def _generation_tags(job, info, voice, rate, style_instruction=None, emotion=Non
                 # proprietario. Nei tag va un'etichetta neutra, e la lingua la
                 # sa solo il record (vedi voice_clone.py).
                 voice_name = "user-voice"
-                try:
-                    import voice_clone as _vcl
-                    language = _vcl.language_of(voice_id) or ""
-                except Exception:
-                    pass
+                language = _cloned_voice_language(voice_id, language)
             else:
                 try:
                     import voxcpm_catalog
@@ -5131,13 +5138,20 @@ def _generation_tags(job, info, voice, rate, style_instruction=None, emotion=Non
                 pass
         elif engine in ("pocket", "fish"):
             _eng_mod = pocket_tts if engine == "pocket" else fish_tts
-            try:
-                _mk, _loc, voice_name = _eng_mod.parse_voice_id(voice_id)
+            if _is_cloned_voice(voice_id):
+                # Voce campionata letta dallo studio: come quella di VoxCPM,
+                # etichetta neutra e lingua dal record (il token e' segreto).
                 model_label = _eng_mod.MODEL_LABEL
-                # Come VoxCPM: la locale della voce di riferimento.
-                language = accent = _loc
-            except ValueError:
-                pass
+                voice_name = "user-voice"
+                language = _cloned_voice_language(voice_id, language)
+            else:
+                try:
+                    _mk, _loc, voice_name = _eng_mod.parse_voice_id(voice_id)
+                    model_label = _eng_mod.MODEL_LABEL
+                    # Come VoxCPM: la locale della voce di riferimento.
+                    language = accent = _loc
+                except ValueError:
+                    pass
         else:
             # Edge/Google: la locale e' nel nome stesso della voce (it-IT-DiegoNeural).
             parts = voice_id.replace("gcloud:", "").split("-")
@@ -5153,7 +5167,7 @@ def _generation_tags(job, info, voice, rate, style_instruction=None, emotion=Non
         # voice_clone.py) - nei metadati del file consegnato (ri-condivisibile
         # dall'utente) va solo il prefisso, mai il token.
         if _is_cloned_voice(voice_id):
-            tags["abm_voice_id"] = "voxcpm:mine"
+            tags["abm_voice_id"] = _cloned_voice_kind(voice_id)
         else:
             tags["abm_voice_id"] = voice_id
         tags["abm_language"] = language
@@ -5765,6 +5779,22 @@ def _accumulate_direct_actual(job, engine, block, result):
         sa["model_key"] = eng.mod().MODEL_ID
 
 
+def _audit_voice_clone_id(voice_id, job_id, outcome):
+    """Voce campionata (VoxCPM o studio): l'id `vc_...` per l'audit (mai il
+    token, che e' segreto), e il libro consegnato contato sulla voce per la
+    tab admin. '' per ogni altra voce o se lo store non risponde."""
+    if not _is_cloned_voice(voice_id):
+        return ""
+    try:
+        import voice_clone
+        voice_clone_id = voice_clone.clone_id_of(voice_id) or ""
+        if voice_clone_id and outcome == "completed":
+            voice_clone.note_book(voice_clone_id, job_id)
+        return voice_clone_id
+    except Exception:
+        return ""
+
+
 def _write_speechify_audit(job_id, job, voice_id, language, outcome):
     """Audit di fine job Speechify (Simba): `_write_direct_audit`."""
     _write_direct_audit("speechify", job_id, job, voice_id, language, outcome)
@@ -5794,7 +5824,9 @@ def _write_direct_audit(engine, job_id, job, voice_id, language, outcome):
         mod = eng.mod()
         actual = job.get(f"{engine}_actual") or {}
         parts = voice_id.split(":")
-        model_key = parts[1] if len(parts) >= 3 else mod.MODEL_ID
+        # La voce campionata (`fish:mine:<token>`) non porta il modello nell'id.
+        model_key = (parts[1] if len(parts) >= 3 and not _is_cloned_voice(voice_id)
+                     else mod.MODEL_ID)
         # --- Pagamento (stessa tasca premium job["payment"] di Gemini) ---
         pay = _payment_audit_fields(job)
         charged = pay["charged"]
@@ -5830,6 +5862,7 @@ def _write_direct_audit(engine, job_id, job, voice_id, language, outcome):
         rec = {
             "job_id": job_id,
             "provider": engine,
+            "voice_clone_id": _audit_voice_clone_id(voice_id, job_id, outcome),
             "model_key": model_key,
             "language": language or "",
             **_rate_audit_fields(job),
@@ -6050,17 +6083,7 @@ def _write_voxcpm_audit(job_id, job, voice_id, language, outcome):
         delta_eur = round(should_have_been - charged, 4)
         delta_pct = (round((delta_eur / provider_cost_eur * 100), 2)
                      if provider_cost_eur > 0 else 0.0)
-        # Voce campionata: l'id `vc_...` (mai il token, che e' segreto) e il
-        # libro consegnato contato sulla voce per la tab admin.
-        voice_clone_id = ""
-        if _is_cloned_voice(voice_id):
-            try:
-                import voice_clone
-                voice_clone_id = voice_clone.clone_id_of(voice_id) or ""
-                if voice_clone_id and outcome == "completed":
-                    voice_clone.note_book(voice_clone_id, job_id)
-            except Exception:
-                voice_clone_id = ""
+        voice_clone_id = _audit_voice_clone_id(voice_id, job_id, outcome)
 
         rec = {
             "job_id": job_id,

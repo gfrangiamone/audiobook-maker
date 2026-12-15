@@ -196,10 +196,14 @@ function vociPremium(catalog, lang, model) {
    `locale` vuoto = qualunque accento della lingua.
    `model` 'pocket' (il modello batch): la stessa voce nella forma batch
    (`voxcpm:batch:mine:<token>`, voice_utils.batch_voice_id) se il motore del
-   batch legge le voci campionate (`_pocket.clones`), nessuna altrimenti. */
+   batch legge le voci campionate (`_pocket.clones`), nessuna altrimenti.
+   `model` 's3pro' (lo studio): la forma `fish:mine:<token>` se lo studio le
+   legge (`_fish.clones`), nessuna altrimenti. */
 function vociMie(catalog, lang, locale, model) {
   var batch = model === 'pocket';
+  var studio = model === 's3pro';
   if (batch && !(catalog && catalog._pocket && catalog._pocket.clones)) return [];
+  if (studio && !(catalog && catalog._fish && catalog._fish.clones)) return [];
   var mine = (catalog && Array.isArray(catalog._mine)) ? catalog._mine : [];
   var out = [];
   for (var i = 0; i < mine.length; i++) {
@@ -213,6 +217,7 @@ function vociMie(catalog, lang, locale, model) {
     if (d.extra) demos.push({common: false, url: d.extra});
     var id = m.voice_id;
     if (batch && id.indexOf('voxcpm:') === 0) id = 'voxcpm:batch:' + id.slice(7);
+    if (studio && id.indexOf('voxcpm:mine:') === 0) id = 'fish:mine:' + id.slice(12);
     out.push({
       id: id, clone_id: m.id, mine: true, owner: !!m.owner,
       name: (typeof m.name === 'string') ? m.name : '',

@@ -1426,17 +1426,20 @@ function _catalogPrefix(batch){
 }
 // La stessa voce nel modello selezionato (o in quello chiesto con `batch`):
 // passando dal fast al batch (e ritorno) resta scelta la voce che l'utente ha
-// ascoltato. Le voci campionate passano fra `voxcpm:mine:` e
-// `voxcpm:batch:mine:`; se il batch non le legge, la voce non c'e' e il
-// rebuild ripiega sulla prima.
+// ascoltato. Le voci campionate passano fra `voxcpm:mine:`,
+// `voxcpm:batch:mine:` e `fish:mine:` (studio); se il modello non le legge,
+// la voce non c'e' e il rebuild ripiega sulla prima.
 function _sameCatalogVoice(id,batch){
   if(typeof id!=='string')return id;
   const m=/^(?:voxcpm:batch:v2|voxcpm:v2|pocket:v1|fish:s3pro):(.+)$/.exec(id);
   if(m)return _catalogPrefix(batch)+m[1];
-  if(typeof batch!=='boolean')batch=_isPocketModelSelected();
-  const c=/^voxcpm:(?:batch:)?mine:(.+)$/.exec(id);
-  if(c)return (batch?'voxcpm:batch:mine:':'voxcpm:mine:')+c[1];
-  return id;
+  const c=/^(?:voxcpm:(?:batch:)?|fish:)mine:(.+)$/.exec(id);
+  if(!c)return id;
+  if(typeof batch!=='boolean'){
+    if(_isStudioModelSelected())return 'fish:mine:'+c[1];
+    batch=_isPocketModelSelected();
+  }
+  return (batch?'voxcpm:batch:mine:':'voxcpm:mine:')+c[1];
 }
 // La voce Fast scelta, nella forma del modello batch, se il batch e' nel
 // selettore e la legge (catalogo della lingua o voce campionata): '' altrimenti.
@@ -1573,10 +1576,12 @@ function _onPremiumModelChanged(){
 }
 
 // Voci campionate del dispositivo nella forma del modello di catalogo
-// selezionato (vociMie); lo studio non le legge.
+// selezionato (vociMie): fast, batch o studio (`fish:mine:`, se lo studio le
+// legge).
 function _mieCatalogo(loc){
-  if(typeof vociMie!=='function'||_isStudioModelSelected())return [];
-  return vociMie(voices,bookLangState.code||'it',loc||'',_isPocketModelSelected()?'pocket':'voxcpm');
+  if(typeof vociMie!=='function')return [];
+  const model=_isStudioModelSelected()?'s3pro':(_isPocketModelSelected()?'pocket':'voxcpm');
+  return vociMie(voices,bookLangState.code||'it',loc||'',model);
 }
 
 // Le voci premium della lingua del libro con un dato prefisso di id.
@@ -1887,8 +1892,11 @@ function updVoicesPremium(){
       }
       sel.appendChild(gm);
     }
-    if(window._vcJustCreated&&mie.some(v=>v.id===window._vcJustCreated)){
-      prevVoice=window._vcJustCreated;
+    // La voce appena creata arriva nella forma fast: va cercata in quella
+    // del modello scelto (batch, studio).
+    const nuova=window._vcJustCreated?_sameCatalogVoice(window._vcJustCreated):null;
+    if(nuova&&mie.some(v=>v.id===nuova)){
+      prevVoice=nuova;
     }
     window._vcJustCreated=null;
     let lg='';
@@ -3281,9 +3289,14 @@ function _buildPreviewUrl(){
   // (gemini_tts_rate_log) cosi' i campioni vengono raggruppati per lingua
   // REALE della voce.
   const _selLang=bookLangState.code||'';
+  // Voce campionata nello studio: nell'URL l'id `vc_...` della voce, mai il
+  // token (segreto: la query string finisce nei log di accesso).
+  const _cm=/^fish:mine:(.+)$/.exec(voice||'');
+  const _clone=_cm?((voices&&voices._mine)||[]).find(m=>(m.voice_id||'').split(':').pop()===_cm[1]):null;
   let u='/api/preview_audio/'+bookData.job_id
-    +'?voice='+encodeURIComponent(voice)
+    +'?voice='+encodeURIComponent(_cm?'fish:mine':voice)
     +'&rate='+encodeURIComponent(rate);
+  if(_clone)u+='&clone='+encodeURIComponent(_clone.id);
   if(style)u+='&style='+encodeURIComponent(style);
   if(_selLang)u+='&lang='+encodeURIComponent(_selLang);
   const accent=_isGeminiVoiceId(voice)?_getAccentVariant():'';

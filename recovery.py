@@ -180,6 +180,15 @@ def _recovery_generate_gate(job_id, rec, info):
              or getattr(info, "language", "") or "it")) or "it")
     # Il testo tra parentesi scelto al lancio: la stima e' quella del pagamento.
     paren = paren_strip_flags(rec)
+    if is_cloned_voice(voice):
+        # Voce campionata (VoxCPM o studio). Stesso ruling di /api/generate:
+        # locale del DESCRITTORE (non della voce, altrimenti il confronto
+        # sarebbe tautologico) - '' se il descrittore non lo porta, resta il
+        # solo confronto lingua.
+        _vc_locale = (rec.get("locale") or "").strip()
+        _err = voice_clone.check_use(voice, (rec.get("client_id") or "").strip(), lang, _vc_locale)
+        if _err:
+            raise _RecoveryRejected(f"voce campione non usabile: {_err}")
     if eng.name == "gemini":
         if gemini_tts is None:
             raise _RecoveryRejected("modulo gemini_tts non disponibile")
@@ -188,14 +197,6 @@ def _recovery_generate_gate(job_id, rec, info):
     elif eng.name == "voxcpm":
         if voxcpm_tts is None:
             raise _RecoveryRejected("modulo voxcpm_tts non disponibile")
-        if is_cloned_voice(voice):
-            # Stesso ruling di /api/generate: locale del DESCRITTORE (non
-            # della voce, altrimenti il confronto sarebbe tautologico) - ''
-            # se il descrittore non lo porta, resta il solo confronto lingua.
-            _vc_locale = (rec.get("locale") or "").strip()
-            _err = voice_clone.check_use(voice, (rec.get("client_id") or "").strip(), lang, _vc_locale)
-            if _err:
-                raise _RecoveryRejected(f"voce campione non usabile: {_err}")
         est = tts_engines.estimate("voxcpm", chs, voice, language=lang, **paren)
     else:
         # Speechify e Pocket: listino a caratteri.

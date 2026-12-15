@@ -704,6 +704,7 @@ from voice_utils import is_premium_log_voice as _is_premium_log_voice
 from voice_utils import voice_for_log as _voice_for_log
 from voice_utils import is_speechify_voice as _is_speechify_voice
 from voice_utils import is_cloned_voice as _is_cloned_voice
+from voice_utils import FISH_MINE_PREFIX
 from voice_utils import is_voxcpm_batch_voice as _is_voxcpm_batch_voice
 # Interruttore per modello PREMIUM (ABM_<MODELLO>_ENABLE, default abilitato).
 from voice_utils import voice_model_enabled as _voice_model_enabled
@@ -761,6 +762,14 @@ def _premium_model_gate(voice):
     if (tts_engines.engine_for_voice(voice) == "fish"
             and not tts_engines.ENGINES["fish"].is_available()):
         return jsonify({"error": "fish_not_configured",
+                        "error_code": "voice_model_disabled",
+                        "model_key": "s3pro"}), 400
+    # Voce campionata letta dallo studio: ha un interruttore suo
+    # (ABM_FISH_CLONES), perche' il campione dell'utente parte verso il
+    # servizio a ogni richiesta.
+    if (tts_engines.engine_for_voice(voice) == "fish" and _is_cloned_voice(voice)
+            and not tts_engines.ENGINES["fish"].mod().clones_offered()):
+        return jsonify({"error": "fish_clones_disabled",
                         "error_code": "voice_model_disabled",
                         "model_key": "s3pro"}), 400
     # Modello batch su VoxCPM (`voxcpm:batch:...`): scelto, a tariffa e con R2.
@@ -3511,11 +3520,13 @@ def api_voices():
                 }
             except Exception:
                 pass
-        # Fish: attesa massima dell'anteprima contestuale, +5 s come Gemini.
+        # Fish: attesa massima dell'anteprima contestuale, +5 s come Gemini;
+        # `clones` dice se lo studio legge le voci campionate (`_mine`).
         try:
             _fish_pv = tts_engines.ENGINES["fish"].mod()
             if _fish_pv.is_offered():
-                voices["_fish"] = {"preview_timeout_ms": (_fish_pv.preview_timeout_sec() + 5) * 1000}
+                voices["_fish"] = {"preview_timeout_ms": (_fish_pv.preview_timeout_sec() + 5) * 1000,
+                                   "clones": bool(_fish_pv.clones_offered())}
         except Exception:
             pass
         # Stato VoxCPM per il tab premium: se il motore non e' disponibile la
@@ -4137,6 +4148,13 @@ def api_preview_audio(job_id):
     if not job_id:
         return jsonify({"error": "Job non trovato"}), 404
     voice = request.args.get("voice", "it-IT-IsabellaNeural")
+    _clone = (request.args.get("clone") or "").strip()
+    if _clone:
+        # Voce campionata dello studio: nell'URL viaggia l'id `vc_...`, mai il
+        # token (segreto: la query string finisce nei log di accesso).
+        voice = voice_clone.voice_id_for_clone(_clone, _get_client_id(), FISH_MINE_PREFIX)
+        if not voice:
+            return jsonify({"error": "voice_not_authorized", "error_code": "voice_not_authorized"}), 403
     if tts_engines.engine_for_voice(voice) in tts_engines.NO_PREVIEW:
         # §5.2: per VoxCPM l'anteprima e' sostituita dall'ascolto del campione
         # (/api/voice_sample). Un'anteprima costerebbe l'accensione di un
@@ -4162,6 +4180,12 @@ def api_preview_audio(job_id):
     _gate = _premium_model_gate(voice)
     if _gate is not None:
         return _gate
+    # Voce campionata (solo lo studio ne fa l'anteprima): il token nell'id
+    # non basta, la voce dev'essere autorizzata su questo dispositivo, come
+    # in /api/generate.
+    if _is_cloned_voice(voice) and not voice_clone.authorized(voice, _get_client_id()):
+        return jsonify({"error": "voice_not_authorized",
+                        "error_code": "voice_not_authorized"}), 403
     rate  = request.args.get("rate",  "+0%")
     style = (request.args.get("style") or "").strip()[:200]
     accent = (request.args.get("accent") or "").strip()[:8]

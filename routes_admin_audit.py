@@ -42,8 +42,8 @@ import voice_clone
 import voxcpm_tts
 from env_utils import env_str
 from page_brand import page_template as _page_template
-from voice_utils import (is_gemini_voice as _is_gemini_voice, is_voxcpm_voice as _is_voxcpm_voice,
-                         parse_rate_pct as _parse_rate_pct)
+from voice_utils import (is_cloned_voice as _is_cloned_voice, is_gemini_voice as _is_gemini_voice,
+                         is_voxcpm_voice as _is_voxcpm_voice, parse_rate_pct as _parse_rate_pct)
 
 bp = Blueprint("admin_audit", __name__)
 
@@ -324,6 +324,9 @@ def _synth_running_gemini_audit_records():
                 vat_actual = 0.0
             else:  # motori a chunk diretto: Speechify / Simba, Pocket (VPS, costo 0)
                 eng = tts_engines.premium_for_voice(voice)
+                if _is_cloned_voice(voice):
+                    # `fish:mine:<token>`: parts[1] e' "mine", non il modello.
+                    model_key = eng.mod().MODEL_ID
                 sa = job.get(f"{eng.name}_actual") or {}
                 metered = int(sa.get("billable_chars", 0) or 0) or int(sa.get("chars", 0) or 0)
                 try:

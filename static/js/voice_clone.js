@@ -306,11 +306,16 @@
     var vm = $('vmPremium');
     var voxOk = (typeof voices === 'object' && voices && voices._voxcpm && voices._voxcpm.available);
     var inPremium = !!(typeof wizardState === 'object' && wizardState && wizardState.audioTab === 'premium');
-    return !!(vm && vm.value === 'voxcpm' && voxOk && inPremium);
+    // Lo studio legge le stesse voci campionate (`_fish.clones`); il
+    // campionamento resta quello di VoxCPM, che ne genera le demo.
+    var studioOk = !!(voices && voices._fish && voices._fish.clones);
+    var model = vm ? vm.value : '';
+    return !!(vm && voxOk && inPremium && (model === 'voxcpm' || (model === 's3pro' && studioOk)));
   }
 
-  /* Il microfono accanto alla combo compare solo con il modello VoxCPM scelto
-     sulla scheda PREMIUM, feature attiva e lingua del libro offerta. Il bottone
+  /* Il microfono accanto alla combo compare solo con il modello VoxCPM (o lo
+     studio, se legge le voci campionate) scelto sulla scheda PREMIUM, feature
+     attiva e lingua del libro offerta. Il bottone
      non porta etichetta: lo stato (crea / le tue voci / riprendi) lo decide
      vcOpen(), e la ripresa ha comunque il suo banner sotto la combo. */
   function vcSyncButton() {

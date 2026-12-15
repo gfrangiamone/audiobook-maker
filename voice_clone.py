@@ -1075,6 +1075,17 @@ def check_use(voice_id, cid, lang, locale=None):
     return ""
 
 
+def voice_id_for_clone(clone_id, cid, prefix):
+    """La voce `clone_id` nella forma `prefix + token` (`fish:mine:`), se il
+    dispositivo `cid` puo' usarla; '' altrimenti. Per gli URL GET (anteprima):
+    l'id `vc_...` non e' un segreto, il token si' e nella query string
+    finirebbe nei log di accesso di nginx e werkzeug."""
+    rec = get(clone_id)
+    if not rec or rec.get("state") != "ready" or not _has_cid(rec, cid):
+        return ""
+    return prefix + rec["token"]
+
+
 def authorized(voice_id, cid):
     try:
         rec = _record_for_voice_id(voice_id)

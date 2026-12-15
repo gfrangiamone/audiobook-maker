@@ -202,11 +202,35 @@ def batch_voice_id(voice):
     return VOXCPM_BATCH_PREFIX + voice[len(VOXCPM_VOICE_PREFIX):]
 
 
-def is_cloned_voice(voice):
-    """True per una voce campionata dell'utente (`voxcpm:mine:<token>`, anche
-    nella forma batch `voxcpm:batch:mine:<token>`)."""
+# La stessa voce campionata letta dal modello studio (Fish S3, `fish_tts`):
+# `fish:mine:<token>`. Il campione e il record sono quelli creati per VoxCPM.
+FISH_MINE_PREFIX = FISH_VOICE_PREFIX + "mine:"
+
+
+def _clone_suffix(voice):
+    """Quello che segue il prefisso di una voce campionata, qualunque modello
+    la legga; None se `voice` non e' una voce campionata."""
+    if not isinstance(voice, str):
+        return None
+    if voice.startswith(FISH_MINE_PREFIX):
+        return voice[len(FISH_MINE_PREFIX):]
     v = fast_voice_id(voice)
-    return bool(v) and isinstance(v, str) and v.startswith(VOXCPM_MINE_PREFIX)
+    if v.startswith(VOXCPM_MINE_PREFIX):
+        return v[len(VOXCPM_MINE_PREFIX):]
+    return None
+
+
+def is_cloned_voice(voice):
+    """True per una voce campionata dell'utente: `voxcpm:mine:<token>`, la
+    forma batch `voxcpm:batch:mine:<token>` e quella dello studio
+    `fish:mine:<token>`."""
+    return _clone_suffix(voice) is not None
+
+
+def cloned_voice_kind(voice):
+    """L'id di una voce campionata senza il token ('voxcpm:mine' o
+    'fish:mine'): e' quello che finisce nei metadati del file consegnato."""
+    return "fish:mine" if isinstance(voice, str) and voice.startswith(FISH_MINE_PREFIX) else "voxcpm:mine"
 
 
 def clone_token(voice, *, strict=True):
@@ -216,9 +240,7 @@ def clone_token(voice, *, strict=True):
     minuscoli, la forma emessa da voice_clone. `strict=False` (solo
     sintassi, es. tag audio): qualunque token non vuoto.
     """
-    if not is_cloned_voice(voice):
-        return None
-    tok = fast_voice_id(voice)[len(VOXCPM_MINE_PREFIX):]
+    tok = _clone_suffix(voice)
     if not tok:
         return None
     if strict and not (len(tok) == 32 and all(c in _HEX for c in tok)):

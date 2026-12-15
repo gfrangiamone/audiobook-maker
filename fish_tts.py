@@ -33,6 +33,12 @@ Le voci sono quelle inventate del catalogo VoxCPM nate dai campioni di Gemini
 intero e la sua trascrizione, non il prefisso che usa VoxCPM ne' le sue clip.
 Id `fish:s3pro:<locale>/<Nome>`, stesso `<locale>/<Nome>` del catalogo.
 
+Voci campionate dagli utenti (`fish:mine:<token>`): lo stesso record e lo
+stesso campione delle voci campionate di VoxCPM (`voice_clone`), letti con la
+frase guidata come trascrizione e alla velocita' scelta dal proprietario. Il
+campione dell'utente parte verso il servizio a ogni richiesta: l'uso e' dietro
+un interruttore suo (`ABM_FISH_CLONES`, default spento).
+
 Listino a milioni di caratteri come VoxCPM (`ABM_FISH_RATE_EUR_PER_MCHAR`,
 fattore per lingua, soglia di gratuita', tetto del libro gratuito); a tariffa
 0 (default) il motore e' gratuito, per collaudo e catalogo. In produzione il
@@ -46,7 +52,7 @@ import subprocess
 import threading
 import time
 
-from env_utils import env_float, env_int, env_str
+from env_utils import env_bool, env_float, env_int, env_str
 import ffmpeg_tools
 import fileio
 import gemini_transport as _transport
@@ -57,8 +63,8 @@ import voxcpm_catalog
 from monthly_ledger import JsonDoc
 from slot_gate import SlotGate
 from text_reflow import spoken_title_prefix
-from voice_utils import (FISH_VOICE_PREFIX, is_fish_voice, premium_model_enabled,
-                         rate_speed_factor)
+from voice_utils import (FISH_VOICE_PREFIX, is_cloned_voice, is_fish_voice,
+                         premium_model_enabled, rate_speed_factor)
 
 import requests
 
@@ -229,6 +235,22 @@ def is_offered():
     return model_enabled() and is_available()
 
 
+def clones_enabled():
+    """Interruttore delle voci campionate sullo studio (`ABM_FISH_CLONES`,
+    default spento): il campione dell'utente parte verso il servizio a ogni
+    richiesta, cosa che il consenso dato per VoxCPM non copre."""
+    return env_bool("ABM_FISH_CLONES", False)
+
+
+def clones_offered():
+    """True se lo studio offre le voci campionate: modello offerto,
+    interruttore acceso, feature delle voci campionate attiva."""
+    if not (clones_enabled() and is_offered()):
+        return False
+    import voice_clone      # import qui: lo store serve solo per queste voci
+    return voice_clone.enabled()
+
+
 def max_concurrency():
     """Chiamate simultanee su tutto il processo. Floor a 1."""
     return max(1, env_int("ABM_FISH_MAX_CONCURRENCY", 8))
@@ -387,13 +409,36 @@ def voice_language(voice_id):
 
 
 def voice_record(voice_id):
-    """Il record del catalogo della voce; ValueError se l'id e' malformato o
-    la voce non c'e' (piu') fra quelle con campione Gemini."""
+    """Il record del catalogo della voce, o quello della voce campionata
+    (`_clone_record`); ValueError se l'id e' malformato o la voce non c'e'
+    (piu') fra quelle con campione Gemini."""
+    if is_cloned_voice(voice_id):
+        return _clone_record(voice_id)
     _, locale, name = parse_voice_id(voice_id)
     for rec in voices():
         if rec["locale"] == locale and rec["name"] == name:
             return rec
     raise ValueError(f"voce non presente nel catalogo: {locale}/{name}")
+
+
+# Nome della voce campionata nei risultati: il token e' un segreto.
+CLONE_VOICE_NAME = "user-voice"
+
+
+def _clone_record(voice_id):
+    """Record di una voce campionata (`fish:mine:<token>`): campione locale
+    (scaricato da R2 se serve), frase guidata letta dall'utente, velocita'
+    scelta dal proprietario. ValueError se le voci campionate sono spente
+    sullo studio o la voce non e' piu' utilizzabile; `SampleUnavailable` di
+    voice_clone (R2 irraggiungibile) passa: il chunk fallisce e si rifa'."""
+    if not clones_enabled():
+        raise ValueError("voci campionate non attive sul modello studio")
+    import voice_clone
+    r = voice_clone.resolve(voice_id)          # VoiceGone e' un ValueError
+    return {"id": voice_id, "clone_id": r["id"], "name": CLONE_VOICE_NAME,
+            "lang": r["lang"], "locale": r["locale"], "clone": True,
+            "wav_path": r["wav_path"], "transcript": r["prompt_text"],
+            "speed": float(voice_clone.speed_for_voice_id(voice_id))}
 
 
 def get_voices():
@@ -442,8 +487,10 @@ def _encode_reference(path):
 
 
 def reference_for(rec):
-    """Campione codificato e trascrizione della voce, in cache per file."""
-    path = voxcpm_catalog.sample_path(rec["id"])
+    """Campione codificato e trascrizione della voce, in cache per file. La
+    voce campionata porta il suo campione (`wav_path`): l'mtime cambia quando
+    voice_clone lo ripulisce, e la cache si rinnova."""
+    path = rec.get("wav_path") or voxcpm_catalog.sample_path(rec["id"])
     mtime = os.path.getmtime(path)
     with _ref_lock:
         hit = _ref_cache.get(rec["id"])
@@ -764,7 +811,9 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         # Campione sparito o fuori dal catalogo: ogni chunk fallirebbe uguale.
         raise FishUnavailable(f"Fish voice sample not available: {e}") from e
     prepared = prepare_text(text)
-    speed = rate_speed_factor(rate, floor=0.5, ceil=2.0)
+    # La velocita' scelta dal proprietario della voce campionata si somma a
+    # quella del libro, come in VoxCPM (`voxcpm_tts.passo_di_voce`).
+    speed = min(2.0, max(0.5, rate_speed_factor(rate) * float(rec.get("speed") or 1.0)))
     tries = max_attempts or attempts()
     sleep = sleep or time.sleep
     clock = clock or time.monotonic

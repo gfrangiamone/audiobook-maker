@@ -242,3 +242,19 @@ test('vociMie: modello batch che non le legge (Pocket) -> nessuna', () => {
   assert.deepEqual(vociMie(cat, 'it', 'it-IT', 'pocket'), []);
   assert.deepEqual(vociMie(CAT, 'it', 'it-IT', 'pocket'), []);
 });
+
+test('vociMie: studio che legge le voci campionate -> forma fish:mine', () => {
+  const cat = Object.assign({}, CAT, {_fish: {preview_timeout_ms: 50000, clones: true}});
+  const out = vociMie(cat, 'it', 'it-IT', 's3pro');
+  assert.deepEqual(out.map(v => v.id), ['fish:mine:TOKA']);
+  // Stesso record del fast: campione, nome e velocita' del proprietario.
+  assert.equal(out[0].clone_id, 'vc_a1');
+  assert.equal(out[0].name, 'Nonna Pina');
+  assert.equal(out[0].speed, 1.3);
+});
+
+test('vociMie: studio con le voci campionate spente -> nessuna', () => {
+  const cat = Object.assign({}, CAT, {_fish: {preview_timeout_ms: 50000, clones: false}});
+  assert.deepEqual(vociMie(cat, 'it', 'it-IT', 's3pro'), []);
+  assert.deepEqual(vociMie(CAT, 'it', 'it-IT', 's3pro'), []);
+});
