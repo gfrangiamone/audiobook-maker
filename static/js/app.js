@@ -3332,6 +3332,7 @@ function _onPreviewParamsChanged(){
   if(_knownPreviewSigs.has(newSig)){
     // Anteprima già in cache lato server: carica direttamente nel player.
     if(audio){audio.src=_buildPreviewUrl();audio.load();}
+    _setPreviewBlob(null);
     if(wrap)wrap.classList.add('visible');
     _currentPreviewSig=newSig;
     _previewGenerated=true;
@@ -3340,11 +3341,25 @@ function _onPreviewParamsChanged(){
   } else {
     // Nuova combinazione: nascondi player, abilita "Rigenera anteprima".
     if(audio){audio.pause();audio.removeAttribute('src');audio.load();}
+    _setPreviewBlob(null);
     if(wrap)wrap.classList.remove('visible');
     _currentPreviewSig=null;
     _updatePreviewBtn();
     if(btn)btn.disabled=!(bookData&&bookData.preview_text&&!generating&&!jobDone);
   }
+}
+
+// URL blob dell'anteprima nel player: si revoca solo quando il player cambia
+// sorgente o si svuota. Revocarlo al canplay (com'era) rompeva l'ascolto:
+// Chrome legge l'MP3 a pezzi e, a meta' clip, il demuxer trovava il blob
+// gia' revocato (PIPELINE_ERROR_READ), l'audio si fermava e l'onerror
+// nascondeva il player con "Errore generazione anteprima".
+let _previewBlobUrl=null;
+function _setPreviewBlob(url){
+  if(_previewBlobUrl&&_previewBlobUrl!==url){
+    try{URL.revokeObjectURL(_previewBlobUrl);}catch(_){}
+  }
+  _previewBlobUrl=url||null;
 }
 
 function _resetPreviewState(){
@@ -3355,6 +3370,7 @@ function _resetPreviewState(){
   if(wrap)wrap.classList.remove('visible');
   const audio=document.getElementById('previewAudioWiz');
   if(audio){audio.pause();audio.removeAttribute('src');audio.load();}
+  _setPreviewBlob(null);
   _updatePreviewBtn();
   // Re-enable button
   const btn=document.getElementById('btnPrev');
@@ -3368,6 +3384,7 @@ function previewStop(){
   _previewGenerated=false;
   const audio=document.getElementById('previewAudioWiz');
   if(audio){audio.pause();audio.removeAttribute('src');audio.load();}
+  _setPreviewBlob(null);
   const wrap=document.getElementById('previewAudioWrap');
   if(wrap)wrap.classList.remove('visible');
   _updatePreviewBtn();
@@ -3521,11 +3538,9 @@ async function previewRead(){
         if(wrap)wrap.classList.add('visible');
         previewListened=true;
         audio.oncanplay=null;
-        URL.revokeObjectURL(blobUrl);
       };
       audio.onerror=()=>{
         if(audio.error&&audio.error.code===audio.MEDIA_ERR_ABORTED)return;
-        URL.revokeObjectURL(blobUrl);
         _prevLoading=false;
         _restoreBtn();
         btn.disabled=false;
@@ -3533,6 +3548,7 @@ async function previewRead(){
         alert(t('prev_error'));
       };
       audio.src=blobUrl;
+      _setPreviewBlob(blobUrl);
       audio.load();
       return;
     }catch(err){
@@ -3573,6 +3589,7 @@ async function previewRead(){
   };
 
   audio.src=url;
+  _setPreviewBlob(null);
   audio.load();
 }
 
