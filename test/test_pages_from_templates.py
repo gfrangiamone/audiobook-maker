@@ -102,10 +102,13 @@ def test_robots_ogni_crawler_ammesso_rispetta_i_disallow():
     """Un crawler segue solo il gruppo piu' specifico che lo nomina: Bingbot e i
     crawler AI in un gruppo con il solo `Allow: /` ignoravano /api/, /admin/,
     ?token= (Search Console, 16/11/2026). Googlebot scaricava gli M4B del
-    catalogo da /free-audiobooks/dl/, gonfiando i download contati."""
+    catalogo da /free-audiobooks/dl/, gonfiando i download contati. Dal 07/11 al
+    15/12/2026 722 visite di Googlebot su /free-audiobooks/<lang>/<libro>/?lang=xx,
+    redirect del selettore di lingua, e 52 schede mai scansionate."""
     app.app.config["TESTING"] = True
     groups = _robots_groups(app.app.test_client().get("/robots.txt").get_data(as_text=True))
-    required = {"/api/", "/admin/", "/dl/", "/data/", "/free-audiobooks/dl/", "/*?token=", "/*?job="}
+    required = {"/api/", "/admin/", "/dl/", "/data/", "/free-audiobooks/dl/", "/*?token=", "/*?job=",
+                "/free-audiobooks/*?lang="}
     seen = set()
     for agents, rules in groups:
         disallow = {p for k, p in rules if k == "disallow"}

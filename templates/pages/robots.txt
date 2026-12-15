@@ -21,6 +21,8 @@ Disallow: /dl/
 Disallow: /admin/
 Disallow: /community/api/
 Disallow: /free-audiobooks/dl/
+# Selettore lingua del catalogo: ~2.000 link che rispondono 301 alla stessa scheda.
+Disallow: /free-audiobooks/*?lang=
 Disallow: /*?job=
 Disallow: /*?token=
 
