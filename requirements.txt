@@ -11,6 +11,7 @@ flask>=3.0
 flask-compress>=1.15
 werkzeug>=3.0
 requests>=2.31  # client HTTP (push FCM, PayPal, R2, Cloudflare, Speechify, VoxCPM)
+msgpack>=1.0  # canale diretto del motore Fish (riferimento voce in MessagePack)
 
 # --- parser ebook
 ebooklib>=0.18

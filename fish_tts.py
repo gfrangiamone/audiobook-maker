@@ -1,13 +1,18 @@
 """Fish Audio S3 Pro — motore premium a chunk diretto (collaudo dal 15/12/2026).
 
-Oggi passa da OpenRouter (`POST /api/v1/audio/speech`, modello
-`fish-audio/s3-pro:free`: l'unico instradabile, gratuito durante la promozione,
-20 richieste al minuto e 1000 al giorno per account). Il backend e' un punto
-di aggancio (`ABM_FISH_BACKEND`, `_BACKEND_CALLS`): l'API diretta di Fish
-Audio (`POST https://api.fish.audio/v1/tts`, header `model: s3-pro`, voce come
-`reference_id` salvato o riferimento inline in MessagePack) si aggiunge con
-una funzione della stessa firma di `_call_openrouter`, senza toccare chunk,
-prezzi, voci o la pipeline.
+Due canali (`ABM_FISH_BACKEND`, elenco separato da virgole, `_BACKEND_CALLS`):
+- `openrouter`: `POST /api/v1/audio/speech`, modello `fish-audio/s3-pro:free`
+  (gratuito durante la promozione, 20 richieste al minuto e 1000 al giorno
+  per account);
+- `fish`: l'API diretta (`POST https://api.fish.audio/v1/tts`, header
+  `model: s3-pro-free`, lo stesso modello a 0 $ sotto un limite d'uso equo
+  non dichiarato, 5 richieste contemporanee per account; chiave in
+  `ABM_FISH_API_KEY`), riferimento inline in MessagePack: in JSON il campione
+  in base64 viene rifiutato.
+Con piu' canali ogni chunk prende quello meno carico; un canale a quota
+finita (fino a mezzanotte UTC) o fuori uso (`ABM_FISH_CHANNEL_COOLDOWN_S`)
+passa la mano agli altri senza consumare tentativi. Chunk, prezzi, voci e
+pipeline non sanno quale canale ha letto.
 
 Collaudo del 15/12/2026 (memoria `project_fish_s3pro_eval`):
 - la voce di default cambia da una richiesta all'altra: la voce si fissa a
@@ -41,7 +46,7 @@ import subprocess
 import threading
 import time
 
-from env_utils import env_choice, env_float, env_int, env_str
+from env_utils import env_float, env_int, env_str
 import ffmpeg_tools
 import fileio
 import gemini_transport as _transport
@@ -55,6 +60,8 @@ from text_reflow import spoken_title_prefix
 from voice_utils import (FISH_VOICE_PREFIX, is_fish_voice, premium_model_enabled,
                          rate_speed_factor)
 
+import requests
+
 MODEL_ID = "s3pro"
 # Nome per l'utente: mai il provider (regola dei testi utente).
 MODEL_LABEL = "ABM TTS (studio)"
@@ -62,7 +69,11 @@ SAMPLE_RATE = 44100
 CHANNELS = 1
 VOICE_CORPUS = "gemini-voice-design"
 OR_MODEL_DEFAULT = "fish-audio/s3-pro:free"
-BACKENDS = ("openrouter",)
+DIRECT_API_URL = "https://api.fish.audio/v1/tts"
+DIRECT_MODEL_DEFAULT = "s3-pro-free"
+BACKENDS = ("openrouter", "fish")
+# Messaggi del canale diretto che dicono "per oggi basta", non "aspetta".
+_DIRECT_DAILY_MARKS = ("daily", "per day", "quota", "fair use", "fair-use")
 
 CHUNK_MAX_CHARS = 3000
 _CHUNK_MIN_CHARS = 500
@@ -89,12 +100,17 @@ _REF_CACHE_MAX = 16
 _TRANSCRIPT_MAX_CHARS = 10000
 
 _gate = SlotGate(lambda: max_concurrency())
+# Posti per canale, dentro quelli del processo: OpenRouter non ha un tetto
+# suo (lo regola il limite al minuto), l'API diretta si' (per account).
+_channel_gates = {"openrouter": SlotGate(lambda: 0),
+                  "fish": SlotGate(lambda: direct_concurrency())}
 _rpm_lock = threading.Lock()
 _rpm_hits = []
 _ref_lock = threading.Lock()
 _ref_cache = {}
 _quota_lock = threading.Lock()
-_quota_dead_until = 0.0
+# canale -> (fino a quando e' fuori, "quota" | "down")
+_dead = {}
 
 
 class FishUnavailable(RuntimeError):
@@ -115,6 +131,11 @@ class _FishRetry(Exception):
     """Tentativo da rifare: rete, 5xx, audio vuoto o di durata implausibile."""
 
 
+class _FishSwitch(_FishRetry):
+    """Il canale usato e' fuori per oggi o per un po': il chunk si rifa'
+    subito su un altro, senza consumare tentativi."""
+
+
 class _FishLimited(Exception):
     """429 del limite al minuto: si aspetta senza consumare tentativi."""
 
@@ -125,9 +146,19 @@ class _FishLimited(Exception):
 
 # --- configurazione ----------------------------------------------------------
 
+def backends():
+    """Canali della sintesi in ordine di preferenza (`ABM_FISH_BACKEND`,
+    elenco separato da virgole fra `BACKENDS`); nomi ignoti scartati,
+    `openrouter` se non ne resta nessuno."""
+    raw = (env_str("ABM_FISH_BACKEND", "openrouter") or "").lower()
+    names = [n.strip() for n in raw.split(",")]
+    out = list(dict.fromkeys(n for n in names if n in BACKENDS))
+    return out or ["openrouter"]
+
+
 def backend():
-    """Backend della sintesi (`ABM_FISH_BACKEND`); oggi solo `openrouter`."""
-    return env_choice("ABM_FISH_BACKEND", "openrouter", BACKENDS)
+    """Il canale preferito (il primo di `backends()`)."""
+    return backends()[0]
 
 
 def or_model():
@@ -135,16 +166,47 @@ def or_model():
     return env_str("ABM_FISH_OR_MODEL", OR_MODEL_DEFAULT) or OR_MODEL_DEFAULT
 
 
+def direct_model():
+    """Modello dell'API diretta (`ABM_FISH_DIRECT_MODEL`, header `model`)."""
+    return env_str("ABM_FISH_DIRECT_MODEL", DIRECT_MODEL_DEFAULT) or DIRECT_MODEL_DEFAULT
+
+
+def direct_concurrency():
+    """Chiamate simultanee sull'API diretta (`ABM_FISH_DIRECT_CONCURRENCY`):
+    il piano a consumo ne concede 5 per account, chiavi comprese. Floor a 1."""
+    return max(1, env_int("ABM_FISH_DIRECT_CONCURRENCY", 5))
+
+
+def channel_cooldown_s():
+    """Quanto resta fuori un canale fuori uso (chiave rifiutata, 402, modello
+    sparito) quando ce n'e' un altro a cui passare la mano."""
+    return max(60, env_int("ABM_FISH_CHANNEL_COOLDOWN_S", 900))
+
+
+def _channel_free(channel):
+    if channel == "openrouter":
+        return or_model().endswith(":free")
+    return direct_model().endswith("-free")
+
+
 def is_free_channel():
-    """True sul canale gratuito di OpenRouter (slug `:free`): quota giornaliera
-    per account, costo zero."""
-    return backend() == "openrouter" and or_model().endswith(":free")
+    """True se tutti i canali sono gratuiti (slug `:free` su OpenRouter,
+    modello `-free` sull'API diretta): costo zero."""
+    return all(_channel_free(c) for c in backends())
+
+
+def _channel_configured(channel):
+    if channel == "openrouter":
+        return bool(env_str("ABM_OPENROUTER_API_KEY"))
+    return bool(env_str("ABM_FISH_API_KEY"))
+
+
+def _configured_channels():
+    return [c for c in backends() if _channel_configured(c)]
 
 
 def _backend_configured():
-    if backend() == "openrouter":
-        return bool(env_str("ABM_OPENROUTER_API_KEY"))
-    return False
+    return bool(_configured_channels())
 
 
 def voices():
@@ -437,14 +499,15 @@ def record_preview(client_id, now=None):
 
 def _reset_for_test():
     """Azzera gate, limitatore, cache e blocco di quota (solo test)."""
-    global _quota_dead_until
     _gate.reset()
+    for gate in _channel_gates.values():
+        gate.reset()
     with _rpm_lock:
         _rpm_hits.clear()
     with _ref_lock:
         _ref_cache.clear()
     with _quota_lock:
-        _quota_dead_until = 0.0
+        _dead.clear()
 
 
 # --- quota e limiti ------------------------------------------------------------
@@ -456,32 +519,75 @@ def _next_utc_midnight(now):
     return nxt.timestamp()
 
 
-def _mark_quota_dead(now=None):
-    """Quota del giorno finita: nessuna chiamata fino alla mezzanotte UTC."""
-    global _quota_dead_until
+def _mark_dead(channel, until, reason):
+    with _quota_lock:
+        prev = _dead.get(channel)
+        if prev is None or prev[0] < until:
+            _dead[channel] = (until, reason)
+
+
+def _mark_quota_dead(now=None, channel="openrouter"):
+    """Quota del giorno del canale finita: niente chiamate fino alla mezzanotte UTC."""
+    now = time.time() if now is None else now
+    _mark_dead(channel, _next_utc_midnight(now), "quota")
+
+
+def _channel_dead(channel, now=None):
     now = time.time() if now is None else now
     with _quota_lock:
-        _quota_dead_until = max(_quota_dead_until, _next_utc_midnight(now))
+        hit = _dead.get(channel)
+        return hit is not None and now < hit[0]
+
+
+def _alive_channels(now=None):
+    """Canali configurati e non fuori, nell'ordine di `backends()`."""
+    return [c for c in _configured_channels() if not _channel_dead(c, now)]
 
 
 def _quota_dead(now=None):
-    now = time.time() if now is None else now
+    """True se nessun canale configurato e' utilizzabile."""
+    return bool(_configured_channels()) and not _alive_channels(now)
+
+
+def _all_dead_error():
+    """L'eccezione quando nessun canale e' utilizzabile: quota se almeno uno
+    e' fuori per la quota del giorno, indisponibile altrimenti."""
     with _quota_lock:
-        return now < _quota_dead_until
+        reasons = {r for _, r in _dead.values()}
+    if "quota" in reasons:
+        return FishQuotaExhausted("daily free-model requests exhausted until 00:00 UTC")
+    return FishUnavailable("no Fish channel available")
 
 
-def _rpm_wait(sleep=time.sleep, clock=time.time):
-    """Aspetta un posto nella finestra di 60 s di `rpm_limit()` e lo prende."""
+def _rpm_try(clock=time.time):
+    """Prende un posto nella finestra di 60 s di `rpm_limit()` se c'e'."""
+    cap = rpm_limit()
+    if cap <= 0:
+        return True
+    with _rpm_lock:
+        ok, _, _, hits = ratelimit.window_check(_rpm_hits, ((60, cap),), clock())
+        _rpm_hits[:] = hits
+    return ok
+
+
+def _take_channel(sleep=time.sleep, clock=time.time):
+    """Sceglie il canale di una chiamata e ne prende il posto (da rilasciare
+    in `_channel_gates`): il meno carico fra quelli vivi (a parita' l'ordine
+    di `backends()`), OpenRouter solo se il limite al minuto lo consente.
+    Aspetta se sono tutti pieni."""
     while True:
-        cap = rpm_limit()
-        if cap <= 0:
-            return
-        with _rpm_lock:
-            ok, retry, _, hits = ratelimit.window_check(_rpm_hits, ((60, cap),), clock())
-            _rpm_hits[:] = hits
-        if ok:
-            return
-        sleep(min(retry, 5))
+        alive = _alive_channels()
+        if not alive:
+            raise _all_dead_error()
+        for ch in sorted(alive, key=lambda c: _channel_gates[c].active()):
+            gate = _channel_gates[ch]
+            if not gate.acquire(timeout=0):
+                continue
+            if ch == "openrouter" and not _rpm_try(clock):
+                gate.release()
+                continue
+            return ch
+        sleep(0.5)
 
 
 def _rpm_note(clock=time.time):
@@ -495,10 +601,15 @@ def preflight(n_calls):
     """Prima della pre-sintesi: sul canale gratuito le richieste rimaste oggi
     devono bastare per i `n_calls` chunk da fare. FishQuotaExhausted se non
     bastano; un controllo che fallisce non blocca il libro."""
-    if n_calls <= 0 or not is_free_channel():
+    if n_calls <= 0:
         return
     if _quota_dead():
-        raise FishQuotaExhausted("daily free-model requests exhausted until 00:00 UTC")
+        raise _all_dead_error()
+    # Contano solo le richieste di OpenRouter: l'API diretta non ne dichiara
+    # un numero, e con lei viva il libro parte comunque.
+    alive = _alive_channels()
+    if alive != ["openrouter"] or not _channel_free("openrouter"):
+        return
     try:
         left = _transport.openrouter_free_requests_left()
     except _transport.TransportError as e:
@@ -541,9 +652,62 @@ def _call_openrouter(text, ref, speed, timeout_s):
     return out["pcm"], out.get("sample_rate") or SAMPLE_RATE
 
 
+def _direct_error(resp):
+    """`TransportError` di una risposta non 200 dell'API diretta, coi `kind`
+    del trasporto OpenRouter."""
+    status = resp.status_code
+    try:
+        message = str(resp.json().get("message") or "")
+    except Exception:
+        message = (getattr(resp, "text", "") or "")[:200]
+    TE = _transport.TransportError
+    if status == 429:
+        if any(m in message.lower() for m in _DIRECT_DAILY_MARKS):
+            return TE(f"Fish quota esaurita: {message}", kind="quota_daily", http_status=status)
+        return TE(f"Fish rate limit: {message}", kind="rate_limited", http_status=status,
+                  retry_after_sec=_retry.parse_retry_after(resp.headers.get("Retry-After")))
+    if status == 402:
+        return TE(f"Fish rifiuta per credito (HTTP 402): {message}", kind="backend_down",
+                  http_status=status)
+    if status in (401, 403, 404):
+        return TE(f"Fish rifiuta chiave o modello (HTTP {status}): {message}", kind="fatal",
+                  http_status=status)
+    if status == 400 and "reference" in message.lower():
+        return TE(f"Fish rifiuta il campione: {message}", kind="fatal", http_status=status)
+    return TE(f"Fish HTTP {status}: {message}", kind="retryable", http_status=status)
+
+
+def _call_direct(text, ref, speed, timeout_s):
+    """(pcm, sample_rate) dall'API diretta; `TransportError` su errore. La
+    chiave non compare mai in un messaggio."""
+    import msgpack  # solo su questo canale
+    key = env_str("ABM_FISH_API_KEY")
+    if not key:
+        raise _transport.TransportError("canale Fish diretto non configurato "
+                                        "(ABM_FISH_API_KEY assente)", kind="fatal")
+    body = {"text": text, "format": "pcm", "sample_rate": SAMPLE_RATE,
+            "references": [{"audio": base64.b64decode(ref["data"]),
+                            "text": ref.get("transcript") or ""}]}
+    if abs(speed - 1.0) > 1e-3:
+        body["prosody"] = {"speed": round(speed, 3)}
+    headers = {"Authorization": f"Bearer {key}", "model": direct_model(),
+               "Content-Type": "application/msgpack"}
+    try:
+        resp = requests.post(DIRECT_API_URL, data=msgpack.packb(body, use_bin_type=True),
+                             headers=headers, timeout=timeout_s)
+    except requests.Timeout as e:
+        raise _transport.TransportError("timeout verso Fish", kind="retryable") from e
+    except requests.RequestException as e:
+        raise _transport.TransportError(f"errore di rete verso Fish: {type(e).__name__}",
+                                        kind="retryable") from e
+    if resp.status_code != 200:
+        raise _direct_error(resp)
+    return resp.content, SAMPLE_RATE
+
+
 # Un backend: (testo, riferimento, velocita', timeout) -> (pcm, sample_rate),
 # `gemini_transport.TransportError` sugli errori (stessi `kind`).
-_BACKEND_CALLS = {"openrouter": _call_openrouter}
+_BACKEND_CALLS = {"openrouter": _call_openrouter, "fish": _call_direct}
 
 
 def _check_duration(n_chars, n_bytes):
@@ -573,7 +737,7 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     """Sintetizza `text` con la voce `voice_id` e scrive il PCM in `output_path`.
 
     Ritorna dict success/bytes_written/sample_rate/channels/billable_chars/
-    voice_name. `emotion` e' ignorata; `rate` ("+10%") diventa la velocita'
+    voice_name/channel. `emotion` e' ignorata; `rate` ("+10%") diventa la velocita'
     nativa del modello (0,5-2,0).
 
     Limiti separati: `max_attempts` errori del chunk (rete, 5xx, audio
@@ -586,13 +750,14 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     (contenuto rifiutato), RuntimeError a tentativi esauriti.
     """
     if not is_available():
-        raise FishUnavailable("Fish S3 not available (check ABM_OPENROUTER_API_KEY and catalog)")
+        raise FishUnavailable("Fish S3 not available "
+                              "(check ABM_OPENROUTER_API_KEY / ABM_FISH_API_KEY and catalog)")
     try:
         rec = voice_record(voice_id)
     except ValueError as e:
         raise FishUnavailable(f"Fish voice not available: {e}") from e
     if _quota_dead():
-        raise FishQuotaExhausted("daily free-model requests exhausted until 00:00 UTC")
+        raise _all_dead_error()
     try:
         ref = reference_for(rec)
     except (OSError, ValueError) as e:
@@ -600,7 +765,6 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         raise FishUnavailable(f"Fish voice sample not available: {e}") from e
     prepared = prepare_text(text)
     speed = rate_speed_factor(rate, floor=0.5, ceil=2.0)
-    call = _BACKEND_CALLS[backend()]
     tries = max_attempts or attempts()
     sleep = sleep or time.sleep
     clock = clock or time.monotonic
@@ -622,23 +786,48 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             return FishUnavailable(f"Fish rate limited for {int(elapsed)} s: {e}")
         return _FishLimited(str(e), e.retry_after_sec or 20)
 
-    def _call():
+    def _call(where):
         if preview:
-            _rpm_note()
-            return call(prepared, ref, speed, min(_timeout_s(prepared), preview_timeout_sec()))
-        _rpm_wait(sleep)
+            # Niente fila: il canale vivo meno carico, contato nel limite al minuto.
+            alive = _alive_channels()
+            if not alive:
+                raise _all_dead_error()
+            where["ch"] = ch = min(alive, key=lambda c: _channel_gates[c].active())
+            if ch == "openrouter":
+                _rpm_note()
+            return _BACKEND_CALLS[ch](prepared, ref, speed,
+                                      min(_timeout_s(prepared), preview_timeout_sec()))
         with slot():
-            return call(prepared, ref, speed, _timeout_s(prepared))
+            where["ch"] = ch = _take_channel(sleep)
+            try:
+                return _BACKEND_CALLS[ch](prepared, ref, speed, _timeout_s(prepared))
+            finally:
+                _channel_gates[ch].release()
+
+    def _switch_or(e, exc, until, reason, ch):
+        """Il canale `ch` e' fuori fino a `until`: un altro vivo rifa' il
+        chunk subito (`_FishSwitch`), altrimenti `exc`."""
+        _mark_dead(ch, until, reason)
+        if _alive_channels():
+            print(f"[fish] canale {ch} fuori ({reason}), passo a un altro: {e}")
+            return _FishSwitch(str(e))
+        return exc
 
     def _once(_attempt):
+        where = {}
         try:
-            pcm, sr = _call()
+            pcm, sr = _call(where)
         except _transport.TransportError as e:
+            ch = where.get("ch", backend())
             if e.kind == "quota_daily":
-                _mark_quota_dead()
-                raise FishQuotaExhausted(str(e)) from e
+                raise _switch_or(e, FishQuotaExhausted(str(e)), _next_utc_midnight(time.time()),
+                                 "quota", ch) from e
             if e.kind in ("backend_down", "fatal"):
-                raise FishUnavailable(str(e)) from e
+                others = [c for c in _alive_channels() if c != ch]
+                if not others:
+                    raise FishUnavailable(str(e)) from e
+                raise _switch_or(e, FishUnavailable(str(e)), time.time() + channel_cooldown_s(),
+                                 "down", ch) from e
             if e.kind == "content_rejected":
                 raise FishFatalError(str(e)) from e
             if e.kind == "rate_limited":
@@ -661,9 +850,12 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             "channels": CHANNELS,
             "billable_chars": len(prepared),
             "voice_name": rec["name"],
+            "channel": where.get("ch"),
         }
 
     def _wait(_attempt, e):
+        if isinstance(e, _FishSwitch):
+            return 0
         if isinstance(e, _FishLimited):
             return e.wait_s
         return _retry.backoff(max(0, seen["errors"] - 1), base=5.0, cap=60.0)

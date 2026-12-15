@@ -4,6 +4,7 @@ giornaliera del canale gratuito, limite al minuto, cablaggio nel registro e
 nella pre-sintesi diretta."""
 import json
 import pathlib
+import time
 import types
 
 import pytest
@@ -36,7 +37,8 @@ def fish_env(monkeypatch, tmp_path):
     monkeypatch.setenv("ABM_OPENROUTER_API_KEY", "sk-or-test")
     monkeypatch.setenv("ABM_FISH_RPM", "0")
     monkeypatch.setenv("ABM_DATA_DIR", str(tmp_path / "data"))
-    for name in ("ABM_FISH_BACKEND", "ABM_FISH_OR_MODEL", "ABM_FISH_RATE_EUR_PER_MCHAR",
+    for name in ("ABM_FISH_BACKEND", "ABM_FISH_OR_MODEL", "ABM_FISH_API_KEY",
+                 "ABM_FISH_DIRECT_MODEL", "ABM_FISH_DIRECT_CONCURRENCY", "ABM_FISH_RATE_EUR_PER_MCHAR",
                  "ABM_FISH_COST_USD_PER_MCHAR", "ABM_S3PRO_ENABLE", "ABM_FISH_PREVIEW_CAP",
                  "ABM_FISH_PREVIEW_WINDOW_SEC", "ABM_FISH_PREVIEW_CAP_PER_DAY"):
         monkeypatch.delenv(name, raising=False)
@@ -122,6 +124,139 @@ def test_available_needs_key_and_voices(fish_env, monkeypatch):
 def test_unknown_backend_falls_back_to_openrouter(monkeypatch):
     monkeypatch.setenv("ABM_FISH_BACKEND", "fishaudio")
     assert fish_tts.backend() == "openrouter"
+
+
+def test_backend_list(monkeypatch):
+    monkeypatch.setenv("ABM_FISH_BACKEND", " Fish , openrouter,boh,fish")
+    assert fish_tts.backends() == ["fish", "openrouter"] and fish_tts.backend() == "fish"
+
+
+# --- canale diretto e due canali ---------------------------------------------------------
+
+@pytest.fixture
+def two_channels(fish_env, monkeypatch):
+    """OpenRouter e API diretta entrambi configurati, il diretto finto."""
+    monkeypatch.setenv("ABM_FISH_BACKEND", "openrouter,fish")
+    monkeypatch.setenv("ABM_FISH_API_KEY", "sk-fish-test")
+    direct = _Calls()
+
+    def _direct(text, ref, speed, timeout_s):
+        out = direct(text=text, speed=speed)
+        return out["pcm"], out["sample_rate"]
+
+    monkeypatch.setitem(fish_tts._BACKEND_CALLS, "fish", _direct)
+    return direct
+
+
+class _DirectResp:
+    def __init__(self, status, body=b"", js=None, headers=None):
+        self.status_code, self.content, self._js = status, body, js
+        self.headers = headers or {}
+        self.text = json.dumps(js) if js is not None else ""
+
+    def json(self):
+        if self._js is None:
+            raise ValueError("no json")
+        return self._js
+
+
+def test_direct_call_sends_msgpack_reference(fish_env, monkeypatch):
+    msgpack = pytest.importorskip("msgpack")
+    monkeypatch.setenv("ABM_FISH_API_KEY", "sk-fish-test")
+    seen = {}
+
+    def _post(url, data, headers, timeout):
+        seen.update(url=url, body=msgpack.unpackb(data), headers=headers, timeout=timeout)
+        return _DirectResp(200, _pcm(1.0))
+
+    monkeypatch.setattr(fish_tts.requests, "post", _post)
+    ref = {"data": "QUJD", "format": "flac", "transcript": "Testo del campione."}
+    pcm, sr = fish_tts._call_direct("Ciao.", ref, 1.2, 90)
+    assert pcm == _pcm(1.0) and sr == SR and seen["url"] == fish_tts.DIRECT_API_URL
+    assert seen["headers"]["model"] == "s3-pro-free"
+    assert seen["headers"]["Content-Type"] == "application/msgpack"
+    body = seen["body"]
+    assert body["references"] == [{"audio": b"ABC", "text": "Testo del campione."}]
+    assert body["format"] == "pcm" and body["sample_rate"] == SR and body["prosody"] == {"speed": 1.2}
+    fish_tts._call_direct("Ciao.", ref, 1.0, 90)
+    assert "prosody" not in seen["body"]
+
+
+@pytest.mark.parametrize("status,message,kind", [
+    (429, "Too many concurrent requests", "rate_limited"),
+    (429, "Fair use daily limit reached", "quota_daily"),
+    (402, "Insufficient API credit", "backend_down"),
+    (401, "Invalid Token", "fatal"),
+    (400, "Reference Audio is not valid", "fatal"),
+    (400, "text too long", "retryable"),
+    (503, "busy", "retryable"),
+])
+def test_direct_errors_map_to_transport_kinds(status, message, kind):
+    err = fish_tts._direct_error(_DirectResp(status, js={"status": status, "message": message}))
+    assert err.kind == kind and err.http_status == status and "sk-" not in str(err)
+
+
+def test_direct_without_key_is_fatal(fish_env):
+    with pytest.raises(TransportError) as ei:
+        fish_tts._call_direct("Ciao.", {"data": "QUJD"}, 1.0, 90)
+    assert ei.value.kind == "fatal"
+
+
+def test_quota_of_one_channel_moves_the_chunk_to_the_other(two_channels, monkeypatch, tmp_path):
+    two_channels.outcomes = [_ok(), _ok()]
+    calls = _Calls(TransportError("free-models-per-day", kind="quota_daily", http_status=429))
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    slept = []
+    res = fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), max_attempts=1,
+                              sleep=slept.append)
+    assert res["success"] and res["channel"] == "fish" and not any(slept)
+    # OpenRouter resta fuori fino a mezzanotte UTC, il libro continua sul diretto
+    assert fish_tts._alive_channels() == ["fish"]
+    assert fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))["channel"] == "fish"
+    assert len(calls.seen) == 1
+    fish_tts.preflight(5000)                      # il diretto non dichiara un numero di richieste
+
+
+def test_broken_channel_cools_down_and_the_other_reads(two_channels, monkeypatch, tmp_path):
+    monkeypatch.setenv("ABM_FISH_BACKEND", "fish,openrouter")
+    two_channels.outcomes = [TransportError("Invalid Token", kind="fatal", http_status=401)]
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(_ok()))
+    res = fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), max_attempts=1,
+                              sleep=lambda s: None)
+    assert res["channel"] == "openrouter"
+    assert fish_tts._channel_dead("fish") and not fish_tts._channel_dead("fish", time.time() + 901)
+
+
+def test_all_channels_out_for_quota(two_channels, monkeypatch, tmp_path):
+    two_channels.outcomes = [TransportError("daily", kind="quota_daily", http_status=429)]
+    monkeypatch.setattr(gt, "openrouter_call",
+                        _Calls(TransportError("free-models-per-day", kind="quota_daily")))
+    with pytest.raises(fish_tts.FishQuotaExhausted):
+        fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), sleep=lambda s: None)
+    with pytest.raises(fish_tts.FishQuotaExhausted):
+        fish_tts.preflight(1)
+
+
+def test_calls_spread_over_the_least_busy_channel(two_channels, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_DIRECT_CONCURRENCY", "1")
+    assert fish_tts._take_channel() == "openrouter"           # a parita' l'ordine dell'elenco
+    assert fish_tts._take_channel() == "fish"                 # OpenRouter ne ha gia' uno
+    assert fish_tts._take_channel() == "openrouter"           # il diretto e' pieno (tetto 1)
+    assert fish_tts._channel_gates["fish"].active() == 1
+
+
+def test_free_channel_needs_every_channel_free(two_channels, monkeypatch):
+    assert fish_tts.is_free_channel() and fish_tts.cost_usd_per_mchar() == 0.0
+    monkeypatch.setenv("ABM_FISH_DIRECT_MODEL", "s3-pro")
+    assert not fish_tts.is_free_channel() and fish_tts.cost_usd_per_mchar() == 15.0
+
+
+def test_direct_key_alone_makes_the_engine_available(fish_env, monkeypatch):
+    monkeypatch.delenv("ABM_OPENROUTER_API_KEY")
+    monkeypatch.setenv("ABM_FISH_BACKEND", "fish")
+    assert not fish_tts.is_available()
+    monkeypatch.setenv("ABM_FISH_API_KEY", "sk-fish-test")
+    assert fish_tts.is_available()
 
 
 # --- listino ------------------------------------------------------------------------
@@ -340,8 +475,9 @@ def test_rpm_limiter_waits_for_the_window(fish_env, monkeypatch):
         now.t += s
 
     for _ in range(3):
-        fish_tts._rpm_wait(_sleep, lambda: now.t)
-    assert sum(slept) >= 59
+        ch = fish_tts._take_channel(_sleep, lambda: now.t)
+        fish_tts._channel_gates[ch].release()
+    assert ch == "openrouter" and sum(slept) >= 59
 
 
 # --- anteprima contestuale -------------------------------------------------------------
