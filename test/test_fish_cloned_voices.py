@@ -298,7 +298,7 @@ def test_frontend_anteprima_senza_token_nell_url():
     js = open("static/js/app.js", encoding="utf-8").read()
     i = js.index("function _buildPreviewUrl(")
     corpo = js[i:js.index("\n}\n", i)]
-    assert "encodeURIComponent(_cm?'fish:mine':voice)" in corpo
+    assert "encodeURIComponent(voiceForUrl(voice))" in corpo
     assert "u+='&clone='+encodeURIComponent(_clone.id)" in corpo
 
 

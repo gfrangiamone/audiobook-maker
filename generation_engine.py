@@ -3502,7 +3502,7 @@ def run_optimization(job_id, selected_chapters=None):
             single_file = job.get("opt_single_file", True)
             output_format = job.get("opt_output_format", "m4b")
             podcast_base_url = job.get("opt_podcast_base_url", "")
-            print(f"[{job_id}] Auto-generating after optimization (voice: {voice})")
+            print(f"[{job_id}] Auto-generating after optimization (voice: {_voice_for_log(voice)})")
 
             # Allinea job["voice"] alla voce realmente usata da questo auto-gen
             # (= opt_voice). /api/generate lo fa esplicitamente; questo path lo
@@ -7362,7 +7362,7 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
 
     try:
         job["progress_message"] = "Preparing..."
-        print(f"[{job_id}] Generation started: voice={voice}, rate={rate}, "
+        print(f"[{job_id}] Generation started: voice={_voice_for_log(voice)}, rate={rate}, "
               f"chapters={len(info.chapters)}, single_file={single_file}, "
               f"output_format={output_format}, engine={engine}")
         max_chars = _pick_chunk_max_chars(voice, getattr(info, "language", None) or "")

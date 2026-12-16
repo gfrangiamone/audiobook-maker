@@ -5,7 +5,9 @@ CLAUDE.md §1). Qui vive la definizione unica del prefisso voce PREMIUM
 Gemini e del relativo predicato, prima duplicati in audiobook_app,
 generation_engine e storage_tiering.
 """
+import logging
 import re
+import sys
 
 from env_utils import env_choice, env_str
 
@@ -258,6 +260,71 @@ def voice_for_log(voice):
     campionata (`voxcpm:mine:<token>`) diventa `CLONED_VOICE_LOG_LABEL`,
     ogni altro valore passa invariato (anche non stringhe e payload liberi)."""
     return CLONED_VOICE_LOG_LABEL if is_cloned_voice(voice) else voice
+
+
+# Cartella delle voci campionate nel data dir e prefisso su R2: ogni voce sta
+# in `user_voices/<token>/`, quindi il token compare anche nei percorsi.
+CLONED_VOICES_DIRNAME = "user_voices"
+
+# Il token dentro un testo libero (riga di log, URL, messaggio d'errore):
+# `mine:` seguito da 32 esadecimali, anche con i due punti codificati in un
+# URL (`mine%3A`), oppure la cartella della voce in un percorso o una chiave
+# R2 (`user_voices/<token>`, `user_voices\\<token>` anche dentro un repr).
+_CLONE_TOKEN_IN_TEXT = re.compile(
+    r"(mine(?::|%3[Aa])|" + CLONED_VOICES_DIRNAME + r"[\\/]+)[0-9a-fA-F]{32}")
+REDACTED_CLONE_TOKEN = "***"
+
+
+def redact_clone_tokens(text):
+    """`text` con il token di ogni voce campionata sostituito da
+    `REDACTED_CLONE_TOKEN`: per le righe che non passano da `voice_for_log`
+    (log di accesso con la query string, messaggi gia' composti, errori con
+    il percorso della voce). Non stringhe: invariate."""
+    if not isinstance(text, str) or ("mine" not in text and CLONED_VOICES_DIRNAME not in text):
+        return text
+    return _CLONE_TOKEN_IN_TEXT.sub(lambda m: m.group(1) + REDACTED_CLONE_TOKEN, text)
+
+
+class _RedactingStream:
+    """stdout/stderr che oscura il token prima di scrivere. Tutto il resto
+    (flush, fileno, encoding, buffer...) passa al flusso originale."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, s):
+        self._stream.write(redact_clone_tokens(s))
+        return len(s)
+
+    def writelines(self, lines):
+        for line in lines:
+            self.write(line)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def install_stdio_redaction():
+    """Fa passare stdout e stderr del processo da `redact_clone_tokens`: nel
+    servizio vanno nel journal, e un errore con il percorso della voce o una
+    stampa che non usa `voice_for_log` vi scriverebbe il token. Idempotente."""
+    for name in ("stdout", "stderr"):
+        cur = getattr(sys, name)
+        if cur is not None and not isinstance(cur, _RedactingStream):
+            setattr(sys, name, _RedactingStream(cur))
+
+
+class CloneTokenLogFilter(logging.Filter):
+    """Filtro di logging che oscura il token delle voci campionate nel
+    messaggio gia' formattato (es. il log di accesso di werkzeug, che stampa
+    la query string). Non scarta mai un record."""
+
+    def filter(self, record):
+        msg = record.getMessage()
+        red = redact_clone_tokens(msg)
+        if red != msg:
+            record.msg, record.args = red, ()
+        return True
 
 
 def is_premium_log_voice(voice):

@@ -27,6 +27,8 @@ Come lavorarci:
 | `ABM_DATA_DIR_ALLOW_EMPTY` | vuoto (spento). `1` ammette in produzione una `ABM_DATA_DIR` esistente ma vuota: solo per la prima installazione di un server | `fileio.py` | `data_dir_problem` |
 | `ABM_PORT` | `5601` (porta di bind di `app.run`, utile per affiancare istanze separate sullo stesso host — es. test vs prod) | `audiobook_app.py` | 8341 |
 | `ABM_DEBUG` | `0` (Werkzeug debugger + auto-reload; valori truthy: `1`/`true`/`yes`/`on`). In produzione **deve** restare disattivato | `audiobook_app.py` | 8342 |
+| `voice_utils.REDACTED_CLONE_TOKEN` | `***` (al posto del token di una voce campionata nei log; dal 16/12/2026, v3.225.3). `redact_clone_tokens` lo sostituisce dopo `mine:` / `mine%3A` e dopo `user_voices/` nei percorsi e nelle chiavi R2. Lo applicano il filtro del log di accesso di werkzeug (`CloneTokenLogFilter`, la query string) e, solo nel processo del servizio (`__main__`), stdout e stderr (`install_stdio_redaction`: errori con il percorso della voce, stampe senza `voice_for_log`). Il log di nginx non passa da qui: la SPA non mette piu' il token nei GET (`voiceForUrl` in `app.js`: `optimize_estimate`, `voucher_suggest`, `preview_audio`) | `voice_utils.py` | `redact_clone_tokens` |
+| `voice_utils.CLONED_VOICES_DIRNAME` | `user_voices` (cartella delle voci campionate nel data dir e prefisso su R2; `voice_clone.VOICES_DIRNAME` ne e' l'alias) | `voice_utils.py` | — |
 | `ABM_SMTP_HOST` | `""` (vuoto) | `audiobook_app.py` | 91 |
 | `ABM_SMTP_PORT` | `587` | `audiobook_app.py` | 92 |
 | `ABM_SMTP_USER` | `""` (vuoto) | `audiobook_app.py` | 93 |

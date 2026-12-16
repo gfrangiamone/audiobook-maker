@@ -2278,6 +2278,13 @@ function getCurrentVoiceId(){
   const el=document.getElementById('vv');
   return el?el.value:'';
 }
+// La voce come va in una query string: la voce campionata perde il token,
+// che e' un segreto e nella query finirebbe nei log di accesso (server e
+// nginx). Il prefisso resta (`fish:mine`, `voxcpm:mine`, `voxcpm:batch:mine`)
+// e basta ai GET che leggono la voce: tetto caratteri e servizio del buono.
+function voiceForUrl(v){
+  return String(v||'').replace(/:mine:[^:]+$/,':mine');
+}
 
 // ── Combined cost estimate (debounced + cached) ──
 // Trigger: tab change / model change / ai_opt toggle / chapter selection change.
@@ -2686,7 +2693,7 @@ async function _suggestAccountVoucher(ctx) {
   if (!((typeof _acctLoggedIn === 'function') && _acctLoggedIn())) return;
   const qs = new URLSearchParams({
     purpose: ctx.voucherPurpose || 'gemini',
-    voice: ctx.voucherVoice || '',
+    voice: voiceForUrl(ctx.voucherVoice),
     amount_eur: String(Number(ctx.total) || 0),
   });
   let v = null;
@@ -3309,7 +3316,7 @@ function _buildPreviewUrl(){
   const _cm=/^fish:mine:(.+)$/.exec(voice||'');
   const _clone=_cm?((voices&&voices._mine)||[]).find(m=>(m.voice_id||'').split(':').pop()===_cm[1]):null;
   let u='/api/preview_audio/'+bookData.job_id
-    +'?voice='+encodeURIComponent(_cm?'fish:mine':voice)
+    +'?voice='+encodeURIComponent(voiceForUrl(voice))
     +'&rate='+encodeURIComponent(rate);
   if(_clone)u+='&clone='+encodeURIComponent(_clone.id);
   if(style)u+='&style='+encodeURIComponent(style);
@@ -4447,7 +4454,7 @@ async function startCombinedGeneration(combinedPaymentToken){
       url.searchParams.append('lang',selLang);
       // Passa la voce cosi' il server applica il cap corretto (Gemini ha MAX_GEMINI_TEXT_CHARS piu' restrittivo).
       const _voiceForEst=(typeof getCurrentVoiceId==='function')?getCurrentVoiceId():'';
-      if(_voiceForEst)url.searchParams.append('voice',_voiceForEst);
+      if(_voiceForEst)url.searchParams.append('voice',voiceForUrl(_voiceForEst));
       if(selectedChapters&&selectedChapters.length>0){
         selectedChapters.forEach(idx=>url.searchParams.append('selected_chapters',idx));
       }

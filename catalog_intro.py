@@ -28,7 +28,7 @@ import pocket_tts
 import voxcpm_catalog
 from env_utils import env_str, is_public_https_url
 from fileio import file_sha256, load_json
-from voice_utils import VOXCPM_CATALOG_PREFIX, engine_for_voice
+from voice_utils import VOXCPM_CATALOG_PREFIX, engine_for_voice, voice_for_log
 
 INTRO_RATE = ffmpeg_tools.PCM_SAMPLE_RATE      # i PCM del manifest escono da Gemini
 # Audio del libro su cui si misura la loudness: abbastanza per una misura
@@ -138,7 +138,7 @@ def prepare(voice_id, lang, *, sample_rate, book_parts, work_dir, gemini_accent=
         key = pick(manifest, lang, accento, sesso) if sesso else None
         if key is None:
             print(f"[catalog-intro] nessun inserto per lingua={lang} accento={accento} "
-                  f"sesso={sesso} ({voice_id})", flush=True)
+                  f"sesso={sesso} ({voice_for_log(voice_id)})", flush=True)
             return None
         v = manifest[key][sesso]
         src = os.path.join(d, v["file"])

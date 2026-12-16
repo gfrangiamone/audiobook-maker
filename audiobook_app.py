@@ -299,6 +299,17 @@ class HeartbeatFilter(logging.Filter):
         return "/api/heartbeat" not in msg and "/api/job_status/" not in msg
 
 logging.getLogger("werkzeug").addFilter(HeartbeatFilter())
+# Il log di accesso stampa la query string: un client vecchio (o una pagina
+# rimasta aperta da prima del fix) puo' ancora mandare il token della voce
+# campionata in un GET, e la riga finisce nel journal.
+from voice_utils import CloneTokenLogFilter as _CloneTokenLogFilter  # noqa: E402
+logging.getLogger("werkzeug").addFilter(_CloneTokenLogFilter())
+if __name__ == "__main__":
+    # Processo del servizio: stdout/stderr vanno nel journal, e un errore con
+    # il percorso della voce campionata (`user_voices/<token>`) ci finirebbe
+    # in chiaro. Non nei test, che importano il modulo e catturano i flussi.
+    from voice_utils import install_stdio_redaction as _install_stdio_redaction  # noqa: E402
+    _install_stdio_redaction()
 
 # ----------------------------------------------------------------------
 # APP CONFIG

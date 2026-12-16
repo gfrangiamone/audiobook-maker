@@ -24,7 +24,8 @@ import hmac
 import json
 import os
 from client_identity import email_hash as _ci_email_hash, norm_email as _norm_email
-from voice_utils import VOXCPM_MINE_PREFIX, clone_token as _clone_token, cloned_voice_kind
+from voice_utils import (CLONED_VOICES_DIRNAME, VOXCPM_MINE_PREFIX, clone_token as _clone_token,
+                         cloned_voice_kind)
 from env_utils import env_int as _env_int, env_str
 import re
 import secrets
@@ -44,7 +45,7 @@ VOICE_ID_PREFIX = VOXCPM_MINE_PREFIX
 # con lo stesso nome come prefisso su R2. Ha un nome tutto suo (e non
 # l'ambiguo 'voices') perche' nel data dir ogni altra cartella e' di un job:
 # il cleanup deve poterla riconoscere a colpo sicuro e non toccarla mai.
-VOICES_DIRNAME = "user_voices"
+VOICES_DIRNAME = CLONED_VOICES_DIRNAME
 R2_PREFIX = VOICES_DIRNAME + "/"
 # Il registro sta nella stessa cartella, cosi' `user_voices/` (e il suo
 # specchio su R2) contiene tutto quel che serve a ricostruire le voci.
