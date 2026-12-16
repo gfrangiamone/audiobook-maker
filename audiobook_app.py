@@ -8853,7 +8853,8 @@ def _set_client_cookie(response):
 # ----------------------------------------------------------------------
 
 # Regole di cancellazione:
-# 1. Browser chiuso senza email registrata  →  cancella (heartbeat perso per 60s)
+# 1. Browser chiuso senza email registrata  →  cancella (heartbeat perso per 60s;
+#    libro finito e mai scaricato: cleanup.CLEANUP_DONE_UNCLAIMED_SEC, 12 h)
 # 2. Utente scarica direttamente dall'UI web  →  cancella subito dopo download
 # 3. Email di notifica inviata  →  mantieni 24h dall'invio, poi cancella
 # 4. Job in errore o cancellato  →  cancella subito

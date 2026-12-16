@@ -131,6 +131,15 @@ def _try_send_voxcpm_digest(*a, **k):
 
 CLEANUP_GRACE_AFTER_DOWNLOAD_SEC = 5 * 60  # 5 min grazia dopo download diretto
 CLEANUP_HEARTBEAT_TIMEOUT_SEC = 60          # heartbeat perso per 60s = browser chiuso
+# Libro finito, mai scaricato e senza email. Dopo il COMPLETE lo stream SSE si
+# chiude e il job resta vivo solo col beacon della pagina ogni 10 s, che una
+# scheda in secondo piano rallenta a uno al minuto (Chrome) o ferma del tutto
+# (mobile): con i 60 s della generazione il libro spariva un minuto dopo la
+# fine con la pagina ancora aperta (16/12/2026: 9 h 45 min di audio cancellati
+# dopo 63 s di silenzio). Chiudere la scheda a libro finito non manda nessun
+# cancel, quindi questa e' l'unica uscita del ramo: dodici ore lasciano il
+# tempo di tornare sulla pagina e scaricarlo.
+CLEANUP_DONE_UNCLAIMED_SEC = 12 * 60 * 60
 CLEANUP_INTERVAL_SEC = 60                   # check every 60 seconds
 CLEANUP_ORPHAN_DIR_AGE_SEC = 2 * 60 * 60   # cartelle orfane > 2h vengono rimosse
 # Finestra in cui il purge per heartbeat perso resta sospeso perche' il job e'
@@ -1645,7 +1654,7 @@ def _cleanup_loop():
                             to_remove.append((jid, f"downloaded {int(now - dl_at)}s ago"))
                         continue
 
-                    if last_poll and (now - last_poll) > CLEANUP_HEARTBEAT_TIMEOUT_SEC:
+                    if last_poll and (now - last_poll) > CLEANUP_DONE_UNCLAIMED_SEC:
                         to_remove.append((jid, f"abandoned (heartbeat lost {int(now - last_poll)}s)"))
                         continue
 

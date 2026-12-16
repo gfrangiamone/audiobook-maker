@@ -621,6 +621,7 @@ I quattro numeri del digest — necessari, riusciti, falliti, non tentati — si
 |-----------|--------|------|------|
 | `CLEANUP_GRACE_AFTER_DOWNLOAD_SEC` | `300` (5 min dopo download diretto) | `audiobook_app.py` | 3898 |
 | `CLEANUP_HEARTBEAT_TIMEOUT_SEC` | `60` (heartbeat perso = browser chiuso) | `audiobook_app.py` | 3899 |
+| `CLEANUP_DONE_UNCLAIMED_SEC` | `43200` (12 ore di silenzio della pagina prima di togliere un libro finito, mai scaricato e senza email; fino a v3.225.1 valeva `CLEANUP_HEARTBEAT_TIMEOUT_SEC`. A libro finito lo stream SSE si chiude e resta solo il beacon ogni 10 s, che una scheda in secondo piano rallenta a uno al minuto: il 16/12/2026 il cleanup ha cancellato 9 h 45 min di audio dopo 63 s di silenzio, con la pagina aperta. Chiudere la scheda a libro finito non manda cancel, quindi e' l'unica uscita del ramo) | `cleanup.py` | 142 |
 | `CLEANUP_INTERVAL_SEC` | `60` (check ogni 60 secondi) | `audiobook_app.py` | 3900 |
 | `CLEANUP_ORPHAN_DIR_AGE_SEC` | `7200` (2 ore, cartelle orfane rimosse) | `audiobook_app.py` | 3901 |
 | `_RESERVED_DATA_DIRS` | `user_voices`, `voices`, `accounts`, `logs`, `user_archive`, `modelscope` (piu' la cartella di `ABM_ACTIVITY_LOG_DIR` se sta nel data dir): mai job dir, ne' su disco ne' sul cold. Le cartelle che iniziano con `_` sono escluse a prescindere | `cleanup.py` | 162 |
@@ -631,7 +632,7 @@ I quattro numeri del digest — necessari, riusciti, falliti, non tentati — si
 - `optimizing` → cancellato se heartbeat perso per >60s (senza email) / tenuto in vita in batch (con email)
 - `optimized` → **retention per-job dal `opt_completed_at`**: `EMAIL_FILE_RETENTION_SEC` (default 18h, `ABM_JOB_RETENTION_SEC`) per voci standard, `GEMINI_FILE_RETENTION_SEC` (default 48h, `ABM_GEMINI_JOB_RETENTION_SEC`) quando `job["voice"]` è PREMIUM (Gemini, Speechify, VoxCPM). Selezione via `_retention_for_job(job)`. Indipendente dalla presenza di email registrata e dallo stato del browser. Garantisce che il bottone "Scarica progetto ottimizzato (.abm)" nell'UI continui a funzionare per il periodo configurato dalla fine dell'ottimizzazione AI, allineando lo scenario interactive a quello batch-email.
 - `generating` → tenuto in vita se email registrata; heartbeat timeout 60s altrimenti
-- `done` → 5 min dopo download diretto / `EMAIL_FILE_RETENTION_SEC` dall'invio email / 60s di heartbeat perso senza download
+- `done` → 5 min dopo download diretto / `EMAIL_FILE_RETENTION_SEC` dall'invio email / `CLEANUP_DONE_UNCLAIMED_SEC` (12 h) di heartbeat perso senza download
 - `error` → 2 min di grazia per leggere il messaggio
 
 ### 3.7 SEO e template

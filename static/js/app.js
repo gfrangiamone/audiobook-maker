@@ -5293,7 +5293,8 @@ function _bindTransferButtonForMobile(boxId, token){
     // beforeunload -> /api/cancel, che uccide il job appena trasferito nella
     // race col claim dell'app (email_registered non ancora impostato). Questo
     // flag sopprime quel cancel; se il transfer fallisce (app assente) il job
-    // viene comunque ripulito dall'heartbeat-timeout server (60s).
+    // viene comunque ripulito dall'heartbeat-timeout server (60 s in
+    // generazione, cleanup.CLEANUP_DONE_UNCLAIMED_SEC a libro finito).
     window._transferInitiated = true;
     window.location.href = url;
   };
