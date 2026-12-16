@@ -16,6 +16,7 @@ import recovery
 import storage_backend
 import voice_clone as vc
 import voice_utils as vu
+import voxcpm_catalog
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "voxcpm_catalog")
 SR = fish_tts.SAMPLE_RATE
@@ -43,6 +44,7 @@ def ambiente(tmp_path, monkeypatch):
                  "ABM_VOICE_CLONE_ENABLED", "ABM_FISH_PREVIEW_CAP"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(fish_tts, "voices", lambda: [_cat_rec()])
+    voxcpm_catalog.invalidate_cache()
     community_store.init(tmp_path)
     vc.init(tmp_path)
     monkeypatch.setattr(storage_backend, "is_enabled", lambda: False)
@@ -51,6 +53,7 @@ def ambiente(tmp_path, monkeypatch):
     yield
     fish_tts._reset_for_test()
     audiobook_app._invalidate_voices_cache()
+    voxcpm_catalog.invalidate_cache()
 
 
 def _ready(tmp_path, cid="cid-uno"):
