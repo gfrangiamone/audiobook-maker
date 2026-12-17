@@ -331,11 +331,12 @@ def _plan_chunks(info, max_chars=CHUNK_MAX_CHARS, max_bytes=None,
     """
     plan = []
     for ch in info.chapters:
+        lang = getattr(info, "language", "")
         clean_text = prepare_tts_text(ch.text, strip_round=strip_round,
-                                      strip_square=strip_square)
+                                      strip_square=strip_square, lang=lang)
         # Solo il testo letto dal TTS viene normalizzato: ch.title resta intatto
         # nel piano, e` il titolo che finisce nei metadati/capitoli del file.
-        full_text = spoken_title_prefix(ch, clean_text) + clean_text
+        full_text = spoken_title_prefix(ch, clean_text, lang) + clean_text
         # Ultimo ritocco a testo ancora intero: dopo la spezzatura la fine del
         # chunk e` un confine finto e le regole di punteggiatura che guardano
         # il seguito sbaglierebbero verdetto (vedi _pick_pre_split).

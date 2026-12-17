@@ -344,13 +344,20 @@ def _expand_degree_sign(text, code):
     return _DEGREE_SIGN_RE.sub(_word, text)
 
 
+def _book_lang(lang):
+    """Codice a due lettere dalla lingua dei metadati del libro ("pt-BR",
+    "it_IT", "ita" -> "pt", "it", "it"); "" se assente."""
+    code = i18n.norm_lang(str(lang or "").replace("_", "-"))
+    return _ISO639_2.get(code, code)
+
+
 def expand_abbreviations(text, lang=None):
     """Espande le abbreviazioni della lingua del libro perche' il TTS le legga
     per esteso ("ecc." -> "eccetera"), e il segno "°" (_expand_degree_sign).
     `lang` e' il codice dei metadati ("es", "pt-BR", "ita"); vuoto o senza
     tabella: testo invariato. Usata da EPUB/PDF (clean_text_for_tts) e, da
     F1b, anche da TXT e ABM (plain_parsers)."""
-    code = i18n.norm_lang(str(lang or "").replace("_", "-"))
+    code = _book_lang(lang)
     text = _expand_degree_sign(text, code)
     for rule, expansion in _ABBR_RULES_BY_LANG.get(code, ()):
         text = rule.sub(expansion, text)
@@ -509,17 +516,33 @@ def _strip_parenthetical(text, strip_round=True, strip_square=True, flatten=True
 # anche la stringa vuota, i chiamanti devono escluderla.
 _ROMAN_RE = re.compile(r'^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$')
 
+# Parole di numerazione delle lingue che leggono il numero come ordinale
+# («Capitolo quarto», «Parte segunda»), col genere che l'ordinale concorda
+# (vedi `_roman_numbering_to_spoken`).
+_NUMBERING_GENDER = {
+    "it": {"capitolo": "m", "cap": "m", "parte": "f", "libro": "m", "tomo": "m",
+           "volume": "m", "vol": "m", "sezione": "f", "atto": "m", "scena": "f",
+           "canto": "m", "appendice": "f"},
+    "es": {"capítulo": "m", "capitulo": "m", "cap": "m", "parte": "f", "libro": "m",
+           "tomo": "m", "volumen": "m", "sección": "f", "seccion": "f", "acto": "m",
+           "escena": "f", "canto": "m"},
+    "pt": {"capítulo": "m", "capitulo": "m", "cap": "m", "parte": "f", "livro": "m",
+           "tomo": "m", "volume": "m", "secção": "f", "seção": "f", "ato": "m",
+           "acto": "m", "canto": "m"},
+    # Niente "cena" (scena in portoghese): in italiano e' la cena, e
+    # «LA CENA DI NATALE» diventerebbe «La cena DI natale».
+}
+
 # Parole che introducono una numerazione: solo dopo una di queste un token
 # romano corto (I, V, XI...) viene letto come numero e non come parola.
 _NUMBERING_WORDS = frozenset((
-    "capitolo", "capitoli", "cap", "parte", "libro", "tomo", "volume", "vol",
-    "sezione", "atto", "scena", "canto", "appendice",
-    "chapter", "part", "book", "act", "scene", "section", "appendix",
-    "capitulo", "capítulo", "seccion", "sección", "acto", "escena",
+    "capitolo", "capitoli",
+    "chapter", "part", "book", "act", "scene", "section", "appendix", "volume",
     "kapitel", "teil", "buch", "abschnitt", "akt", "szene",
-    "chapitre", "partie", "livre", "acte", "scène",
+    "chapitre", "partie", "livre", "acte", "scène", "tome",
     "hoofdstuk", "deel", "boek",
-))
+    "rozdział", "część", "księga", "глава", "часть", "книга", "том",
+)) | frozenset(w for words in _NUMBERING_GENDER.values() for w in words)
 
 _SENT_END_CHARS = '.!?…'
 
@@ -684,24 +707,103 @@ def _roman_value(roman):
     return total
 
 
-def _roman_numbering_to_arabic(text):
-    """«Capítulo XXIX» -> «Capítulo 29»: i numeri romani di numerazione in
-    cifre arabe, che ogni voce legge giuste.
+# Fin dove l'ordinale a parole e' la lettura naturale di un titolo: lo
+# spagnolo e il portoghese passano al cardinale dopo il 10 («capítulo once»),
+# l'italiano regge l'ordinale fino al 20 («capitolo ventesimo»). Le altre
+# lingue leggono il cardinale («Chapter four», «Chapitre quatre», «Kapitel
+# vier»): per loro il numero resta in cifre.
+_TITLE_ORDINAL_MAX = {"it": 20, "es": 10, "pt": 10}
+_ORDINALS_IT_11_20 = (
+    "undicesimo", "dodicesimo", "tredicesimo", "quattordicesimo", "quindicesimo",
+    "sedicesimo", "diciassettesimo", "diciottesimo", "diciannovesimo", "ventesimo")
+
+
+def _title_ordinal(n, code, gender):
+    """Ordinale a parole di `n` nella lingua `code`, maschile o femminile
+    («quarto», «seconda»); None oltre `_TITLE_ORDINAL_MAX`. Tutti i maschili
+    finiscono in -o e il femminile e' in -a."""
+    if not 1 <= n <= _TITLE_ORDINAL_MAX.get(code, 0):
+        return None
+    word = (ORDINAL_WORDS[code] + (_ORDINALS_IT_11_20 if code == "it" else ()))[n - 1]
+    return word[:-1] + "a" if gender == "f" else word
+
+
+# Ordinale a parole -> cifra, in tutte le lingue e i generi di
+# `_TITLE_ORDINAL_MAX`: il confronto titolo/testo (`_title_already_in_text`)
+# deve riconoscere «Parte seconda» come «Parte II».
+_TITLE_ORDINAL_VALUES = {
+    _title_ordinal(n, code, g): n
+    for code, top in _TITLE_ORDINAL_MAX.items()
+    for n in range(1, top + 1) for g in "mf"}
+_ORDINAL_AFTER_NUMBERING_RE = re.compile(
+    r"\b(" + "|".join(sorted((re.escape(w) for w in _NUMBERING_WORDS),
+                             key=len, reverse=True))
+    + r")(\.?[^\S\n]+)(\w+)\b", re.IGNORECASE)
+
+
+def _ordinal_numbering_to_digits(text):
+    """«Parte seconda» -> «Parte 2»: l'inverso degli ordinali di
+    `_roman_numbering_to_spoken`, solo per confrontare."""
+    def _sub(m):
+        n = _TITLE_ORDINAL_VALUES.get(m.group(3).lower())
+        return f"{m.group(1)}{m.group(2)}{n}" if n else m.group(0)
+    return _ORDINAL_AFTER_NUMBERING_RE.sub(_sub, text) if text else text
+
+
+def _roman_numbering_to_spoken(text, lang=None):
+    """«Capitolo IV» -> «Capitolo quarto», «Capítulo XXIX» -> «Capítulo 29»:
+    i numeri romani di numerazione nella forma che le voci leggono giusta.
 
     Il 12/12/2026 (i68jkSGMMuoW8QQMZSGYEQ, «Tiempo de castigo») la voce
     standard spagnola ha letto «Capítulo XXIX» come «capítulo seis», «XXX»
     come «besos» e «XXXI» a caso; «Capítulo 29/30/31» li legge giusti.
     Solo dopo una parola di numerazione (`_NUMBERING_WORDS`) e col numerale
-    maiuscolo e in forma valida: un romano isolato puo' essere una parola."""
+    maiuscolo e in forma valida: un romano isolato puo' essere una parola.
+
+    Ordinale a parole quando la parola di numerazione e' della lingua del
+    libro (`lang`) e la lingua lo legge cosi' (`_NUMBERING_GENDER`,
+    `_TITLE_ORDINAL_MAX`), concordato nel genere: «Parte II» -> «Parte
+    seconda», «Libro II» -> «Libro secondo». Altrimenti cifre arabe: senza
+    lingua, nelle lingue col cardinale, oltre la soglia, e per una parola di
+    un'altra lingua (libro tradotto: «Chapter IV» in un libro «it»)."""
     if not text:
         return text
+    genders = _NUMBERING_GENDER.get(_book_lang(lang), {})
 
     def _sub(m):
         roman = m.group(3)
         if roman != roman.upper() or not _is_roman_numeral(roman):
             return m.group(0)
-        return f"{m.group(1)}{m.group(2)}{_roman_value(roman)}"
+        n = _roman_value(roman)
+        gender = genders.get(m.group(1).lower())
+        spoken = gender and _title_ordinal(n, _book_lang(lang), gender)
+        return f"{m.group(1)}{m.group(2)}{spoken or n}"
     return _ROMAN_AFTER_NUMBERING_RE.sub(_sub, text)
+
+
+# Romano da solo in testa al capitolo o al titolo, senza parola di
+# numerazione: «XXXI», «XXVII. Joseph Rouletabille», «IV — Il ritorno». Da
+# solo sulla riga, o seguito da «.»/«:» e da uno spazio, o da un trattino fra
+# spazi: «I was», «I—no», «I'm» non passano. Cifre e non ordinale: non si sa
+# se sia un capitolo, una parte o una lettera.
+_LEADING_ROMAN_RE = re.compile(
+    r"\A(\s*)([MDCLXVI]+)(?=[^\S\n]*(?:\n|\Z)|[.:](?:\s|\Z)|[^\S\n]+[—–-][^\S\n])")
+# Oltre questo valore un romano isolato e' piu' spesso una parola o una
+# sigla («MIX», «MC», «DC») che il numero di un capitolo.
+_LEADING_ROMAN_MAX = 300
+
+
+def _leading_roman_to_arabic(text):
+    """«XXXI\\n\\nEra sabato» -> «31\\n\\nEra sabato»: il romano isolato che
+    apre il testo (`_LEADING_ROMAN_RE`). Solo all'inizio: in mezzo al testo
+    un romano senza parola di numerazione puo' essere qualunque cosa."""
+    m = _LEADING_ROMAN_RE.match(text or "")
+    if not m or not _is_roman_numeral(m.group(2)):
+        return text
+    n = _roman_value(m.group(2))
+    if n > _LEADING_ROMAN_MAX:
+        return text
+    return f"{m.group(1)}{n}{text[m.end():]}"
 
 
 def _normalize_shouting(text):
@@ -757,7 +859,7 @@ def _ensure_heading_pause(text):
     return "\n".join(result)
 
 
-def prepare_tts_text(text, strip_round=True, strip_square=True, flatten=True):
+def prepare_tts_text(text, strip_round=True, strip_square=True, flatten=True, lang=None):
     """Catena unica di preparazione del testo prima del TTS.
 
     L'ordine e` obbligato: `_normalize_shouting` e `_ensure_heading_pause`
@@ -772,11 +874,15 @@ def prepare_tts_text(text, strip_round=True, strip_square=True, flatten=True):
         testo che va al motore. False conserva gli a-capo per chi il testo lo
         deve mostrare — lo snapshot .abm — dove l'appiattimento sarebbe solo
         una perdita di leggibilita`: le parole sono comunque le stesse.
+    lang: lingua del libro (`info.language`), per i numeri romani dei titoli
+        letti come ordinali («Capitolo quarto», `_roman_numbering_to_spoken`).
+        Senza: cifre arabe.
     """
     prepared = _strip_parenthetical(text, strip_round=strip_round,
                                     strip_square=strip_square, flatten=False)
     prepared = _normalize_shouting(prepared)
-    prepared = _roman_numbering_to_arabic(prepared)
+    prepared = _leading_roman_to_arabic(prepared)
+    prepared = _roman_numbering_to_spoken(prepared, lang)
     prepared = _ensure_heading_pause(prepared)
     return _flatten_ws(prepared) if flatten else prepared.strip()
 
@@ -806,10 +912,11 @@ def _title_already_in_text(title, text, lookahead_chars=300):
     """
     if not title or not text:
         return False
-    # Stesso verdetto col testo preparato (romani gia' in cifre) e con quello
-    # grezzo della stima.
-    title = _roman_numbering_to_arabic(title)
-    text = _roman_numbering_to_arabic(text[:lookahead_chars])
+    # Stesso verdetto col testo preparato (romani gia' in cifre o in ordinali)
+    # e con quello grezzo della stima.
+    title = _ordinal_numbering_to_digits(_roman_numbering_to_spoken(title))
+    text = _ordinal_numbering_to_digits(
+        _roman_numbering_to_spoken(text[:lookahead_chars]))
     norm_title = _normalize_for_title_match(title)
     # Rimuovi prefisso numerico tipo "003 ", "01 ", "chapter 3 ", "capitolo 4 "
     tokens = norm_title.split()
@@ -912,7 +1019,7 @@ def uzbek_cyrillic_to_latin(text):
     return "".join(out)
 
 
-def spoken_title_prefix(ch, text):
+def spoken_title_prefix(ch, text, lang=None):
     """Il titolo che il TTS legge in testa al capitolo, separatore compreso.
 
     "" quando il titolo non si legge. E' la sola fonte di questa regola: la
@@ -923,9 +1030,11 @@ def spoken_title_prefix(ch, text):
     `text` e' il corpo con cui confrontare il titolo: nel piano quello gia'
     preparato per il TTS, nella stima quello grezzo (il confronto normalizza
     diacritici e punteggiatura, la differenza non sposta il verdetto).
+    `lang`: lingua del libro, come in `prepare_tts_text`; la stima la omette
+    («Capitolo 4» invece di «Capitolo quarto»: pochi caratteri per titolo).
     """
-    title = _roman_numbering_to_arabic(
-        _normalize_shouting((getattr(ch, "title", "") or "").strip()))
+    title = _roman_numbering_to_spoken(_leading_roman_to_arabic(
+        _normalize_shouting((getattr(ch, "title", "") or "").strip())), lang)
     # Titolo sintetico (placeholder "Section N" generato dal parser per uno
     # spine item senza titolo reale, es. front-matter): NON leggerlo, non e'
     # un titolo del libro. Altrimenti dedup heading: se il titolo compare

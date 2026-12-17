@@ -1496,7 +1496,8 @@ def _generate_optimized_abm(job_id):
                 # i paragrafi restano. Le parole sono comunque quelle del TTS.
                 # (Il placeholder di leak resta fuori: vive tra parentesi quadre
                 # e lo stripping lo cancellerebbe.)
-                ch_text_safe = prepare_tts_text(ch_text_safe, **paren, flatten=False)
+                ch_text_safe = prepare_tts_text(ch_text_safe, **paren, flatten=False,
+                                                lang=getattr(info, "language", ""))
 
             zf.writestr(f"chapters/{ch_filename}", ch_text_safe)
             entry = {

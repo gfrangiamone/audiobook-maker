@@ -320,7 +320,7 @@ def test_preview_audio_gets_same_normalization_as_generation(preview_client,
 # 12/12/2026, «Tiempo de castigo»: la voce standard spagnola leggeva
 # «Capítulo XXIX» come «capítulo seis» e «XXX» come «besos».
 
-from text_reflow import (_roman_numbering_to_arabic, prepare_tts_text,
+from text_reflow import (_roman_numbering_to_spoken, prepare_tts_text,
                          spoken_title_prefix, _title_already_in_text)
 
 
@@ -335,7 +335,7 @@ from text_reflow import (_roman_numbering_to_arabic, prepare_tts_text,
     ("Cap. IX", "Cap. 9"),
 ])
 def test_romani_di_numerazione_in_cifre(src, atteso):
-    assert _roman_numbering_to_arabic(src) == atteso
+    assert _roman_numbering_to_spoken(src) == atteso
 
 
 @pytest.mark.parametrize("src", [
@@ -347,7 +347,7 @@ def test_romani_di_numerazione_in_cifre(src, atteso):
     "XXIX.",                      # romano isolato
 ])
 def test_romani_lasciati_stare(src):
-    assert _roman_numbering_to_arabic(src) == src
+    assert _roman_numbering_to_spoken(src) == src
 
 
 def test_prepare_tts_text_converte_il_titolo_urlato_nel_corpo():
@@ -361,3 +361,88 @@ def test_titolo_parlato_in_cifre_e_dedup_col_testo_grezzo():
     # Stima (testo grezzo, romano) e piano (testo preparato, cifre): stesso verdetto.
     assert _title_already_in_text("Capítulo XXIX", "CAPÍTULO XXIX\n\nTexto.")
     assert _title_already_in_text("Capítulo XXIX", "Capítulo 29.\n\nTexto.")
+
+
+# --- Romani dei titoli come ordinali nella lingua del libro ----------------
+
+from text_reflow import _leading_roman_to_arabic
+
+
+@pytest.mark.parametrize("src, lang, atteso", [
+    ("Capitolo IV", "it", "Capitolo quarto"),
+    ("Parte II.", "it", "Parte seconda."),
+    ("Libro II:", "it-IT", "Libro secondo:"),
+    ("Scena I", "ita", "Scena prima"),
+    ("Capitolo XX", "it", "Capitolo ventesimo"),
+    ("Capitolo XXI", "it", "Capitolo 21"),            # oltre il 20: cifre
+    ("Capítulo IV", "es", "Capítulo cuarto"),
+    ("Parte III", "es", "Parte tercera"),
+    ("Capítulo XI", "es", "Capítulo 11"),             # oltre il 10: cardinale
+    ("Parte II", "pt-BR", "Parte segunda"),
+    ("Livro III", "pt", "Livro terceiro"),
+    ("Chapter IV", "en", "Chapter 4"),                # inglese: cardinale
+    ("Chapitre II", "fr", "Chapitre 2"),
+    ("Kapitel II", "de", "Kapitel 2"),
+    ("Chapter IV", "it", "Chapter 4"),                # parola di un'altra lingua
+    ("Capítulo IV", "it", "Capítulo 4"),
+    ("Capitolo IV", None, "Capitolo 4"),              # lingua ignota
+    ("Rozdział III.", "pl", "Rozdział 3."),
+])
+def test_romani_di_numerazione_ordinali(src, lang, atteso):
+    assert _roman_numbering_to_spoken(src, lang) == atteso
+
+
+@pytest.mark.parametrize("src, atteso", [
+    ("XXXI\n\nEra sabato.", "31\n\nEra sabato."),
+    ("XXVII. Joseph Rouletabille", "27. Joseph Rouletabille"),
+    ("IV — Il ritorno", "4 — Il ritorno"),
+    ("  IX:\nTesto", "  9:\nTesto"),
+    ("XL", "40"),
+])
+def test_romano_isolato_in_testa(src, atteso):
+    assert _leading_roman_to_arabic(src) == atteso
+
+
+@pytest.mark.parametrize("src", [
+    "I was born in York.",
+    "I—no, I said.",
+    "I'm here.",
+    "VI erano molti.",
+    "Era il secolo XIX.",       # non in testa
+    "MIX\n\nTesto.",            # oltre la soglia: parola o sigla
+    "IIII\n\nTesto.",           # forma non valida
+    "Il capitolo.",
+])
+def test_romano_isolato_lasciato_stare(src):
+    assert _leading_roman_to_arabic(src) == src
+
+
+def test_prepare_tts_text_ordinale_e_romano_isolato():
+    assert prepare_tts_text("CAPITOLO IV\n\nEra sera.", lang="it").startswith(
+        "Capitolo quarto.")
+    assert prepare_tts_text("XXXI\n\nEra sera.", lang="it").startswith("31. Era sera.")
+    # In mezzo al testo il romano isolato resta.
+    assert "secolo XIX" in prepare_tts_text("Era sera.\n\nNel secolo XIX.", lang="it")
+
+
+def test_titolo_parlato_ordinale_e_dedup():
+    ch = _FakeCh(4, "Parte II", "Era sera.")
+    assert spoken_title_prefix(ch, ch.text, "it") == "Parte seconda.\n\n"
+    assert spoken_title_prefix(ch, ch.text) == "Parte 2.\n\n"
+    ch = _FakeCh(4, "XXVII. Joseph Rouletabille", "Era sera.")
+    assert spoken_title_prefix(ch, ch.text, "fr") == "27. Joseph Rouletabille.\n\n"
+    # Testo preparato (ordinale) e titolo grezzo (romano): titolo gia' letto.
+    ch = _FakeCh(4, "Parte II: il ritorno", "PARTE II: IL RITORNO\n\nEra sera.")
+    clean = prepare_tts_text(ch.text, lang="it")
+    assert clean.startswith("Parte seconda: il ritorno")
+    assert spoken_title_prefix(ch, clean, "it") == ""
+    assert _title_already_in_text("Parte II: il ritorno", "Parte seconda: il ritorno. Era")
+
+
+def test_piano_usa_la_lingua_del_libro():
+    from tts_split import _plan_chunks
+    info = _FakeInfo([_FakeCh(0, "Capitolo III", "Era sera.")])
+    info.language = "it"
+    assert _joined(_plan_chunks(info)).startswith("Capitolo terzo.")
+    info.language = "en"
+    assert _joined(_plan_chunks(info)).startswith("Capitolo 3.")

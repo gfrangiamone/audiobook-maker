@@ -4248,6 +4248,7 @@ def api_preview_audio(job_id):
                     _pv_text(target),
                     strip_round=not read_round_parens,
                     strip_square=not read_square_brackets,
+                    lang=getattr(info_pv, "language", ""),
                 )
                 # Tronca tra 400 e 600 char a fine frase (riallinea a _trim_preview).
                 if len(raw) > 600:
@@ -4273,6 +4274,7 @@ def api_preview_audio(job_id):
         preview_text,
         strip_round=not read_round_parens,
         strip_square=not read_square_brackets,
+        lang=getattr((jobs.get(job_id) or {}).get("info"), "language", ""),
     )
     preview_text = _prepared or preview_text
 
