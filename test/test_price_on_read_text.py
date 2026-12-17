@@ -64,8 +64,8 @@ def test_lo_strip_della_voce_e_drop_piu_spazi(txt, flags):
 
 
 def test_paren_strip_flags():
-    # Default dal 03/12/2026: tonde lette, quadre tolte.
-    default = {"strip_round": False, "strip_square": True}
+    # Default dal 17/12/2026: tonde e quadre tolte (dal 03/12 le tonde si leggevano).
+    default = {"strip_round": True, "strip_square": True}
     assert paren_strip_flags(None) == default and paren_strip_flags({}) == default
     assert paren_strip_flags({"read_round_parens": "0"}) == {"strip_round": True, "strip_square": True}
     assert paren_strip_flags({"read_round_parens": "false", "read_square_brackets": "1"}) == {
@@ -139,8 +139,8 @@ def test_firma_invariata_col_default_diversa_se_si_leggono_le_parentesi():
     assert base == "gemini:flash31:Zephyr|0,1|+0%|it|1"
     assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True,
                paren=paren_strip_flags({"read_round_parens": False})) == base
-    # senza scelte esplicite valgono i default: tonde lette
-    assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True, paren=paren_strip_flags({})) == base + "|read=r"
+    # senza scelte esplicite valgono i default: tonde e quadre tolte
+    assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True, paren=paren_strip_flags({})) == base
     assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True,
                paren=paren_strip_flags({"read_round_parens": True})) == base + "|read=r"
     assert sig(GEMINI_VOICE, [0, 1], "+0%", "it", True,

@@ -443,9 +443,11 @@ def drop_parenthetical(text, strip_round=True, strip_square=True):
 
 
 # Default delle scelte sulle parentesi quando il client non le manda (app
-# mobile, API dirette). Dal 03/12/2026 le tonde si leggono, come nel sito; le
-# quadre restano escluse (di solito note e rimandi).
-READ_ROUND_PARENS_DEFAULT = True
+# mobile, API dirette), uguali alla casella del sito. Dal 17/12/2026 si
+# escludono sia le tonde sia le quadre (dal 03/12 le tonde si leggevano); un
+# passaggio lungo tra parentesi si legge comunque (guardia in
+# `drop_parenthetical`, `ABM_PAREN_STRIP_MAX_CHARS`).
+READ_ROUND_PARENS_DEFAULT = False
 READ_SQUARE_BRACKETS_DEFAULT = False
 
 _FALSE_STRINGS = {"0", "false", "no", "off", ""}

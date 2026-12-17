@@ -9,7 +9,7 @@ Testi sintetici: nessun libro reale.
 """
 import pytest
 
-from text_reflow import _strip_parenthetical, prepare_tts_text
+from text_reflow import _strip_parenthetical, paren_strip_flags, prepare_tts_text
 from tts_split import CHUNK_MAX_CHARS, _plan_chunks
 
 
@@ -33,6 +33,21 @@ def soglia_di_default(monkeypatch):
 def _filler(n_par, tag):
     sent = f"Die Geschichte {tag} geht weiter und niemand weiss warum. "
     return "\n\n".join(f"Absatz {tag}{i}. " + sent * 4 for i in range(n_par))
+
+
+# ── default senza scelta del client (17/12/2026: tonde e quadre tolte) ──
+
+def test_default_toglie_gli_incisi_brevi_e_legge_i_passaggi_lunghi():
+    flags = paren_strip_flags({})
+    assert flags == {"strip_round": True, "strip_square": True}
+    lungo = "La storia continua e nessuno sa perche'. " * 12  # ~490 caratteri
+    txt = (f"Marco (che era stanco) entro' [nota 3] in casa. Disse ({lungo.strip()}) "
+           f"e usci' [{lungo.strip()}]. Poi (prima riga\n\nseconda riga) fine.")
+    out = _strip_parenthetical(txt, **flags)
+    assert "stanco" not in out and "nota 3" not in out
+    # oltre la soglia (400) o con una riga vuota dentro: letto, parentesi comprese
+    assert out.count("La storia continua") == 24
+    assert "(prima riga seconda riga)" in out
 
 
 # ── le due forme reali ──

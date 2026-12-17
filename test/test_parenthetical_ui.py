@@ -78,9 +78,9 @@ def test_i18n_keys_all_langs():
     assert not missing, f"missing i18n keys: {missing}"
 
 
-def test_default_tonde_lette_quadre_escluse_e_riepilogo_visibile():
+def test_default_tonde_e_quadre_escluse_e_riepilogo_visibile():
     """03/12/2026 (ticket Finding River): box chiuso ma con le scelte in vista
-    nel titolo; tonde lette di default, quadre escluse."""
+    nel titolo. Dal 17/12/2026 tonde e quadre escluse di default."""
     assert re.search(r'<details class="adv-options" id="advOptions">', HEAD)
     assert 'id="advParenState"' in HEAD
     assert "function _renderParenState" in APP
@@ -88,9 +88,9 @@ def test_default_tonde_lette_quadre_escluse_e_riepilogo_visibile():
     assert "addEventListener('change',_renderParenState)" in APP
     m = re.search(r"function applyI18n\(\)\{(.*?)\n\}", APP, re.S)
     assert "_renderParenState()" in m.group(1)
-    assert re.search(r'<input type="checkbox" id="readRoundParens" checked>', HEAD)
-    sq = re.search(r'<input type="checkbox" id="readSquareBrackets"[^>]*>', HEAD).group(0)
-    assert "checked" not in sq
+    for box in ("readRoundParens", "readSquareBrackets"):
+        tag = re.search(rf'<input type="checkbox" id="{box}"[^>]*>', HEAD).group(0)
+        assert "checked" not in tag, box
 
 
 def test_il_suggerimento_spiega_i_due_default():
