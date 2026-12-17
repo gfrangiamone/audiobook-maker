@@ -1256,7 +1256,7 @@ Motore a chunk diretto come Speechify e Pocket. Oggi passa da OpenRouter (`POST 
 | Variabile | Descrizione | Default | File |
 |---|---|---|---|
 | `ABM_FISH_BACKEND` | Canali della sintesi, elenco separato da virgole fra `openrouter` e `fish` (API diretta), in ordine di preferenza a parita' di carico; nomi ignoti scartati, `openrouter` se non ne resta nessuno. Esempio catalogo: `openrouter,fish`. | `openrouter` | `fish_tts.py` `backends()` |
-| `ABM_FISH_API_KEY` | Chiave dell'API diretta di Fish Audio (canale `fish`). Mai nei messaggi d'errore. | — | `fish_tts.py` `_call_direct()` |
+| `ABM_FISH_API_KEY` | Chiavi dell'API diretta di Fish Audio, separate da virgola (una per account): la prima è il canale `fish`, le altre `fish2`, `fish3`…, ciascuno coi suoi `ABM_FISH_DIRECT_CONCURRENCY` posti e la sua quota. `fish` in `ABM_FISH_BACKEND` le include tutte. Mai nei messaggi d'errore. | — | `fish_tts.py` `_direct_keys()`, `_call_direct()` |
 | `ABM_FISH_DIRECT_MODEL` | Modello dell'API diretta (header `model`). Con `-free` in coda costo zero; `s3-pro` e' a credito (15 $ per milione di byte). | `s3-pro-free` | `fish_tts.py` `direct_model()` |
 | `ABM_FISH_DIRECT_CONCURRENCY` | Chiamate in volo sull'API diretta (posti del canale dentro `ABM_FISH_MAX_CONCURRENCY`); il piano a consumo ne concede 5 per account, tutte le chiavi insieme. | `5` | `fish_tts.py` `direct_concurrency()` |
 | `ABM_FISH_CHANNEL_COOLDOWN_S` | Quanto resta fuori un canale fuori uso (401/403/404, 402, campione rifiutato) quando ce n'e' un altro; minimo 60 s. | `900` | `fish_tts.py` `channel_cooldown_s()` |

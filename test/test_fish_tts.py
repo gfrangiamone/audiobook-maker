@@ -259,6 +259,36 @@ def test_direct_key_alone_makes_the_engine_available(fish_env, monkeypatch):
     assert fish_tts.is_available()
 
 
+def test_each_direct_key_is_a_channel_of_its_own(fish_env, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_BACKEND", "openrouter,fish")
+    monkeypatch.setenv("ABM_FISH_API_KEY", "sk-fish-a, sk-fish-b ,sk-fish-a,")
+    monkeypatch.setenv("ABM_FISH_DIRECT_CONCURRENCY", "1")
+    assert fish_tts.backends() == ["openrouter", "fish", "fish2"]
+    assert fish_tts._alive_channels() == ["openrouter", "fish", "fish2"]
+    taken = [fish_tts._take_channel() for _ in range(3)]
+    assert sorted(taken) == ["fish", "fish2", "openrouter"]   # 1 posto per chiave
+    for ch in taken:
+        fish_tts._gate_for(ch).release()
+    fish_tts._mark_quota_dead(channel="fish")                 # quota di un account
+    assert fish_tts._alive_channels() == ["openrouter", "fish2"]
+
+
+def test_second_direct_channel_uses_the_second_key(fish_env, monkeypatch):
+    pytest.importorskip("msgpack")
+    monkeypatch.setenv("ABM_FISH_API_KEY", "sk-fish-a,sk-fish-b")
+    seen = []
+
+    def _post(url, data, headers, timeout):
+        seen.append(headers["Authorization"])
+        return _DirectResp(200, _pcm(1.0))
+
+    monkeypatch.setattr(fish_tts.requests, "post", _post)
+    ref = {"data": "QUJD", "format": "flac"}
+    fish_tts._backend_call("fish")("Ciao.", ref, 1.0, 90)
+    fish_tts._backend_call("fish2")("Ciao.", ref, 1.0, 90)
+    assert seen == ["Bearer sk-fish-a", "Bearer sk-fish-b"]
+
+
 # --- listino ------------------------------------------------------------------------
 
 def test_price_default_is_free_and_costs_nothing_on_free_channel(fish_env):

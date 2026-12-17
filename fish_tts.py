@@ -8,7 +8,9 @@ Due canali (`ABM_FISH_BACKEND`, elenco separato da virgole, `_BACKEND_CALLS`):
   `model: s3-pro-free`, lo stesso modello a 0 $ sotto un limite d'uso equo
   non dichiarato, 5 richieste contemporanee per account; chiave in
   `ABM_FISH_API_KEY`), riferimento inline in MessagePack: in JSON il campione
-  in base64 viene rifiutato.
+  in base64 viene rifiutato. Piu' chiavi (account diversi) separate da
+  virgola: ogni chiave e' un canale a se' (`fish`, `fish2`, ...) coi suoi 5
+  posti e la sua quota (`_direct_channels`).
 Con piu' canali ogni chunk prende quello meno carico; un canale a quota
 finita (fino a mezzanotte UTC) o fuori uso (`ABM_FISH_CHANNEL_COOLDOWN_S`)
 passa la mano agli altri senza consumare tentativi. Chunk, prezzi, voci e
@@ -110,6 +112,7 @@ _gate = SlotGate(lambda: max_concurrency())
 # suo (lo regola il limite al minuto), l'API diretta si' (per account).
 _channel_gates = {"openrouter": SlotGate(lambda: 0),
                   "fish": SlotGate(lambda: direct_concurrency())}
+_gates_lock = threading.Lock()
 _rpm_lock = threading.Lock()
 _rpm_hits = []
 _ref_lock = threading.Lock()
@@ -159,7 +162,40 @@ def backends():
     raw = (env_str("ABM_FISH_BACKEND", "openrouter") or "").lower()
     names = [n.strip() for n in raw.split(",")]
     out = list(dict.fromkeys(n for n in names if n in BACKENDS))
-    return out or ["openrouter"]
+    out = out or ["openrouter"]
+    # `fish` vale per tutte le chiavi dell'API diretta, nello stesso punto.
+    expanded = []
+    for n in out:
+        expanded.extend(_direct_channels() if n == "fish" else [n])
+    return expanded
+
+
+def _direct_keys():
+    """Chiavi dell'API diretta (`ABM_FISH_API_KEY`, separate da virgola,
+    una per account), senza doppioni e senza vuoti."""
+    raw = env_str("ABM_FISH_API_KEY") or ""
+    return list(dict.fromkeys(k.strip() for k in raw.split(",") if k.strip()))
+
+
+def _direct_channels():
+    """I canali dell'API diretta: `fish` per la prima chiave, `fish2`,
+    `fish3`... per le altre (almeno `fish`, anche senza chiave)."""
+    n = max(1, len(_direct_keys()))
+    return ["fish"] + [f"fish{i}" for i in range(2, n + 1)]
+
+
+def _direct_index(channel):
+    """Indice della chiave di un canale diretto (`fish` 0, `fish2` 1, ...)."""
+    return 0 if channel == "fish" else int(channel[4:]) - 1
+
+
+def _gate_for(channel):
+    """Posti del canale; quelli delle chiavi in piu' nascono al primo uso."""
+    gate = _channel_gates.get(channel)
+    if gate is None:
+        with _gates_lock:
+            gate = _channel_gates.setdefault(channel, SlotGate(lambda: direct_concurrency()))
+    return gate
 
 
 def backend():
@@ -204,7 +240,7 @@ def is_free_channel():
 def _channel_configured(channel):
     if channel == "openrouter":
         return bool(env_str("ABM_OPENROUTER_API_KEY"))
-    return bool(env_str("ABM_FISH_API_KEY"))
+    return _direct_index(channel) < len(_direct_keys())
 
 
 def _configured_channels():
@@ -626,8 +662,8 @@ def _take_channel(sleep=time.sleep, clock=time.time):
         alive = _alive_channels()
         if not alive:
             raise _all_dead_error()
-        for ch in sorted(alive, key=lambda c: _channel_gates[c].active()):
-            gate = _channel_gates[ch]
+        for ch in sorted(alive, key=lambda c: _gate_for(c).active()):
+            gate = _gate_for(ch)
             if not gate.acquire(timeout=0):
                 continue
             if ch == "openrouter" and not _rpm_try(clock):
@@ -724,11 +760,12 @@ def _direct_error(resp):
     return TE(f"Fish HTTP {status}: {message}", kind="retryable", http_status=status)
 
 
-def _call_direct(text, ref, speed, timeout_s):
-    """(pcm, sample_rate) dall'API diretta; `TransportError` su errore. La
-    chiave non compare mai in un messaggio."""
+def _call_direct(text, ref, speed, timeout_s, key_index=0):
+    """(pcm, sample_rate) dall'API diretta con la chiave `key_index`;
+    `TransportError` su errore. La chiave non compare mai in un messaggio."""
     import msgpack  # solo su questo canale
-    key = env_str("ABM_FISH_API_KEY")
+    keys = _direct_keys()
+    key = keys[key_index] if key_index < len(keys) else ""
     if not key:
         raise _transport.TransportError("canale Fish diretto non configurato "
                                         "(ABM_FISH_API_KEY assente)", kind="fatal")
@@ -755,6 +792,17 @@ def _call_direct(text, ref, speed, timeout_s):
 # Un backend: (testo, riferimento, velocita', timeout) -> (pcm, sample_rate),
 # `gemini_transport.TransportError` sugli errori (stessi `kind`).
 _BACKEND_CALLS = {"openrouter": _call_openrouter, "fish": _call_direct}
+
+
+def _backend_call(channel):
+    """La funzione del canale: le chiavi dirette in piu' usano `_call_direct`
+    con il loro indice."""
+    fn = _BACKEND_CALLS.get(channel)
+    if fn is not None:
+        return fn
+    idx = _direct_index(channel)
+    return lambda text, ref, speed, timeout_s: _call_direct(text, ref, speed, timeout_s,
+                                                            key_index=idx)
 
 
 def _check_duration(n_chars, n_bytes):
@@ -841,17 +889,17 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             alive = _alive_channels()
             if not alive:
                 raise _all_dead_error()
-            where["ch"] = ch = min(alive, key=lambda c: _channel_gates[c].active())
+            where["ch"] = ch = min(alive, key=lambda c: _gate_for(c).active())
             if ch == "openrouter":
                 _rpm_note()
-            return _BACKEND_CALLS[ch](prepared, ref, speed,
+            return _backend_call(ch)(prepared, ref, speed,
                                       min(_timeout_s(prepared), preview_timeout_sec()))
         with slot():
             where["ch"] = ch = _take_channel(sleep)
             try:
-                return _BACKEND_CALLS[ch](prepared, ref, speed, _timeout_s(prepared))
+                return _backend_call(ch)(prepared, ref, speed, _timeout_s(prepared))
             finally:
-                _channel_gates[ch].release()
+                _gate_for(ch).release()
 
     def _switch_or(e, exc, until, reason, ch):
         """Il canale `ch` e' fuori fino a `until`: un altro vivo rifa' il
