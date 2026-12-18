@@ -108,6 +108,7 @@
       <label><input type="checkbox" value="flash31"> TTS Gemini 3.1</label>
       <label><input type="checkbox" value="flash38"> TTS Gemini 3.8</label>
       <label><input type="checkbox" value="speechify"> TTS Speechify</label>
+      <label><input type="checkbox" value="fish"> TTS ABM TTS (studio)</label>
       <label><input type="checkbox" value="voice_clone" checked> Voce campionata</label>
     </div>
     <div class="hint">Un voucher valido per un modello TTS paga anche l'ottimizzazione AI addebitata insieme alla sintesi di quel libro.</div>
@@ -206,7 +207,7 @@ function statusOf(v){
 
 function escapeHtml(s){return(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 
-var SVC_NAMES={llm:'Ottimizzazione AI',translate:'Traduzione',voxcpm:'Fast',pocket:'Batch',flash31:'Gemini 3.1',flash38:'Gemini 3.8',speechify:'Speechify',voice_clone:'Voce campionata'};
+var SVC_NAMES={llm:'Ottimizzazione AI',translate:'Traduzione',voxcpm:'Fast',pocket:'Batch',flash31:'Gemini 3.1',flash38:'Gemini 3.8',speechify:'Speechify',fish:'Studio',voice_clone:'Voce campionata'};
 function servicesLabel(s){
   if(s==null)return'<span style="color:var(--muted)">tutti</span>';
   return s.map(function(k){return escapeHtml(SVC_NAMES[k]||k)}).join(', ');

@@ -3,6 +3,8 @@
 Blueprint `admin_jobs`: `/api/admin/suspend` (sospensione del servizio),
 `/admin/api/job/<id>/copy-qr` (copia amministrativa verso l'app),
 `/admin/api/job/<id>/generation` (dati di generazione per il catalogo gratuito),
+`/admin/api/estimate` (costo del fornitore per la console del catalogo),
+`/admin/api/draft_description` (bozza AI della presentazione di un libro del catalogo),
 `/admin/job/<id>/forensic.zip`, `/api/admin/load_stats`,
 `/api/admin/user_stats` (con cache per mese), `/api/admin/jobs_progress`,
 `/api/paypal_debug_order/<id>`, `/api/active_jobs`; con gli helper della
@@ -13,7 +15,7 @@ copia amministrativa. Spostato pari pari da `audiobook_app`.
 `_log_activity`, `client_ip`, `_qr_data_uri`, `UPLOAD_DIR`, `jobs`,
 `_client_emails` (ribindato dai `_load_*`), `MAX_CONCURRENT_GLOBAL`,
 `_job_progress`, `_effective_retention_for_token_info`,
-`_reconstruct_admin_download_record`, `PAYPAL_API_BASE`,
+`_reconstruct_admin_download_record`, `_pricing_chapters`, `PAYPAL_API_BASE`,
 `_paypal_available`, `_paypal_get_access_token`; per riferimento il lock
 dei job, il lock della sospensione e la regex del mese. Non importa
 `audiobook_app` ne' `generation_engine`.
@@ -22,19 +24,25 @@ import functools
 import os
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from flask import Blueprint, Response, jsonify, request
 
 import activity_log
 import assembly_queue
+import catalog_description
+import llm_client
 import load_metrics
+import optimization_cost_audit
 import payment
 import pending_jobs
+import pricing_common
+import tts_engines
 import token_store as _tkstore
 import user_stats
 from env_utils import env_str
+from text_reflow import paren_strip_flags
 
 bp = Blueprint("admin_jobs", __name__)
 
@@ -49,7 +57,7 @@ def configure(*, admin_required, admin_token, admin_auth_ok, admin_auth_from_req
               get_suspended, set_suspended, client_emails,
               max_concurrent_global, job_progress, effective_retention_for_token_info,
               reconstruct_admin_download_record, paypal_api_base, paypal_available, paypal_get_access_token,
-              ym_re):
+              ym_re, pricing_chapters=None):
     """Funzioni (risolte a ogni chiamata) e oggetti condivisi dalla app.
 
     `get_suspended`/`set_suspended` leggono e scrivono il flag
@@ -65,7 +73,7 @@ def configure(*, admin_required, admin_token, admin_auth_ok, admin_auth_from_req
                 effective_retention_for_token_info=effective_retention_for_token_info,
                 reconstruct_admin_download_record=reconstruct_admin_download_record,
                 paypal_api_base=paypal_api_base, paypal_available=paypal_available,
-                paypal_get_access_token=paypal_get_access_token)
+                paypal_get_access_token=paypal_get_access_token, pricing_chapters=pricing_chapters)
     globals()["_jobs_lock"] = jobs_lock
     globals()["_suspend_lock"] = suspend_lock
     globals()["_YM_RE"] = ym_re
@@ -228,6 +236,114 @@ def admin_api_job_generation(job_id):
     if job is None:
         return jsonify({"error": "not found"}), 404
     return jsonify({"job_id": job_id, **{k: job[k] for k in _GENERATION_FIELDS if k in job}})
+
+
+# Finestra dell'audit dell'ottimizzazione da cui si ricava il costo medio del
+# fornitore LLM per carattere: la stima per il catalogo e' una media del
+# costo reale, non un listino.
+LLM_COST_WINDOW_DAYS = 60
+# Voci stimate in una richiesta: la console ne confronta una per motore.
+ESTIMATE_MAX_VOICES = 8
+
+
+def llm_cost_eur_per_char(now=None):
+    """Costo medio del fornitore LLM per carattere ottimizzato nei job
+    completati degli ultimi LLM_COST_WINDOW_DAYS giorni: (eur_per_char,
+    job contati), (None, 0) senza dati."""
+    start = ((now or datetime.now()) - timedelta(days=LLM_COST_WINDOW_DAYS)).date().isoformat()
+    cost, chars, n = 0.0, 0, 0
+    for rec in optimization_cost_audit.iter_records(outcome="completed", date_from=start):
+        c, e = rec.get("chars_total"), rec.get("google_cost_eur_actual")
+        if isinstance(c, int) and c > 0 and isinstance(e, (int, float)) and e >= 0:
+            cost, chars, n = cost + e, chars + c, n + 1
+    return (cost / chars, n) if chars else (None, 0)
+
+
+def _voice_cost(voice, chs, lang, paren, usd_eur):
+    """Costo del fornitore per leggere `chs` con `voice`: mai listino ne'
+    prezzo all'utente. Fish sul canale gratuito costa 0 e porta accanto il
+    costo che avrebbe a pagamento."""
+    engine = tts_engines.engine_for_voice(voice)
+    if engine not in tts_engines.ENGINES:
+        return {"voice": voice, "error": "not a premium voice"}
+    try:
+        est = tts_engines.estimate(engine, chs, voice, language=lang, **paren)
+    except Exception as e:  # noqa: BLE001 - la stima di una voce non ferma le altre
+        return {"voice": voice, "engine": engine, "error": str(e)[:200]}
+    usd = est.get("cost_usd")
+    if usd is None and est.get("google_cost_eur") is not None:
+        usd = est["google_cost_eur"] / usd_eur
+    usd = float(usd or 0.0)
+    out = {"voice": voice, "engine": engine, "model_label": est.get("model_label") or "",
+           "chars": est.get("chars_total"), "cost_usd": round(usd, 4), "cost_eur": round(usd * usd_eur, 4)}
+    if est.get("audio_seconds_est"):
+        out["audio_seconds"] = round(est["audio_seconds_est"])
+    if engine == "fish":
+        mod = tts_engines.ENGINES["fish"].mod()
+        out["free_channel"] = bool(mod.is_free_channel())
+        paid = (est.get("chars_total") or 0) / 1e6 * mod.paid_cost_usd_per_mchar() * mod.lang_price_factor(lang)
+        out["paid_cost_usd"] = round(paid, 4)
+    return out
+
+
+@bp.route("/admin/api/estimate", methods=["POST"])
+@admin_required
+def admin_api_estimate():
+    """Costo del FORNITORE di un job analizzato, per la console del catalogo
+    (spec console §7): TTS per ogni voce di `voices` e ottimizzazione AI se
+    `optimize`. Il catalogo non paga e non vede prezzi: niente listino, niente
+    quota gratuita, niente blocco del prezzo."""
+    data = request.get_json(silent=True) or {}
+    job_id = str(data.get("job_id") or "")
+    job = _jobs().get(job_id)
+    info = job.get("info") if isinstance(job, dict) else None
+    if info is None or not getattr(info, "chapters", None):
+        return jsonify({"error": "job not found"}), 404
+    selected = data.get("selected_chapters") or []
+    chs = list(info.chapters)
+    if selected:
+        by_index = {ch.index: ch for ch in chs}
+        chs = [by_index[i] for i in selected if i in by_index]
+    if not chs:
+        return jsonify({"error": "no chapters"}), 400
+    if _cfg.get("pricing_chapters"):
+        chs = _cfg["pricing_chapters"](job_id, job, chs)
+    lang = (str(data.get("lang") or getattr(info, "language", "") or "it")[:2]).lower()
+    paren = paren_strip_flags(data)
+    usd_eur = pricing_common.usd_eur_rate()
+    voices = data.get("voices") or ([data["voice"]] if data.get("voice") else [])
+    if not isinstance(voices, list) or len(voices) > ESTIMATE_MAX_VOICES:
+        return jsonify({"error": f"voices: at most {ESTIMATE_MAX_VOICES}"}), 400
+    text_chars = sum(len(getattr(c, "text", "") or "") for c in chs)
+    out = {"job_id": job_id, "lang": lang, "chapters": len(chs), "text_chars": text_chars,
+           "usd_eur_rate": usd_eur,
+           "tts": [_voice_cost(str(v), chs, lang, paren, usd_eur) for v in voices]}
+    if data.get("optimize"):
+        per_char, n = llm_cost_eur_per_char()
+        eur = text_chars * per_char if per_char is not None else None
+        out["llm"] = {"chars": text_chars, "basis_jobs": n, "window_days": LLM_COST_WINDOW_DAYS,
+                      "cost_eur": round(eur, 4) if eur is not None else None,
+                      "cost_usd": round(eur / usd_eur, 4) if eur is not None else None}
+    return jsonify(out)
+
+
+@bp.route("/admin/api/draft_description", methods=["POST"])
+@admin_required
+def admin_api_draft_description():
+    """Bozza AI della presentazione di un libro del catalogo (spec console
+    D12): dati del libro e inizio del testo letto -> testo da rileggere."""
+    data = request.get_json(silent=True) or {}
+    meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    try:
+        text = catalog_description.draft(meta, str(data.get("excerpt") or ""))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except RuntimeError:
+        return jsonify({"error": "llm unavailable"}), 503
+    except Exception as e:  # noqa: BLE001 - errore del fornitore: si riprova a mano
+        code = 503 if llm_client.is_transient(e) else 502
+        return jsonify({"error": f"llm error: {type(e).__name__}"}), code
+    return jsonify({"text": text, "words": len(text.split())})
 
 
 @bp.route("/admin/job/<path:job_id>/forensic.zip", methods=["GET"])

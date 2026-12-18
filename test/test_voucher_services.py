@@ -28,6 +28,8 @@ def _voucher(services=None, amount=10.0, email="svc@x.it"):
     # Il batch VoxCPM e' lo stesso modello «ABM TTS (batch)»: chiave "pocket".
     ("voxcpm:batch:v2:it-IT/Stefano", "pocket"),
     ("voxcpm:batch:mine:abc", "pocket"),
+    # Fish ha un servizio suo (18/12/2026): prima "" e nessun buono ristretto lo pagava.
+    ("fish:s3pro:it-IT/Andrea", "fish"),
     ("it-IT-IsabellaNeural", ""),
     ("", ""),
 ])

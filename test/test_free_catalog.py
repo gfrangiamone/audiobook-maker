@@ -881,3 +881,17 @@ def test_llms_txt_senza_catalogo_non_ha_la_sezione(monkeypatch, client):
     free_catalog.invalidate_cache()
     body = client.get("/llms.txt").get_data(as_text=True)
     assert "## Free audiobook catalog" not in body and "__P2__" not in body
+
+
+def test_i_crediti_del_modello_compaiono_nella_scheda(catalog):
+    # Drama 3 (spec console D8): la licenza vuole "Built with Fish Audio".
+    catalog([_book(voice_label="Giulio", credits="Built with Fish Audio")])
+    page = free_catalog.book_html("it", "storia-di-una-capinera", "https://abm.test",
+                                  lambda text: "data:image/png;base64,QR")
+    assert "<dt>Crediti</dt><dd>Built with Fish Audio</dd>" in page
+
+
+def test_senza_crediti_niente_riga(catalog):
+    page = free_catalog.book_html("it", "storia-di-una-capinera", "https://abm.test",
+                                  lambda text: "data:image/png;base64,QR")
+    assert "<dt>Crediti</dt>" not in page

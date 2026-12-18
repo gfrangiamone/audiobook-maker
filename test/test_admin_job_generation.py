@@ -29,3 +29,111 @@ def test_generation_solo_admin_e_solo_campi_ammessi(monkeypatch):
     finally:
         with audiobook_app._jobs_lock:
             audiobook_app.jobs.pop(jid, None)
+
+
+class _Ch:
+    def __init__(self, index, text):
+        self.index, self.text, self.title = index, text, f"Capitolo {index}"
+
+
+class _Info:
+    language = "it"
+
+    def __init__(self, chapters):
+        self.chapters = chapters
+
+
+def test_stima_del_fornitore_per_la_console(monkeypatch):
+    """/admin/api/estimate: costo del fornitore per voce e per l'ottimizzazione
+    AI (media dell'audit), mai listino ne' prezzo all'utente (spec console §7)."""
+    import routes_admin_jobs
+    import tts_engines
+    monkeypatch.setattr(audiobook_app, "ADMIN_TOKEN", "segreto")
+    calls = []
+
+    def fake_estimate(engine, chapters, voice=None, language=None, **kw):
+        calls.append((engine, [c.index for c in chapters], language))
+        chars = sum(len(c.text) for c in chapters)
+        if engine == "gemini":
+            return {"chars_total": chars, "google_cost_eur": 0.9, "user_price_eur": 99.0,
+                    "list_price_eur": 99.0, "audio_seconds_est": 600, "model_label": "Gemini 3.8"}
+        return {"chars_total": chars, "cost_usd": 0.0, "user_price_eur": 50.0, "list_price_eur": 50.0,
+                "model_label": "ABM TTS (studio)"}
+
+    monkeypatch.setattr(tts_engines, "estimate", fake_estimate)
+    monkeypatch.setattr(routes_admin_jobs.pricing_common, "usd_eur_rate", lambda: 0.9)
+    monkeypatch.setattr(routes_admin_jobs, "llm_cost_eur_per_char", lambda now=None: (1e-6, 12))
+    jid = "est-job-1"
+    with audiobook_app._jobs_lock:
+        audiobook_app.jobs[jid] = {"status": "analyzed",
+                                   "info": _Info([_Ch(1, "a" * 1000), _Ch(2, "b" * 3000), _Ch(3, "c" * 500)])}
+    try:
+        c = audiobook_app.app.test_client()
+        body = {"job_id": jid, "voices": ["gemini:flash38:Orus", "fish:s3pro:it-IT/Andrea"],
+                "selected_chapters": [2, 3], "optimize": True, "lang": "it"}
+        assert c.post("/admin/api/estimate", json=body).status_code == 401
+        r = c.post("/admin/api/estimate", json=body, headers={"X-Admin-Token": "segreto"})
+        assert r.status_code == 200
+        d = r.get_json()
+        assert d["text_chars"] == 3500 and d["chapters"] == 2
+        gem, fish = d["tts"]
+        assert gem["cost_usd"] == 1.0 and gem["cost_eur"] == 0.9 and gem["audio_seconds"] == 600
+        assert fish["cost_usd"] == 0.0 and fish["engine"] == "fish" and fish["paid_cost_usd"] > 0
+        assert "user_price_eur" not in str(d) and "list_price_eur" not in str(d)
+        assert d["llm"] == {"chars": 3500, "basis_jobs": 12, "window_days": 60,
+                            "cost_eur": 0.0035, "cost_usd": 0.0039}
+        assert calls[0] == ("gemini", [2, 3], "it")
+        r = c.post("/admin/api/estimate", json={"job_id": "nessuno"}, headers={"X-Admin-Token": "segreto"})
+        assert r.status_code == 404
+    finally:
+        with audiobook_app._jobs_lock:
+            audiobook_app.jobs.pop(jid, None)
+
+
+def test_costo_llm_medio_dall_audit(monkeypatch):
+    import routes_admin_jobs
+    recs = [{"chars_total": 1_000_000, "google_cost_eur_actual": 0.30},
+            {"chars_total": 3_000_000, "google_cost_eur_actual": 0.50},
+            {"chars_total": 0, "google_cost_eur_actual": 9.0}]
+    seen = {}
+
+    def fake_iter(**kw):
+        seen.update(kw)
+        return iter(recs)
+
+    monkeypatch.setattr(routes_admin_jobs.optimization_cost_audit, "iter_records", fake_iter)
+    per_char, n = routes_admin_jobs.llm_cost_eur_per_char()
+    assert n == 2 and abs(per_char - 0.2e-6) < 1e-12 and seen["outcome"] == "completed"
+    monkeypatch.setattr(routes_admin_jobs.optimization_cost_audit, "iter_records", lambda **kw: iter([]))
+    assert routes_admin_jobs.llm_cost_eur_per_char() == (None, 0)
+
+
+def test_bozza_della_presentazione_solo_admin(monkeypatch):
+    import catalog_description
+    monkeypatch.setattr(audiobook_app, "ADMIN_TOKEN", "segreto")
+    seen = {}
+
+    def fake_chat(system, user, **kw):
+        seen.update(system=system, user=user, kw=kw)
+        return "```\nAlice segue il Coniglio bianco.\n```"
+
+    monkeypatch.setattr(catalog_description.llm_client, "chat_once", fake_chat)
+    c = audiobook_app.app.test_client()
+    body = {"meta": {"lang": "it", "title": "Alice", "author": "Lewis Carroll", "first_published": 1865,
+                     "translator": "T. Pietrocola-Rossetti"},
+            "excerpt": "Alice cominciava a sentirsi stanca. " * 500}
+    assert c.post("/admin/api/draft_description", json=body).status_code == 401
+    r = c.post("/admin/api/draft_description", json=body, headers={"X-Admin-Token": "segreto"})
+    assert r.status_code == 200 and r.get_json() == {"text": "Alice segue il Coniglio bianco.", "words": 5}
+    assert "Lingua della presentazione: italiano" in seen["user"] and "Prima pubblicazione: 1865" in seen["user"]
+    assert len(seen["user"]) < catalog_description.MAX_EXCERPT_CHARS + 500
+    assert "fornitori" in seen["system"]
+    r = c.post("/admin/api/draft_description", json={"meta": {}}, headers={"X-Admin-Token": "segreto"})
+    assert r.status_code == 400
+
+    def no_llm(*a, **k):
+        raise RuntimeError("LLM client not configured")
+
+    monkeypatch.setattr(catalog_description.llm_client, "chat_once", no_llm)
+    r = c.post("/admin/api/draft_description", json=body, headers={"X-Admin-Token": "segreto"})
+    assert r.status_code == 503

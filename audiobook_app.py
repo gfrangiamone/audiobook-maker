@@ -6498,7 +6498,8 @@ routes_admin_jobs.configure(
     effective_retention_for_token_info=lambda info: _effective_retention_for_token_info(info),
     reconstruct_admin_download_record=lambda *a, **k: routes_mobile._reconstruct_admin_download_record(*a, **k),
     paypal_api_base=lambda: PAYPAL_API_BASE, paypal_available=lambda: _paypal_available(),
-    paypal_get_access_token=lambda: _paypal_get_access_token(), ym_re=_YM_RE)
+    paypal_get_access_token=lambda: _paypal_get_access_token(), ym_re=_YM_RE,
+    pricing_chapters=lambda *a: _pricing_chapters(*a))
 app.register_blueprint(routes_admin_jobs.bp)
 
 

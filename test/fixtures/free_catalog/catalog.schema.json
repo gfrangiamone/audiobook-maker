@@ -78,6 +78,7 @@
         "voice_label": {"type": "string"},
         "voice_id": {"type": "string", "pattern": "^((gemini|voxcpm|pocket|fish):[A-Za-z0-9À-ÖØ-öø-ſ:_/.-]+)?$"},
         "voice_model": {"type": "string"},
+        "credits": {"type": "string", "maxLength": 200},
         "cover": {
           "type": "object",
           "properties": {"url": {"$ref": "#/$defs/url"}, "thumb": {"$ref": "#/$defs/url"}}

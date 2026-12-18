@@ -24,7 +24,7 @@ import pricing_common
 from i18n import norm_lang as _norm_lang
 from ratelimit import lockout_record as _lockout_record, lockout_remaining as _lockout_remaining, sliding_check as _sliding_check, window_record as _window_record
 from client_identity import norm_email as _norm_email
-from voice_utils import (is_gemini_voice, is_pocket_voice, is_speechify_voice,
+from voice_utils import (is_fish_voice, is_gemini_voice, is_pocket_voice, is_speechify_voice,
                          is_voxcpm_batch_voice, is_voxcpm_voice, voice_model_key)
 import shutil
 import threading
@@ -486,13 +486,14 @@ def _generate_voucher_code():
 # voucher senza campo "services" (rimborsi automatici, voucher legacy) li
 # copre tutti. Le voci TTS si distinguono per modello: flash31/flash38 sono il
 # model_key della voce Gemini, "speechify" e "voxcpm" il motore, "pocket" il
-# modello «ABM TTS (batch)» (Pocket o VoxCPM in batch). Un
+# modello «ABM TTS (batch)» (Pocket o VoxCPM in batch), "fish" il modello
+# «ABM TTS (studio)» (Fish, voci di catalogo e campionate). Un
 # voucher valido per un modello TTS paga anche l'ottimizzazione AI addebitata
 # insieme alla sintesi: il consumo combinato passa il solo servizio TTS.
 # I servizi di VOUCHER_ALWAYS_SERVICES li paga ogni voucher, qualunque elenco
 # abbia (anche i voucher ristretti emessi prima che il servizio esistesse).
 VOUCHER_SERVICES = ("llm", "translate", "voxcpm", "pocket", "flash31", "flash38",
-                    "speechify", "voice_clone")
+                    "speechify", "fish", "voice_clone")
 VOUCHER_ALWAYS_SERVICES = ("pocket",)
 VOUCHER_DEFAULT_SERVICES = ("llm", "translate", "voxcpm", "pocket", "voice_clone")
 
@@ -509,6 +510,11 @@ def voucher_service_for_voice(voice) -> str:
         return "voxcpm"
     if is_speechify_voice(voice):
         return "speechify"
+    # Fish ha un servizio suo: senza, l'ottimizzazione AI pagata insieme alla
+    # lettura Fish (pagamento combinato) non trovava nessun buono ristretto
+    # che la coprisse, e il catalogo ripiegava su una voce VoxCPM (18/12/2026).
+    if is_fish_voice(voice):
+        return "fish"
     if is_gemini_voice(voice):
         return voice_model_key(voice) or "gemini"
     return ""

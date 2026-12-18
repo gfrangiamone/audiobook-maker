@@ -365,6 +365,12 @@ def cost_usd_per_mchar():
     return max(0.0, env_float("ABM_FISH_COST_USD_PER_MCHAR", default))
 
 
+def paid_cost_usd_per_mchar():
+    """Costo per milione di caratteri sul canale a pagamento, anche quando si
+    usa quello gratuito: la console del catalogo lo mostra accanto allo 0."""
+    return _COST_USD_PER_MCHAR_PAID
+
+
 def lang_price_factor(language=None):
     """Moltiplicatore dei caratteri fatturati per lingua (1.0 = nessuno);
     `ABM_FISH_LANG_FACTOR_<LANG>` lo sovrascrive, valori non positivi no."""

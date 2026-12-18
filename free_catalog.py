@@ -211,6 +211,9 @@ def _valid_book(b):
            # Modello TTS di ABM che ha letto il libro ("Gemini 3.8"), scritto
            # dalla produzione del catalogo: la scheda lo mostra accanto alla voce.
            "voice_model": _text(b.get("voice_model")),
+           # Attribuzione richiesta dalla licenza del modello che ha letto il
+           # libro ("Built with Fish Audio" per Drama 3), mostrata cosi' com'e'.
+           "credits": _text(b.get("credits")),
            "cover": {"url": _url(cover.get("url")), "thumb": _url(cover.get("thumb"))},
            "source": {**{k: _text(_dict(b.get("source")).get(k)) for k in ("site", "license", "edition")},
                       # pagina di lettura e file dell'ebook di origine (EPUB)
@@ -866,6 +869,7 @@ def _scheda_html(lang, b, t):
             (t["m_quality"], _esc(quality)),
             (t["m_size"], _esc(_size(f["bytes"], t))),
             (t["m_voice"], _esc(_voice_text(b, t, "voice_synthetic"))),
+            (t["m_credits"], _esc(b["credits"])),
             (t["m_generated"], _esc(_date(b["production"]["generated_at"], t))),
             (t["m_published"], _esc(_date(b["published_at"], t))),
             (t["m_id"], f"<code>{_esc(b['book_id'])}</code>"),
