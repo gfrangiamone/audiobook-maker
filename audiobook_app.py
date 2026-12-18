@@ -770,11 +770,13 @@ def _premium_model_gate(voice):
     # Fish S3 (OpenRouter): senza chiave o senza voci col campione Gemini il
     # motore e' spento; l'interruttore del modello (ABM_S3PRO_ENABLE, spento
     # di default) lo decide il controllo generico qui sotto.
+    # Drama 3 (`fish:drama3:`) solo col server in proprio configurato
+    # (ABM_FISH_SELFHOSTED_URL, mai in produzione: licenza).
     if (tts_engines.engine_for_voice(voice) == "fish"
-            and not tts_engines.ENGINES["fish"].is_available()):
+            and not tts_engines.ENGINES["fish"].is_available(voice)):
         return jsonify({"error": "fish_not_configured",
                         "error_code": "voice_model_disabled",
-                        "model_key": "s3pro"}), 400
+                        "model_key": _voice_model_key(voice) or "s3pro"}), 400
     # Voce campionata letta dallo studio: ha un interruttore suo
     # (ABM_FISH_CLONES), perche' il campione dell'utente parte verso il
     # servizio a ogni richiesta.
@@ -2747,13 +2749,13 @@ async def _fetch_voices():
             print(f"Error merging VoxCPM voices: {e}")
 
     # 4b. Fish S3: le voci inventate col campione Gemini, solo dove il modello
-    # e' acceso (ABM_S3PRO_ENABLE: istanze di collaudo e del catalogo).
+    # e' acceso (ABM_S3PRO_ENABLE: istanze di collaudo e del catalogo); le
+    # stesse voci su Drama 3 solo col server in proprio (istanza del catalogo).
     try:
         _fish = tts_engines.ENGINES["fish"].mod()
-        if _fish.is_offered():
-            for lc_short, v_list in _fish.get_voices().items():
-                languages.setdefault(lc_short, {"name": LOCALE_NAMES.get(lc_short, lc_short.upper()),
-                                                "voices": []})["voices"].extend(v_list)
+        for lc_short, v_list in _fish.get_voices().items():
+            languages.setdefault(lc_short, {"name": LOCALE_NAMES.get(lc_short, lc_short.upper()),
+                                            "voices": []})["voices"].extend(v_list)
     except Exception as e:
         print(f"Error merging Fish voices: {e}")
 
@@ -3535,7 +3537,7 @@ def api_voices():
         # `clones` dice se lo studio legge le voci campionate (`_mine`).
         try:
             _fish_pv = tts_engines.ENGINES["fish"].mod()
-            if _fish_pv.is_offered():
+            if _fish_pv.is_offered() or _fish_pv.drama3_available():
                 voices["_fish"] = {"preview_timeout_ms": (_fish_pv.preview_timeout_sec() + 5) * 1000,
                                    "clones": bool(_fish_pv.clones_offered())}
         except Exception:

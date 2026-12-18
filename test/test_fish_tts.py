@@ -476,10 +476,18 @@ def test_reference_is_flac_and_cached(monkeypatch, tmp_path):
     monkeypatch.setattr(fish_tts.voxcpm_catalog, "sample_path", lambda vid: str(wav))
     calls = []
     real = fish_tts._encode_reference
-    monkeypatch.setattr(fish_tts, "_encode_reference", lambda p: calls.append(p) or real(p))
+    monkeypatch.setattr(fish_tts, "_encode_reference", lambda p, codec="flac": calls.append(p) or real(p, codec))
     ref = fish_tts.reference_for(_rec())
     assert ref["format"] == "flac" and ref["transcript"] == "Testo del campione."
     assert fish_tts.reference_for(_rec()) is ref and len(calls) == 1
+    # Drama 3: WAV mono a 44,1 kHz, in cache a parte
+    import base64
+    import io
+    import wave
+    wref = fish_tts.reference_for(_rec(), "wav")
+    assert wref["format"] == "wav" and len(calls) == 2 and fish_tts.reference_for(_rec(), "wav") is wref
+    with wave.open(io.BytesIO(base64.b64decode(wref["data"]))) as w:
+        assert (w.getnchannels(), w.getframerate(), w.getsampwidth()) == (1, SR, 2)
     fish_tts._reset_for_test()
 
 
@@ -728,7 +736,7 @@ def test_preflight(fish_env, monkeypatch):
 
 def test_presynth_runs_preflight_on_chunks_to_do(fish_env, monkeypatch, tmp_path):
     asked = []
-    monkeypatch.setattr(fish_tts, "preflight", asked.append)
+    monkeypatch.setattr(fish_tts, "preflight", lambda n, voice=None: asked.append(n))
 
     def _fake(text, voice, path, emotion=None, rate="+0%", failure_info=None):
         return {"success": True, "bytes_written": SR * 2, "sample_rate": SR,
@@ -850,3 +858,142 @@ def test_free_requests_left(monkeypatch):
     with pytest.raises(TransportError) as ei:
         gt.openrouter_free_requests_left()
     assert ei.value.kind == "fatal"
+
+
+# --- Drama 3 in proprio (solo catalogo, spec console §10) ----------------------------
+
+DRAMA = "fish:drama3:it-IT/Alessia"
+
+
+@pytest.fixture
+def drama_env(fish_env, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_SELFHOSTED_URL", "http://127.0.0.1:5640/drama3/")
+    monkeypatch.setenv("ABM_FISH_SELFHOSTED_TOKEN", "tok-segreto")
+    for name in ("ABM_FISH_DRAMA3_CONCURRENCY", "ABM_FISH_DRAMA3_CHUNK_CHARS", "ABM_DRAMA3_ENABLE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(fish_tts, "reference_for",
+                        lambda rec, codec="flac": {"data": "QUJD", "format": codec,
+                                                   "transcript": rec["transcript"]})
+
+
+def _wav(seconds, rate=SR, channels=1):
+    import io
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x00" * channels * int(rate * seconds))
+    return buf.getvalue()
+
+
+def test_drama3_invisible_and_refused_without_selfhosted_url(fish_env, monkeypatch):
+    """Licenza: senza ABM_FISH_SELFHOSTED_URL Drama 3 non compare e non parte,
+    nemmeno con S3 Pro acceso (l'unita' di produzione non la imposta mai)."""
+    import audiobook_app
+    monkeypatch.delenv("ABM_FISH_SELFHOSTED_URL", raising=False)
+    monkeypatch.setenv("ABM_S3PRO_ENABLE", "1")
+    assert not fish_tts.drama3_available() and not fish_tts.is_available(DRAMA)
+    assert all(e["model_key"] == "s3pro" for e in fish_tts.get_voices()["it"])
+    assert not tts_engines.ENGINES["fish"].is_available(DRAMA)
+    with audiobook_app.app.test_request_context():
+        resp, status = audiobook_app._premium_model_gate(DRAMA)
+        assert status == 400 and resp.get_json() == {"error": "fish_not_configured",
+                                                      "error_code": "voice_model_disabled",
+                                                      "model_key": "drama3"}
+    with pytest.raises(fish_tts.FishUnavailable):
+        fish_tts.synthesize("Ciao.", DRAMA, "x.pcm")
+    # l'interruttore del modello lo spegne anche con l'URL
+    monkeypatch.setenv("ABM_FISH_SELFHOSTED_URL", "http://127.0.0.1:5640/drama3")
+    assert fish_tts.drama3_available()
+    monkeypatch.setenv("ABM_DRAMA3_ENABLE", "0")
+    assert not fish_tts.drama3_available()
+
+
+def test_drama3_voices_chunk_and_workers(drama_env, monkeypatch):
+    # S3 Pro spento, Drama 3 acceso: solo le voci Drama 3, con la loro etichetta
+    (entry,) = fish_tts.get_voices()["it"]
+    assert entry["id"] == DRAMA and entry["model_key"] == "drama3"
+    assert entry["model_label"] == fish_tts.DRAMA3_MODEL_LABEL and "fish" not in entry["model_label"].lower()
+    monkeypatch.setenv("ABM_S3PRO_ENABLE", "1")
+    assert [e["model_key"] for e in fish_tts.get_voices()["it"]] == ["s3pro", "drama3"]
+    assert fish_tts.parse_voice_id(DRAMA) == ("drama3", "it-IT", "Alessia")
+    assert fish_tts.voice_record(DRAMA)["name"] == "Alessia"
+    assert voice_utils.voice_model_key(DRAMA) == "drama3"
+    eng = tts_engines.ENGINES["fish"]
+    assert eng.chunk_max_chars("it", DRAMA) == 700 and eng.chunk_max_chars("it", VOICE) == 3000
+    monkeypatch.setenv("ABM_FISH_DRAMA3_CHUNK_CHARS", "5000")
+    assert eng.chunk_max_chars("it", DRAMA) == 700                 # tetto dei token del server
+    assert eng.direct_workers(DRAMA) == 64 and eng.direct_workers(VOICE) == 8
+    assert ge._premium_model_label(DRAMA) == fish_tts.DRAMA3_MODEL_LABEL
+
+
+def test_drama3_call_sends_inline_wav_reference_with_token(drama_env, monkeypatch, tmp_path):
+    seen = {}
+
+    def _post(url, json, headers, timeout):
+        seen.update(url=url, body=json, headers=headers, timeout=timeout)
+        return _DirectResp(200, _wav(1.0))
+
+    monkeypatch.setattr(fish_tts.requests, "post", _post)
+    # niente quote: anche coi canali S3 Pro tutti fuori Drama 3 legge
+    monkeypatch.delenv("ABM_OPENROUTER_API_KEY")
+    out = fish_tts.synthesize("Ciao a tutti.", DRAMA, str(tmp_path / "c.pcm"))
+    assert out["channel"] == "drama3" and out["sample_rate"] == SR
+    assert seen["url"] == "http://127.0.0.1:5640/drama3/v1/audio/speech"
+    assert seen["headers"]["Authorization"] == "Bearer tok-segreto"
+    body = seen["body"]
+    assert body["input"] == "Ciao a tutti." and body["response_format"] == "wav" and "speed" not in body
+    assert body["references"] == [{"data": "QUJD", "media_type": "audio/wav", "text": "Testo del campione."}]
+    assert "seed" not in body and "language" not in body             # rifiutati da Drama 3
+    assert (tmp_path / "c.pcm").read_bytes() == _pcm(1.0)
+    fish_tts.preflight(10 ** 6, voice=DRAMA)                         # nessuna quota da controllare
+
+
+@pytest.mark.parametrize("status,message,kind", [
+    (503, "nessun pod", "rate_limited"),
+    (502, "bad gateway", "rate_limited"),
+    (429, "busy", "rate_limited"),
+    (401, "unauthorized", "fatal"),
+    (400, "references.data must include valid base64", "fatal"),
+    (400, "input too long", "retryable"),
+    (500, "boom", "retryable"),
+])
+def test_drama3_errors_map_to_transport_kinds(status, message, kind):
+    err = fish_tts._selfhosted_error(_DirectResp(status, js={"message": message}))
+    assert err.kind == kind and err.http_status == status and "tok-" not in str(err)
+
+
+def test_drama3_waits_for_the_pod_without_spending_attempts(drama_env, monkeypatch, tmp_path):
+    answers = [_DirectResp(503, js={}), _DirectResp(503, js={}), _DirectResp(200, _wav(1.0))]
+    monkeypatch.setattr(fish_tts.requests, "post", lambda *a, **k: answers.pop(0))
+    waits = []
+    out = fish_tts.synthesize("Ciao.", DRAMA, str(tmp_path / "c.pcm"), max_attempts=1,
+                              sleep=waits.append)
+    assert out["success"] and waits == [20, 20]
+
+
+def test_drama3_truncated_or_bad_audio_is_retried(drama_env, monkeypatch, tmp_path):
+    text = "Parola " * 100                                              # 700 caratteri
+    answers = [_DirectResp(200, _wav(73.0)),                            # al tetto dei token
+               _DirectResp(200, b"non wav"),
+               _DirectResp(200, _wav(1.0, channels=2)),
+               _DirectResp(200, _wav(50.0, rate=24000))]                # ricampionato
+    monkeypatch.setattr(fish_tts.requests, "post", lambda *a, **k: answers.pop(0))
+    monkeypatch.setattr(fish_tts, "_resample", lambda pcm, rate, path: _pcm(len(pcm) / 2 / rate))
+    out = fish_tts.synthesize(text, DRAMA, str(tmp_path / "c.pcm"), sleep=lambda s: None)
+    assert out["success"] and out["bytes_written"] == len(_pcm(50.0)) and not answers
+    # soglie sue: 20 s per 700 caratteri vanno per S3 Pro, non per Drama 3
+    assert fish_tts._check_duration(700, len(_pcm(20.0))) is None
+    assert "corto" in fish_tts._check_duration(700, len(_pcm(20.0)), drama=True)
+    assert fish_tts._check_duration(700, len(_pcm(30.0)), drama=True) is None
+
+
+def test_drama3_fatal_does_not_switch_to_s3pro_channels(drama_env, monkeypatch, tmp_path):
+    monkeypatch.setenv("ABM_FISH_BACKEND", "openrouter,fish")
+    monkeypatch.setenv("ABM_FISH_API_KEY", "sk-fish-test")
+    monkeypatch.setattr(fish_tts.requests, "post", lambda *a, **k: _DirectResp(401, js={}))
+    monkeypatch.setattr(gt, "openrouter_call", lambda **kw: pytest.fail("mai su S3 Pro"))
+    with pytest.raises(fish_tts.FishUnavailable):
+        fish_tts.synthesize("Ciao.", DRAMA, str(tmp_path / "c.pcm"), sleep=lambda s: None)

@@ -1700,7 +1700,7 @@ def _premium_model_label(voice):
     if _is_pocket_voice(voice):
         return pocket_tts.MODEL_LABEL
     if _is_fish_voice(voice):
-        return fish_tts.MODEL_LABEL
+        return fish_tts.model_label(voice)
     if _is_voxcpm_voice(voice):
         return voxcpm_tts.model_label(voice)
     vparts = voice.split(":")
@@ -5677,13 +5677,13 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
     eng = _tts_engines.ENGINES[engine]
     mod = eng.mod()
     chunk_fn = _direct_chunk_fn(engine)
-    workers = max(1, min(mod.per_job_concurrency(), mod.max_concurrency()))
+    workers = eng.direct_workers(voice)
     todo = [(i, blk) for i, blk in enumerate(plan) if i not in skip]
     if eng.preflight and todo:
         # Fish sul canale gratuito: le richieste del giorno devono bastare per
         # il libro. Meglio fallire adesso (rimborso, nessun chunk sprecato)
         # che a meta' con la quota finita.
-        mod.preflight(len(todo))
+        mod.preflight(len(todo), voice=voice)
     total = len(plan)
     if mod.free_slots() <= 0:
         job["progress_message"] = "In attesa di uno slot disponibile..."

@@ -41,6 +41,18 @@ frase guidata come trascrizione e alla velocita' scelta dal proprietario. Il
 campione dell'utente parte verso il servizio a ogni richiesta: l'uso e' dietro
 un interruttore suo (`ABM_FISH_CLONES`, default spento).
 
+Fish Audio Drama 3 in proprio (modello `drama3`, voci `fish:drama3:<ll-CC>/<Nome>`,
+stessi campioni di `s3pro`): solo per il catalogo gratuito, spec della console
+§6 e §10. Un server SGLang-Omni (`POST <url>/v1/audio/speech`, campione inline
+in base64 con `media_type` e trascrizione, risposta WAV) dietro l'inoltro della
+console, che aggiunge il token del pod. Senza `ABM_FISH_SELFHOSTED_URL` il
+modello e' invisibile e rifiutato: la licenza vieta di usarlo per il servizio,
+e l'unita' di produzione non la imposta mai. Chunk da 700 caratteri (il server
+genera al piu' ~74 s di audio a richiesta), 64 richieste insieme
+(`ABM_FISH_DRAMA3_CONCURRENCY`), un canale suo fuori da quelli di S3 Pro:
+niente quota del giorno, niente limite al minuto; un 503 (pod non pronto) si
+aspetta come un limite, senza consumare tentativi.
+
 Listino a milioni di caratteri come VoxCPM (`ABM_FISH_RATE_EUR_PER_MCHAR`,
 fattore per lingua, soglia di gratuita', tetto del libro gratuito); a tariffa
 0 (default) il motore e' gratuito, per collaudo e catalogo. In produzione il
@@ -80,6 +92,20 @@ OR_MODEL_DEFAULT = "fish-audio/s3-pro:free"
 DIRECT_API_URL = "https://api.fish.audio/v1/tts"
 DIRECT_MODEL_DEFAULT = "s3-pro-free"
 BACKENDS = ("openrouter", "fish")
+# Drama 3 in proprio (solo catalogo, vedi docstring).
+DRAMA3_MODEL_ID = "drama3"
+DRAMA3_MODEL_LABEL = "ABM TTS (drama)"
+MODELS = (MODEL_ID, DRAMA3_MODEL_ID)
+DRAMA3_CHANNEL = "drama3"
+DRAMA3_CHUNK_CHARS = 700
+_DRAMA3_CHUNK_MIN = 300
+# Con 64 richieste sul server una da 700 caratteri dura ~75 s.
+_DRAMA3_TIMEOUT_S = 600
+# Ritmo di lettura misurato: ~14 caratteri per secondo d'audio. L'audio al
+# tetto dei token del server (1600 frame, ~74 s) e' un chunk troncato.
+_DRAMA3_MAX_CHARS_PER_SEC = 30.0
+_DRAMA3_MIN_CHARS_PER_SEC = 4.0
+_DRAMA3_TOKEN_CAP_S = 72.0
 # Messaggi del canale diretto che dicono "per oggi basta", non "aspetta".
 _DIRECT_DAILY_MARKS = ("daily", "per day", "quota", "fair use", "fair-use")
 
@@ -112,6 +138,7 @@ _gate = SlotGate(lambda: max_concurrency())
 # suo (lo regola il limite al minuto), l'API diretta si' (per account).
 _channel_gates = {"openrouter": SlotGate(lambda: 0),
                   "fish": SlotGate(lambda: direct_concurrency())}
+_drama3_gate = SlotGate(lambda: drama3_concurrency())
 _gates_lock = threading.Lock()
 _rpm_lock = threading.Lock()
 _rpm_hits = []
@@ -256,9 +283,49 @@ def voices():
     return [r for r in voxcpm_catalog.voices() if r.get("corpus") == VOICE_CORPUS]
 
 
-def is_available():
-    """True se il backend ha la chiave e il catalogo ha almeno una voce."""
+def is_available(voice=None):
+    """True se il backend ha la chiave e il catalogo ha almeno una voce; per
+    una voce Drama 3, se il server in proprio e' configurato."""
+    if is_drama3_voice(voice):
+        return drama3_available()
     return _backend_configured() and bool(voices())
+
+
+def selfhosted_url():
+    """Base del server Drama 3 in proprio (`ABM_FISH_SELFHOSTED_URL`), senza
+    la barra finale; "" se assente: modello spento."""
+    return (env_str("ABM_FISH_SELFHOSTED_URL") or "").strip().rstrip("/")
+
+
+def _selfhosted_token():
+    return (env_str("ABM_FISH_SELFHOSTED_TOKEN") or "").strip()
+
+
+def drama3_concurrency():
+    """Richieste simultanee verso il server Drama 3 (la GPU satura a 64)."""
+    return max(1, env_int("ABM_FISH_DRAMA3_CONCURRENCY", 64))
+
+
+def drama3_available():
+    """Drama 3 utilizzabile: server configurato, interruttore del modello non
+    spento, voci col campione Gemini nel catalogo."""
+    return bool(selfhosted_url()) and premium_model_enabled(DRAMA3_MODEL_ID) and bool(voices())
+
+
+def is_drama3_voice(voice_id):
+    return isinstance(voice_id, str) and voice_id.startswith(f"{FISH_VOICE_PREFIX}{DRAMA3_MODEL_ID}:")
+
+
+def model_label(voice_id=None):
+    """Nome del modello della voce come nel selettore."""
+    return DRAMA3_MODEL_LABEL if is_drama3_voice(voice_id) else MODEL_LABEL
+
+
+def workers_for(voice_id=None):
+    """Chunk di un libro in parallelo: Drama 3 ha un server tutto suo."""
+    if is_drama3_voice(voice_id):
+        return drama3_concurrency()
+    return max(1, min(per_job_concurrency(), max_concurrency()))
 
 
 def model_enabled():
@@ -343,8 +410,12 @@ def slot(timeout=None):
     return _gate.slot(timeout=timeout, what="Fish concurrency slot")
 
 
-def chunk_max_chars():
-    """Cap caratteri/chunk (`ABM_FISH_CHUNK_CHARS`)."""
+def chunk_max_chars(language=None, voice=None):
+    """Cap caratteri/chunk (`ABM_FISH_CHUNK_CHARS`); Drama 3 il suo
+    (`ABM_FISH_DRAMA3_CHUNK_CHARS`, mai oltre 700)."""
+    if is_drama3_voice(voice):
+        val = env_int("ABM_FISH_DRAMA3_CHUNK_CHARS", DRAMA3_CHUNK_CHARS)
+        return max(_DRAMA3_CHUNK_MIN, min(DRAMA3_CHUNK_CHARS, val))
     val = env_int("ABM_FISH_CHUNK_CHARS", CHUNK_MAX_CHARS)
     return max(_CHUNK_MIN_CHARS, min(_CHUNK_CEIL_CHARS, val))
 
@@ -428,18 +499,19 @@ def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=T
 
 # --- voci ---------------------------------------------------------------------
 
-def voice_id_for(rec):
+def voice_id_for(rec, model_key=MODEL_ID):
     """Id Fish di un record del catalogo."""
-    return f"{FISH_VOICE_PREFIX}{MODEL_ID}:{rec['locale']}/{rec['name']}"
+    return f"{FISH_VOICE_PREFIX}{model_key}:{rec['locale']}/{rec['name']}"
 
 
 def parse_voice_id(voice_id):
-    """('s3pro', 'it-IT', 'Alessia') da 'fish:s3pro:it-IT/Alessia'; ValueError altrimenti."""
+    """('s3pro', 'it-IT', 'Alessia') da 'fish:s3pro:it-IT/Alessia' (o 'drama3');
+    ValueError altrimenti."""
     if not is_fish_voice(voice_id):
         raise ValueError(f"Invalid Fish voice ID: {voice_id!r}")
     model_key, _, ref = voice_id[len(FISH_VOICE_PREFIX):].partition(":")
     locale, _, name = ref.partition("/")
-    if model_key != MODEL_ID or len(locale) != 5 or locale[2] != "-" or not name:
+    if model_key not in MODELS or len(locale) != 5 or locale[2] != "-" or not name:
         raise ValueError(f"Invalid Fish voice ID: {voice_id!r} "
                          f"(expected 'fish:{MODEL_ID}:<ll-CC>/<Nome>')")
     return model_key, locale, name
@@ -484,65 +556,74 @@ def _clone_record(voice_id):
 
 
 def get_voices():
-    """Catalogo per l'UI: {codice lingua: [entry, ...]}, vuoto se il modello
-    e' spento. L'ascolto e' il campione Gemini (`sample_url` della voce
-    VoxCPM gemella): le clip dimostrative sono rese da VoxCPM e qui
-    mentirebbero."""
-    if not is_offered():
-        return {}
+    """Catalogo per l'UI: {codice lingua: [entry, ...]}, vuoto se i modelli
+    sono spenti; le voci Drama 3 solo col server in proprio configurato.
+    L'ascolto e' il campione Gemini (`sample_url` della voce VoxCPM gemella):
+    le clip dimostrative sono rese da VoxCPM e qui mentirebbero."""
+    models = [(m, label) for m, label, on in ((MODEL_ID, MODEL_LABEL, is_offered()),
+                                              (DRAMA3_MODEL_ID, DRAMA3_MODEL_LABEL, drama3_available()))
+              if on]
     out = {}
-    for rec in voices():
-        out.setdefault(rec["lang"], []).append({
-            "id": voice_id_for(rec),
+    for rec in voices() if models else []:
+        for model_key, label in models:
+            out.setdefault(rec["lang"], []).append(_voice_entry(rec, model_key, label))
+    for entries in out.values():
+        entries.sort(key=lambda e: (e["model_key"] != MODEL_ID, e["gender"], e["name"]))
+    return out
+
+
+def _voice_entry(rec, model_key, label):
+    return {
+            "id": voice_id_for(rec, model_key),
             "name": voxcpm_catalog._display_name(rec),
             "locale": rec["locale"],
             "engine": "fish",
-            "model_key": MODEL_ID,
-            "model_label": MODEL_LABEL,
+            "model_key": model_key,
+            "model_label": label,
             "gender": rec["gender"],
             "gender_icon": "\U0001f469" if rec["gender"] == "Female" else "\U0001f468",
             "persona": rec["persona"],
             "persona_role": rec["role"],
             "sample_url": voxcpm_catalog._sample_url(rec["id"]),
             "demos": [],
-        })
-    for entries in out.values():
-        entries.sort(key=lambda e: (e["gender"], e["name"]))
-    return out
+    }
 
 
-def _encode_reference(path):
-    """(base64, formato) del campione: FLAC mono a 44,1 kHz (meta' del WAV,
-    senza perdita); il WAV originale se ffmpeg fallisce."""
-    with ffmpeg_tools.temp_wav(suffix=".flac") as tmp:
+def _encode_reference(path, codec="flac"):
+    """(base64, formato) del campione mono a 44,1 kHz: FLAC (meta' del WAV,
+    senza perdita) o WAV (`codec="wav"`, Drama 3: il server lo legge senza
+    decoder); il WAV originale se ffmpeg fallisce."""
+    args = ["-c:a", "flac"] if codec == "flac" else ["-c:a", "pcm_s16le"]
+    with ffmpeg_tools.temp_wav(suffix=f".{codec}") as tmp:
         try:
             r = ffmpeg_tools.run_ffmpeg(["-i", path, "-ac", "1", "-ar", str(SAMPLE_RATE),
-                                         "-c:a", "flac", tmp], timeout=120)
+                                         *args, tmp], timeout=120)
             if r.returncode == 0 and os.path.getsize(tmp) > 0:
                 with open(tmp, "rb") as fh:
-                    return base64.b64encode(fh.read()).decode("ascii"), "flac"
-            print(f"[fish] FLAC del campione fallito, uso il WAV: {(r.stderr or '')[-200:]}")
+                    return base64.b64encode(fh.read()).decode("ascii"), codec
+            print(f"[fish] {codec} del campione fallito, uso il WAV: {(r.stderr or '')[-200:]}")
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
-            print(f"[fish] FLAC del campione fallito, uso il WAV: {e}")
+            print(f"[fish] {codec} del campione fallito, uso il WAV: {e}")
     with open(path, "rb") as fh:
         return base64.b64encode(fh.read()).decode("ascii"), "wav"
 
 
-def reference_for(rec):
-    """Campione codificato e trascrizione della voce, in cache per file. La
-    voce campionata porta il suo campione (`wav_path`): l'mtime cambia quando
-    voice_clone lo ripulisce, e la cache si rinnova."""
+def reference_for(rec, codec="flac"):
+    """Campione codificato e trascrizione della voce, in cache per file e
+    codifica. La voce campionata porta il suo campione (`wav_path`): l'mtime
+    cambia quando voice_clone lo ripulisce, e la cache si rinnova."""
     path = rec.get("wav_path") or voxcpm_catalog.sample_path(rec["id"])
     mtime = os.path.getmtime(path)
+    key = (rec["id"], codec)
     with _ref_lock:
-        hit = _ref_cache.get(rec["id"])
+        hit = _ref_cache.get(key)
         if hit and hit["mtime"] == mtime:
             return hit
-    data, fmt = _encode_reference(path)
+    data, fmt = _encode_reference(path, codec)
     ref = {"mtime": mtime, "data": data, "format": fmt,
            "transcript": (rec.get("transcript") or "")[:_TRANSCRIPT_MAX_CHARS]}
     with _ref_lock:
-        _ref_cache[rec["id"]] = ref
+        _ref_cache[key] = ref
         while len(_ref_cache) > _REF_CACHE_MAX:
             _ref_cache.pop(next(iter(_ref_cache)))
     return ref
@@ -589,6 +670,7 @@ def record_preview(client_id, now=None):
 def _reset_for_test():
     """Azzera gate, limitatore, cache e blocco di quota (solo test)."""
     _gate.reset()
+    _drama3_gate.reset()
     for gate in _channel_gates.values():
         gate.reset()
     with _rpm_lock:
@@ -686,11 +768,12 @@ def _rpm_note(clock=time.time):
         _rpm_hits.append(clock())
 
 
-def preflight(n_calls):
+def preflight(n_calls, voice=None):
     """Prima della pre-sintesi: sul canale gratuito le richieste rimaste oggi
     devono bastare per i `n_calls` chunk da fare. FishQuotaExhausted se non
-    bastano; un controllo che fallisce non blocca il libro."""
-    if n_calls <= 0:
+    bastano; un controllo che fallisce non blocca il libro. Drama 3 non ha
+    quote."""
+    if n_calls <= 0 or is_drama3_voice(voice):
         return
     if _quota_dead():
         raise _all_dead_error()
@@ -795,6 +878,69 @@ def _call_direct(text, ref, speed, timeout_s, key_index=0):
     return resp.content, SAMPLE_RATE
 
 
+def _selfhosted_error(resp):
+    """`TransportError` di una risposta non 200 del server Drama 3 (o
+    dell'inoltro della console): 503 e 429 si aspettano senza consumare
+    tentativi (pod in avvio o saturo), chiave e campione rifiutati sono
+    fatali, il resto si ritenta."""
+    status = resp.status_code
+    message = (getattr(resp, "text", "") or "")[:200]
+    TE = _transport.TransportError
+    if status in (429, 502, 503, 504):
+        return TE(f"Drama 3 non pronto (HTTP {status}): {message}", kind="rate_limited",
+                  http_status=status,
+                  retry_after_sec=_retry.parse_retry_after(resp.headers.get("Retry-After")) or 20)
+    if status in (401, 403, 404):
+        return TE(f"Drama 3 rifiuta token o percorso (HTTP {status}): {message}", kind="fatal",
+                  http_status=status)
+    if status == 400 and "reference" in message.lower():
+        return TE(f"Drama 3 rifiuta il campione: {message}", kind="fatal", http_status=status)
+    return TE(f"Drama 3 HTTP {status}: {message}", kind="retryable", http_status=status)
+
+
+def _wav_pcm(content):
+    """(pcm s16le mono, sample_rate) da una risposta WAV; TransportError
+    ritentabile se non lo e'."""
+    import io
+    import wave
+    try:
+        with wave.open(io.BytesIO(content)) as w:
+            if w.getsampwidth() != 2 or w.getnchannels() != 1:
+                raise ValueError(f"{w.getnchannels()} canali a {8 * w.getsampwidth()} bit")
+            return w.readframes(w.getnframes()), w.getframerate()
+    except (wave.Error, EOFError, ValueError) as e:
+        raise _transport.TransportError(f"Drama 3: risposta non WAV mono 16 bit ({e})",
+                                        kind="retryable") from e
+
+
+def _call_selfhosted(text, ref, speed, timeout_s):
+    """(pcm, sample_rate) dal server Drama 3 in proprio; `TransportError` su
+    errore. Il token, se c'e', non compare mai in un messaggio."""
+    url = selfhosted_url()
+    if not url:
+        raise _transport.TransportError("canale Drama 3 non configurato "
+                                        "(ABM_FISH_SELFHOSTED_URL assente)", kind="fatal")
+    body = {"input": text, "response_format": "wav",
+            "references": [{"data": ref["data"], "media_type": f"audio/{ref['format']}",
+                            "text": ref.get("transcript") or ""}]}
+    if abs(speed - 1.0) > 1e-3:
+        body["speed"] = round(speed, 3)
+    headers = {"Content-Type": "application/json"}
+    token = _selfhosted_token()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        resp = requests.post(f"{url}/v1/audio/speech", json=body, headers=headers, timeout=timeout_s)
+    except requests.Timeout as e:
+        raise _transport.TransportError("timeout verso Drama 3", kind="retryable") from e
+    except requests.RequestException as e:
+        raise _transport.TransportError(f"errore di rete verso Drama 3: {type(e).__name__}",
+                                        kind="retryable") from e
+    if resp.status_code != 200:
+        raise _selfhosted_error(resp)
+    return _wav_pcm(resp.content)
+
+
 # Un backend: (testo, riferimento, velocita', timeout) -> (pcm, sample_rate),
 # `gemini_transport.TransportError` sugli errori (stessi `kind`).
 _BACKEND_CALLS = {"openrouter": _call_openrouter, "fish": _call_direct}
@@ -811,13 +957,18 @@ def _backend_call(channel):
                                                             key_index=idx)
 
 
-def _check_duration(n_chars, n_bytes):
-    """Messaggio d'errore se la durata non torna coi caratteri, None se va."""
+def _check_duration(n_chars, n_bytes, drama=False):
+    """Messaggio d'errore se la durata non torna coi caratteri, None se va.
+    Drama 3 ha soglie sue e il tetto dei token del server."""
     seconds = n_bytes / float(SAMPLE_RATE * 2 * CHANNELS)
-    if n_chars >= _MIN_CHARS_FOR_CHECK and seconds < n_chars / _MAX_CHARS_PER_SEC:
+    max_cps, min_cps = ((_DRAMA3_MAX_CHARS_PER_SEC, _DRAMA3_MIN_CHARS_PER_SEC) if drama
+                        else (_MAX_CHARS_PER_SEC, _MIN_CHARS_PER_SEC))
+    if n_chars >= _MIN_CHARS_FOR_CHECK and seconds < n_chars / max_cps:
         return f"audio troppo corto: {seconds:.1f} s per {n_chars} caratteri"
-    if seconds > n_chars / _MIN_CHARS_PER_SEC + _RUNAWAY_GRACE_S:
+    if seconds > n_chars / min_cps + _RUNAWAY_GRACE_S:
         return f"audio troppo lungo: {seconds:.1f} s per {n_chars} caratteri"
+    if drama and seconds >= _DRAMA3_TOKEN_CAP_S:
+        return f"audio al tetto dei token del server ({seconds:.1f} s): chunk troncato"
     return None
 
 
@@ -850,17 +1001,19 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     assenti, quota del giorno, limite che non si sblocca), FishFatalError
     (contenuto rifiutato), RuntimeError a tentativi esauriti.
     """
-    if not is_available():
-        raise FishUnavailable("Fish S3 not available "
+    drama = is_drama3_voice(voice_id)
+    if not is_available(voice_id):
+        raise FishUnavailable("Fish Drama 3 not available (check ABM_FISH_SELFHOSTED_URL and catalog)"
+                              if drama else "Fish S3 not available "
                               "(check ABM_OPENROUTER_API_KEY / ABM_FISH_API_KEY and catalog)")
     try:
         rec = voice_record(voice_id)
     except ValueError as e:
         raise FishUnavailable(f"Fish voice not available: {e}") from e
-    if _quota_dead():
+    if not drama and _quota_dead():
         raise _all_dead_error()
     try:
-        ref = reference_for(rec)
+        ref = reference_for(rec, "wav") if drama else reference_for(rec)
     except (OSError, ValueError) as e:
         # Campione sparito o fuori dal catalogo: ogni chunk fallirebbe uguale.
         raise FishUnavailable(f"Fish voice sample not available: {e}") from e
@@ -890,6 +1043,13 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         return _FishLimited(str(e), e.retry_after_sec or 20)
 
     def _call(where):
+        if drama:
+            # Canale suo: niente quote ne' limite al minuto, i posti del server.
+            where["ch"] = DRAMA3_CHANNEL
+            if preview:
+                return _call_selfhosted(prepared, ref, speed, preview_timeout_sec())
+            with _drama3_gate.slot(what="Drama 3 slot"):
+                return _call_selfhosted(prepared, ref, speed, _DRAMA3_TIMEOUT_S)
         if preview:
             # Niente fila: il canale vivo meno carico, contato nel limite al minuto.
             alive = _alive_channels()
@@ -922,6 +1082,12 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             pcm, sr = _call(where)
         except _transport.TransportError as e:
             ch = where.get("ch", backend())
+            if drama:
+                if e.kind == "rate_limited":
+                    raise _limited(e) from e
+                if e.kind in ("backend_down", "fatal"):
+                    raise FishUnavailable(str(e)) from e
+                raise _chunk_error(str(e)) from e
             if e.kind == "quota_daily":
                 raise _switch_or(e, FishQuotaExhausted(str(e)), _next_utc_midnight(time.time()),
                                  "quota", ch) from e
@@ -941,7 +1107,7 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             raise _chunk_error("risposta senza audio")
         if sr != SAMPLE_RATE:
             pcm = _resample(pcm, sr, output_path)
-        problem = _check_duration(len(prepared), len(pcm))
+        problem = _check_duration(len(prepared), len(pcm), drama=drama)
         if problem:
             raise _chunk_error(problem)
         with open(output_path, "wb") as fh:

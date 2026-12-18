@@ -117,7 +117,7 @@ def test_sintesi_col_campione_la_frase_e_la_velocita_del_proprietario(tmp_path, 
     rec = _ready(tmp_path)
     vc.store().update(rec["id"], {"speed": 1.1})
     letti = []
-    monkeypatch.setattr(fish_tts, "_encode_reference", lambda path: (letti.append(path), ("QUJD", "flac"))[1])
+    monkeypatch.setattr(fish_tts, "_encode_reference", lambda path, codec="flac": (letti.append(path), ("QUJD", codec))[1])
     seen = []
 
     def _call(**kw):

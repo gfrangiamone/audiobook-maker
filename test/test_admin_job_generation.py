@@ -69,16 +69,20 @@ def test_stima_del_fornitore_per_la_console(monkeypatch):
                                    "info": _Info([_Ch(1, "a" * 1000), _Ch(2, "b" * 3000), _Ch(3, "c" * 500)])}
     try:
         c = audiobook_app.app.test_client()
-        body = {"job_id": jid, "voices": ["gemini:flash38:Orus", "fish:s3pro:it-IT/Andrea"],
+        body = {"job_id": jid, "voices": ["gemini:flash38:Orus", "fish:s3pro:it-IT/Andrea",
+                                          "fish:drama3:it-IT/Andrea"],
                 "selected_chapters": [2, 3], "optimize": True, "lang": "it"}
         assert c.post("/admin/api/estimate", json=body).status_code == 401
         r = c.post("/admin/api/estimate", json=body, headers={"X-Admin-Token": "segreto"})
         assert r.status_code == 200
         d = r.get_json()
         assert d["text_chars"] == 3500 and d["chapters"] == 2
-        gem, fish = d["tts"]
+        gem, fish, drama = d["tts"]
         assert gem["cost_usd"] == 1.0 and gem["cost_eur"] == 0.9 and gem["audio_seconds"] == 600
         assert fish["cost_usd"] == 0.0 and fish["engine"] == "fish" and fish["paid_cost_usd"] > 0
+        # il modello della voce distingue S3 Pro da Drama 3 (costo di GPU nella console)
+        assert (gem["model_key"], fish["model_key"], drama["model_key"]) == ("flash38", "s3pro", "drama3")
+        assert drama["model_label"] == "ABM TTS (drama)" and drama["chars"] == 3500
         assert "user_price_eur" not in str(d) and "list_price_eur" not in str(d)
         assert d["llm"] == {"chars": 3500, "basis_jobs": 12, "window_days": 60,
                             "cost_eur": 0.0035, "cost_usd": 0.0039}

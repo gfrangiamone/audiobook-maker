@@ -128,9 +128,22 @@ class Engine:
         try:
             if self.name == "voxcpm" and is_voxcpm_batch_voice(voice):
                 return bool(self.mod().batch_available())
+            if self.name == "fish":
+                # Drama 3 (`fish:drama3:`) ha il suo server: vedi fish_tts.
+                return bool(self.mod().is_available(voice))
             return bool(self.mod().is_available())
         except Exception:
             return False
+
+    def direct_workers(self, voice=None):
+        """Chunk di un libro in parallelo nella pre-sintesi diretta: il tetto
+        per job dentro quello del processo, o quello che il modulo da' per la
+        voce (`workers_for`, Fish Drama 3)."""
+        m = self.mod()
+        by_voice = getattr(m, "workers_for", None)
+        if by_voice is not None:
+            return max(1, int(by_voice(voice)))
+        return max(1, min(m.per_job_concurrency(), m.max_concurrency()))
 
     def unavailable(self):
         """La classe di eccezione "motore non disponibile" del modulo."""
@@ -200,11 +213,13 @@ ENGINES = {
                      direct=True, chunk_fn="generate_chunk_pcm_pocket", fatal_exc="PocketFatalError",
                      book_queue=True, preview=False, admin_label="Pocket TTS"),
     # Fish Audio S3 Pro (OpenRouter oggi, API Fish domani): vedi fish_tts.
+    # Il cap del chunk dipende dalla voce (Drama 3: 700), da qui
+    # `chunk_by_language`, che passa lingua e voce.
     # Anteprima contestuale come Gemini (una richiesta della quota del giorno,
     # fuori dalla fila dei libri), non l'ascolto del campione.
     "fish": Engine("fish", "fish_tts", is_fish_voice, "fish_estimate", "_write_fish_audit",
                    "FishUnavailable", chunk_fallback=3000, sample_rate_default=44100,
-                   direct=True, chunk_fn="generate_chunk_pcm_fish", fatal_exc="FishFatalError",
+                   chunk_by_language=True, direct=True, chunk_fn="generate_chunk_pcm_fish", fatal_exc="FishFatalError",
                    preflight=True, admin_label="Fish Audio S3"),
 }
 PREMIUM = tuple(ENGINES)

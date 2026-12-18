@@ -44,6 +44,7 @@ import token_store as _tkstore
 import user_stats
 from env_utils import env_str
 from text_reflow import paren_strip_flags
+from voice_utils import voice_model_key
 
 bp = Blueprint("admin_jobs", __name__)
 
@@ -275,12 +276,15 @@ def _voice_cost(voice, chs, lang, paren, usd_eur):
     if usd is None and est.get("google_cost_eur") is not None:
         usd = est["google_cost_eur"] / usd_eur
     usd = float(usd or 0.0)
-    out = {"voice": voice, "engine": engine, "model_label": est.get("model_label") or "",
+    out = {"voice": voice, "engine": engine, "model_key": voice_model_key(voice),
+           "model_label": est.get("model_label") or "",
            "chars": est.get("chars_total"), "cost_usd": round(usd, 4), "cost_eur": round(usd * usd_eur, 4)}
     if est.get("audio_seconds_est"):
         out["audio_seconds"] = round(est["audio_seconds_est"])
     if engine == "fish":
         mod = tts_engines.ENGINES["fish"].mod()
+        # Drama 3 in proprio: il costo e' il tempo di GPU, lo conta la console.
+        out["model_label"] = mod.model_label(voice)
         out["free_channel"] = bool(mod.is_free_channel())
         paid = (est.get("chars_total") or 0) / 1e6 * mod.paid_cost_usd_per_mchar() * mod.lang_price_factor(lang)
         out["paid_cost_usd"] = round(paid, 4)
