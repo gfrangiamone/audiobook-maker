@@ -2273,5 +2273,7 @@ oltre 2 s e una GENERATE e' uscita dal DB con `database is locked`. L'attesa avv
 | `ESTIMATE_MAX_VOICES` | 8 | `routes_admin_jobs.py` | voci stimate per richiesta |
 | `catalog_description.MAX_EXCERPT_CHARS` | 6000 | `catalog_description.py` | inizio del testo letto passato all'LLM per la bozza della presentazione |
 | `catalog_description.MAX_TOKENS` / `TIMEOUT_S` | 900 / 90 s | `catalog_description.py` | una chiamata sola, `temperature` 0,4; bozza di 120-200 parole |
+| `catalog_description.RECORD_EXCERPT_CHARS` | 4000 | `catalog_description.py` | inizio del testo (frontespizio compreso) passato all'LLM per la bozza della scheda di un libro nuovo (`/admin/api/draft_record`) |
+| `catalog_description.RECORD_MAX_TOKENS` / `RECORD_TIMEOUT_S` | 700 / 60 s | `catalog_description.py` | una chiamata sola in `json_mode`, `temperature` 0; la risposta passa da `clean_record` (solo le chiavi e i tipi attesi) |
 
 Il cambio EUR/USD e' `pricing_common.usd_eur_rate()` (`ABM_GEMINI_USD_EUR_RATE`). Gemini: `google_cost_eur` della stima convertito in USD; motori a caratteri: `cost_usd`; Fish porta anche `paid_cost_usd` (canale a pagamento, fattore lingua compreso).

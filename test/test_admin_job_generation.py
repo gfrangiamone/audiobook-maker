@@ -137,3 +137,48 @@ def test_bozza_della_presentazione_solo_admin(monkeypatch):
     monkeypatch.setattr(catalog_description.llm_client, "chat_once", no_llm)
     r = c.post("/admin/api/draft_description", json=body, headers={"X-Admin-Token": "segreto"})
     assert r.status_code == 503
+
+
+def test_bozza_della_scheda_solo_admin_e_ripulita(monkeypatch):
+    import catalog_description
+    monkeypatch.setattr(audiobook_app, "ADMIN_TOKEN", "segreto")
+    seen = {}
+
+    def fake_chat(system, user, **kw):
+        seen.update(system=system, user=user, kw=kw)
+        return ('```json\n{"title": "Il turno", "author_name": "Luigi Pirandello", "author_sex": "m", '
+                '"author_born": "1867", "author_died": 1936, "translator_name": null, "first_published": 1902, '
+                '"edition": "Mondadori, Verona 1953", "form": "prosa", "archaic_language": false, '
+                '"uncertain": ["first_published", "voce_inventata"], "notes": "Scritto nel 1895.", '
+                '"prezzo": 3}\n```')
+
+    monkeypatch.setattr(catalog_description.llm_client, "chat_once", fake_chat)
+    c = audiobook_app.app.test_client()
+    body = {"facts": {"lang": "it", "title": "Il turno", "author": "Luigi Pirandello", "author_died": 1936,
+                      "source": "https://it.wikisource.org/wiki/Il_turno"},
+            "excerpt": "TUTTI I ROMANZI DI LUIGI PIRANDELLO. IL TURNO. MONDADORI 1953. " * 200}
+    assert c.post("/admin/api/draft_record", json=body).status_code == 401
+    r = c.post("/admin/api/draft_record", json=body, headers={"X-Admin-Token": "segreto"})
+    assert r.status_code == 200
+    rec = r.get_json()["record"]
+    assert rec["author_born"] == 1867 and rec["author_died"] == 1936 and rec["first_published"] == 1902
+    assert rec["translator_name"] == "" and rec["translator_born"] is None
+    assert rec["uncertain"] == ["first_published"] and "prezzo" not in rec and rec["form"] == "prosa"
+    assert seen["kw"]["json_mode"] is True and "author_died: 1936" in seen["user"]
+    assert len(seen["user"]) < catalog_description.RECORD_EXCERPT_CHARS + 500
+    assert c.post("/admin/api/draft_record", json={"facts": {}},
+                  headers={"X-Admin-Token": "segreto"}).status_code == 400
+
+    monkeypatch.setattr(catalog_description.llm_client, "chat_once", lambda *a, **k: "non so")
+    r = c.post("/admin/api/draft_record", json=body, headers={"X-Admin-Token": "segreto"})
+    assert r.status_code == 502 and r.get_json()["error"] == "llm error: BadAnswer"
+
+
+def test_scheda_ai_scarta_tipi_sbagliati():
+    import catalog_description
+    rec = catalog_description.clean_record({"author_born": True, "author_died": "1936?", "first_published": 99999,
+                                            "author_sex": "x", "form": "romanzo", "archaic_language": "sì",
+                                            "uncertain": "tutto", "title": ["x"], "notes": "n" * 900})
+    assert rec["author_born"] is None and rec["author_died"] is None and rec["first_published"] is None
+    assert rec["author_sex"] is None and rec["form"] == "" and rec["archaic_language"] is False
+    assert rec["uncertain"] == [] and rec["title"] == "" and len(rec["notes"]) == 400

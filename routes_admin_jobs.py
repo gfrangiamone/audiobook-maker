@@ -5,6 +5,7 @@ Blueprint `admin_jobs`: `/api/admin/suspend` (sospensione del servizio),
 `/admin/api/job/<id>/generation` (dati di generazione per il catalogo gratuito),
 `/admin/api/estimate` (costo del fornitore per la console del catalogo),
 `/admin/api/draft_description` (bozza AI della presentazione di un libro del catalogo),
+`/admin/api/draft_record` (bozza AI della scheda di un libro nuovo del catalogo),
 `/admin/job/<id>/forensic.zip`, `/api/admin/load_stats`,
 `/api/admin/user_stats` (con cache per mese), `/api/admin/jobs_progress`,
 `/api/paypal_debug_order/<id>`, `/api/active_jobs`; con gli helper della
@@ -327,6 +328,21 @@ def admin_api_estimate():
     return jsonify(out)
 
 
+def _catalog_draft(call):
+    """(risultato, None) o (None, risposta d'errore) di una bozza AI per la
+    console del catalogo: 400 sui dati, 503 senza LLM o su errore
+    transitorio del fornitore, 502 altrimenti (si riprova a mano)."""
+    try:
+        return call(), None
+    except ValueError as e:
+        return None, (jsonify({"error": str(e)}), 400)
+    except RuntimeError:
+        return None, (jsonify({"error": "llm unavailable"}), 503)
+    except Exception as e:  # noqa: BLE001 - errore del fornitore o risposta inutilizzabile
+        code = 503 if llm_client.is_transient(e) else 502
+        return None, (jsonify({"error": f"llm error: {type(e).__name__}"}), code)
+
+
 @bp.route("/admin/api/draft_description", methods=["POST"])
 @admin_required
 def admin_api_draft_description():
@@ -334,16 +350,25 @@ def admin_api_draft_description():
     D12): dati del libro e inizio del testo letto -> testo da rileggere."""
     data = request.get_json(silent=True) or {}
     meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
-    try:
-        text = catalog_description.draft(meta, str(data.get("excerpt") or ""))
-    except ValueError as e:
-        return jsonify({"error": str(e)}), 400
-    except RuntimeError:
-        return jsonify({"error": "llm unavailable"}), 503
-    except Exception as e:  # noqa: BLE001 - errore del fornitore: si riprova a mano
-        code = 503 if llm_client.is_transient(e) else 502
-        return jsonify({"error": f"llm error: {type(e).__name__}"}), code
+    text, err = _catalog_draft(lambda: catalog_description.draft(meta, str(data.get("excerpt") or "")))
+    if err:
+        return err
     return jsonify({"text": text, "words": len(text.split())})
+
+
+@bp.route("/admin/api/draft_record", methods=["POST"])
+@admin_required
+def admin_api_draft_record():
+    """Bozza AI della scheda di un libro nuovo del catalogo: fatti noti
+    (metadati dell'ebook, Wikidata) e inizio del testo -> campi da rivedere
+    nel modulo della console."""
+    data = request.get_json(silent=True) or {}
+    facts = data.get("facts") if isinstance(data.get("facts"), dict) else {}
+    record, err = _catalog_draft(
+        lambda: catalog_description.draft_record(facts, str(data.get("excerpt") or "")))
+    if err:
+        return err
+    return jsonify({"record": record})
 
 
 @bp.route("/admin/job/<path:job_id>/forensic.zip", methods=["GET"])
