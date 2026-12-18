@@ -532,14 +532,47 @@ def _heading_text(element: Tag) -> str:
 # "lettrine M". Il TTS leggeva "N ous étions" (Madame Bovary) e, senza
 # l'iniziale, "e n'est pas" (Le Mystère de la chambre jaune) e "onsieur de
 # Troisvilles" (Les Trois Mousquetaires), catalogo 09/11/2026.
+# Wikisource in italiano ({{Capolettera}}) mette l'iniziale in un blocco
+# <div class="dropinitial">- G</div> prima del paragrafo, col resto della parola
+# in <span style="font-variant:small-caps">iovane</span>: il TTS leggeva "- G"
+# da solo e poi "iovane d'oro" (Il turno di Pirandello, catalogo 18/12/2026).
 _DROP_INITIAL_ALT_RE = re.compile(r"^(?:lettrine\s+)?([^\W\d_])$", re.IGNORECASE)
 _WORD_APOSTROPHES = "'’"
+# Iniziale che e' gia' una parola: la vocale da sola seguita da un articolo,
+# "A" + "una siffatta domanda" (I promessi sposi, capitolo XXVI). Il resto si
+# unisce: "I" + "l sole", "E" + "gli", "O" + "gni".
+_STANDALONE_INITIALS = frozenset("AÀEÈIOY")
+_ARTICLE_STARTS = frozenset({"un", "una", "uno", "il", "lo", "la", "le", "el", "los", "las", "une", "les"})
+_FIRST_WORD_RE = re.compile(r"[^\W\d_]+")
+
+
+def _initial_is_own_word(letter: str, node) -> bool:
+    """L'iniziale `letter` (testo del nodo `node`) e' una parola a se'."""
+    if not letter or letter[-1] not in _STANDALONE_INITIALS or letter[-2:-1].isalpha():
+        return False
+    for el in node.next_elements:
+        if isinstance(el, Comment):
+            continue
+        if isinstance(el, NavigableString):
+            if not str(el).strip():
+                continue
+            m = _FIRST_WORD_RE.match(str(el))
+            return bool(m) and m.group(0).lower() in _ARTICLE_STARTS
+        if el.name in BLOCK_TAGS:
+            return False
+    return False
+
+
+def _is_small_caps(tag) -> bool:
+    """Maiuscoletto per classe (span.sc) o per stile in linea."""
+    style = (tag.get("style") or "").replace(" ", "").lower()
+    return "sc" in (tag.get("class") or []) or "font-variant:small-caps" in style
 
 
 def _drop_initial_gaps(node):
     """Spazi fra l'iniziale `node` e il resto della sua parola, se la parola
-    continua: maiuscoletto (span.sc) o apostrofo ("D" + "’abord"). None se
-    dopo l'iniziale viene un'altra parola ("À" + " peine")."""
+    continua: maiuscoletto o apostrofo ("D" + "’abord"). None se dopo
+    l'iniziale viene un'altra parola ("À" + " peine")."""
     gaps = []
     for el in node.next_elements:
         if isinstance(el, Comment):
@@ -549,15 +582,59 @@ def _drop_initial_gaps(node):
                 return gaps if str(el)[0] in _WORD_APOSTROPHES else None
             gaps.append(el)
             continue
-        if el.name == "span" and "sc" in (el.get("class") or []):
+        if el.name == "span" and _is_small_caps(el):
             return gaps
         if el.name in BLOCK_TAGS:
             return None
     return None
 
 
+def _drop_initial_paragraph(div):
+    """Il paragrafo che continua la capolettera in blocco `div`: il primo
+    fratello con del testo, saltando spazi e span vuoti. None se il testo
+    segue in linea o se il blocco dopo non e' un paragrafo."""
+    for sib in div.next_siblings:
+        if isinstance(sib, Comment):
+            continue
+        if isinstance(sib, NavigableString):
+            if str(sib).strip():
+                return None
+            continue
+        if not sib.get_text(strip=True):
+            continue
+        return sib if sib.name == "p" else None
+    return None
+
+
+def _strip_leading_breaks(para) -> None:
+    """Toglie gli a capo in testa al paragrafo, che facevano posto alla
+    capolettera flottante: I promessi sposi scrive "<p><br/>\\n<br/>\\nl sole"
+    e il TTS leggeva "I" e poi "l sole". Lo spazio vero resta ("E" + " poi")."""
+    for el in list(para.children):
+        if isinstance(el, Comment):
+            continue
+        if isinstance(el, NavigableString):
+            text = str(el)
+            if text.strip():
+                el.replace_with(text.lstrip("\r\n"))
+                return
+            el.extract()
+            continue
+        if el.name != "br":
+            return
+        el.extract()
+
+
 def _join_drop_initials(soup) -> None:
     """Riattacca l'iniziale delle lettrine al resto della parola (vedi sopra)."""
+    # La capolettera in blocco diventa una lettrina in linea all'inizio del
+    # suo paragrafo, e da li' segue la stessa strada.
+    for div in soup.find_all("div", class_="dropinitial"):
+        para = _drop_initial_paragraph(div)
+        div.name = "span"
+        if para is not None:
+            _strip_leading_breaks(para)
+            para.insert(0, div.extract())
     for span in soup.find_all("span", class_="dropinitial"):
         text = span.get_text()
         letter = text.strip()
@@ -570,8 +647,9 @@ def _join_drop_initials(soup) -> None:
         span.clear()
         span.append(letter)
         gaps = _drop_initial_gaps(span.string)
-        if gaps is None:
-            span.string.replace_with(letter + (" " if text[-1:].isspace() else ""))
+        own_word = _initial_is_own_word(letter, span.string)
+        if gaps is None or own_word:
+            span.string.replace_with(letter + (" " if own_word or text[-1:].isspace() else ""))
             continue
         for gap in gaps:
             gap.extract()
