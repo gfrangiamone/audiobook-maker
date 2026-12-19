@@ -128,7 +128,9 @@ def test_bozza_della_presentazione_solo_admin(monkeypatch):
             "excerpt": "Alice cominciava a sentirsi stanca. " * 500}
     assert c.post("/admin/api/draft_description", json=body).status_code == 401
     r = c.post("/admin/api/draft_description", json=body, headers={"X-Admin-Token": "segreto"})
-    assert r.status_code == 200 and r.get_json() == {"text": "Alice segue il Coniglio bianco.", "words": 5}
+    assert r.status_code == 200
+    assert r.get_json() == {"text": "Alice segue il Coniglio bianco. L'audiolibro legge la traduzione di "
+                                    "T. Pietrocola-Rossetti.", "words": 12}
     assert "Lingua della presentazione: italiano" in seen["user"] and "Prima pubblicazione: 1865" in seen["user"]
     assert len(seen["user"]) < catalog_description.MAX_EXCERPT_CHARS + 500
     assert "fornitori" in seen["system"]
@@ -141,6 +143,65 @@ def test_bozza_della_presentazione_solo_admin(monkeypatch):
     monkeypatch.setattr(catalog_description.llm_client, "chat_once", no_llm)
     r = c.post("/admin/api/draft_description", json=body, headers={"X-Admin-Token": "segreto"})
     assert r.status_code == 503
+
+
+def test_bozza_della_presentazione_con_i_capitoli(monkeypatch):
+    """Una raccolta non si riduce al primo racconto: titoli di tutti i capitoli e
+    inizio di quelli che l'apertura non mostra (Amok di Zweig, 19/12/2026)."""
+    import catalog_description
+    monkeypatch.setattr(audiobook_app, "ADMIN_TOKEN", "segreto")
+    seen = {}
+    monkeypatch.setattr(catalog_description.llm_client, "chat_once",
+                        lambda system, user, **kw: seen.update(system=system, user=user) or "Bozza.")
+    opening = "Im März des Jahres 1912 ereignete sich im Hafen von Neapel ein merkwürdiger Unfall. " * 100
+    body = {"meta": {"lang": "de", "title": "Amok"}, "excerpt": opening,
+            "chapters": [{"title": "Der Amokläufer", "excerpt": opening[:1500]},
+                         {"title": "Phantastische Nacht", "excerpt": "Die nachfolgenden\n Aufzeichnungen " * 90},
+                         {"title": "Brief einer Unbekannten", "excerpt": "Als der bekannte Romanschriftsteller"},
+                         "scarto"]}
+    c = audiobook_app.app.test_client()
+    r = c.post("/admin/api/draft_description", json=body, headers={"X-Admin-Token": "segreto"})
+    assert r.status_code == 200
+    user = seen["user"]
+    assert "audiolibro" not in user + seen["system"]
+    assert "Capitoli, in ordine di lettura (3):\n1. Der Amokläufer\n2. Phantastische Nacht\n3. Brief" in user
+    assert "[1. Der Amokläufer]" not in user  # gia' nell'apertura
+    assert "[2. Phantastische Nacht]\nDie nachfolgenden Aufzeichnungen" in user
+    assert "[3. Brief einer Unbekannten]\nAls der bekannte Romanschriftsteller" in user
+    # senza capitoli utilizzabili resta il solo inizio del testo
+    r = c.post("/admin/api/draft_description", json={**body, "chapters": "I, II"},
+               headers={"X-Admin-Token": "segreto"})
+    assert r.status_code == 200 and "Capitoli" not in seen["user"]
+
+
+def test_bozza_con_molti_capitoli_resta_entro_il_tetto():
+    import catalog_description as cd
+    many = [{"title": f"Capitolo {i}", "excerpt": f"Apertura numero {i}. " + "parola " * 400} for i in range(1, 366)]
+    block = cd._chapters_block(many, "")
+    starts = [x for x in block.split("\n") if x.startswith("[")]
+    assert len(starts) == cd.MAX_CHAPTER_STARTS
+    assert starts[0].startswith("[1. ") and starts[-1].startswith("[365. ")
+    assert "120. Capitolo 120" in block and "121. Capitolo 121\n122." not in block and "(altri 245)" in block
+    assert len(block) < cd.CHAPTER_STARTS_TOTAL_CHARS + 120 * 30 + 24 * 40
+    assert cd._chapters_block(many[:1], "") == "" and cd._chapters_block(None, "") == ""
+    assert cd._cut("uno due tre", 7) == "uno due…" and cd._cut("uno due tre", 6) == "uno…"
+    assert cd._cut("uno  due", 50) == "uno due"
+
+
+def test_frase_sulla_traduzione_nella_lingua_del_libro(monkeypatch):
+    import catalog_description as cd
+    assert set(cd.TRANSLATION_CLOSING) == set(cd.AND_WORDS) == set(cd.LANG_NAMES)
+    closing = cd.translation_closing
+    assert closing({"lang": "fr", "translator": "Alzir Hella e Olivier Bournac"}) == \
+        "Le livre audio lit la traduction française d'Alzir Hella et Olivier Bournac."
+    assert closing({"lang": "fr", "translator": "Charles Baudelaire"}).endswith("française de Charles Baudelaire.")
+    assert closing({"lang": "de-DE", "translator": "A. e B."}) == "Das Hörbuch liest die Übersetzung von A. und B."
+    assert closing({"lang": "en", "translator": "Constance Garnett"}) == \
+        "The audiobook reads the translation by Constance Garnett."
+    for meta in ({"lang": "de"}, {"lang": "en", "translator": "anonymous"}, {"lang": "pl", "translator": "X"}):
+        assert closing(meta) == ""
+    monkeypatch.setattr(cd.llm_client, "chat_once", lambda *a, **k: "")
+    assert cd.draft({"lang": "fr", "title": "Amok", "translator": "Alzir Hella"}, "") == ""
 
 
 def test_bozza_della_scheda_solo_admin_e_ripulita(monkeypatch):

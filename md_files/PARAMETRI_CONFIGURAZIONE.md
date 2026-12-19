@@ -2272,6 +2272,8 @@ oltre 2 s e una GENERATE e' uscita dal DB con `database is locked`. L'attesa avv
 | `LLM_COST_WINDOW_DAYS` | 60 | `routes_admin_jobs.py` | giorni dell'audit dell'ottimizzazione (job `completed`) da cui si ricava il costo medio del fornitore LLM per carattere |
 | `ESTIMATE_MAX_VOICES` | 8 | `routes_admin_jobs.py` | voci stimate per richiesta |
 | `catalog_description.MAX_EXCERPT_CHARS` | 6000 | `catalog_description.py` | inizio del testo letto passato all'LLM per la bozza della presentazione |
+| `catalog_description.MAX_CHAPTER_TITLES` | 120 | `catalog_description.py` | titoli dei capitoli elencati nel prompt della presentazione |
+| `catalog_description.MAX_CHAPTER_STARTS` / `CHAPTER_START_CHARS` / `CHAPTER_STARTS_TOTAL_CHARS` | 24 / 1500 / 12000 | `catalog_description.py` | inizi dei capitoli che l'apertura non mostra: quanti (a distanza regolare se sono di piu'), caratteri di ciascuno e in tutto |
 | `catalog_description.MAX_TOKENS` / `TIMEOUT_S` | 900 / 90 s | `catalog_description.py` | una chiamata sola, `temperature` 0,4; bozza di 120-200 parole |
 | `catalog_description.RECORD_EXCERPT_CHARS` | 4000 | `catalog_description.py` | inizio del testo (frontespizio compreso) passato all'LLM per la bozza della scheda di un libro nuovo (`/admin/api/draft_record`) |
 | `catalog_description.RECORD_MAX_TOKENS` / `RECORD_TIMEOUT_S` | 700 / 60 s | `catalog_description.py` | una chiamata sola in `json_mode`, `temperature` 0; la risposta passa da `clean_record` (solo le chiavi e i tipi attesi) |

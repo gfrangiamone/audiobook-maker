@@ -351,10 +351,13 @@ def _catalog_draft(call):
 @admin_required
 def admin_api_draft_description():
     """Bozza AI della presentazione di un libro del catalogo (spec console
-    D12): dati del libro e inizio del testo letto -> testo da rileggere."""
+    D12): dati del libro, inizio del testo letto e, se la console li manda,
+    titoli e inizi dei capitoli (`chapters`) -> testo da rileggere."""
     data = request.get_json(silent=True) or {}
     meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
-    text, err = _catalog_draft(lambda: catalog_description.draft(meta, str(data.get("excerpt") or "")))
+    chapters = data.get("chapters") if isinstance(data.get("chapters"), list) else None
+    text, err = _catalog_draft(
+        lambda: catalog_description.draft(meta, str(data.get("excerpt") or ""), chapters))
     if err:
         return err
     return jsonify({"text": text, "words": len(text.split())})
