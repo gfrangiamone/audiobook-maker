@@ -7113,6 +7113,7 @@ def run_reuse(job_id, info, voice, rate, single_file, output_format='m4b',
             job["podcast_info"] = info
         job["failed_chunks"] = 0
         job["failed_chunks_ratio"] = 0.0
+        job["engine_unavailable"] = False
         _tc = int(job.get("total_chunks") or 0) or 1
         job["progress_total"] = _tc
         job["progress_current"] = _tc
@@ -8953,6 +8954,9 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
         # provider nella UI) + rimborso integrale via path failed_refunded.
         # Vale per i tre motori (VoxcpmUnavailable compreso, dal 2026-10-09).
         _is_unavailable = isinstance(e, _tts_engines.unavailable_exceptions())
+        # Letto dalla console del catalogo: il libro si rifa' con un altro
+        # motore solo se e' stata la voce a mancare, non per un guasto nostro.
+        job["engine_unavailable"] = _is_unavailable
         if _is_unavailable:
             _user_msg = ("Generazione interrotta: il motore voci PREMIUM non "
                          "e' disponibile al momento. Hai diritto al rimborso "

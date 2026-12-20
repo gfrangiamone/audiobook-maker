@@ -498,6 +498,37 @@ def test_failed_chunk_hands_over_what_was_billed(chain, monkeypatch, tmp_path):
     assert fi["usage"][PAID]["calls"] == 3 and fi["usage"][FREE]["calls"] == 2
 
 
+@pytest.mark.parametrize("exc,expected", [
+    (fish_tts.FishQuotaExhausted("quota del giorno"), True),
+    (fish_tts.FishUnavailable("tutti i canali fuori"), True),
+    (OSError("disco pieno"), False),
+])
+def test_failed_job_says_if_the_engine_was_missing(monkeypatch, tmp_path, exc, expected):
+    """`engine_unavailable` sulla route admin: la console del catalogo rifa' il
+    libro con un altro motore solo se e' mancata la voce."""
+    import audiobook_app
+    jid, jobs = "fish-unav", audiobook_app.jobs
+    monkeypatch.setattr(audiobook_app, "ADMIN_TOKEN", "segreto")
+    monkeypatch.setattr(ge, "_upload_dir", tmp_path)
+    monkeypatch.setattr(ge, "_premium_job_failed", lambda *a, **k: None)
+
+    def boom(*a, **k):
+        raise exc
+
+    monkeypatch.setattr(ge, "_direct_presynth", boom)
+    info = types.SimpleNamespace(title="T", author="A", language="it", date=None, description=None, chapters=[
+        types.SimpleNamespace(index=0, title="Uno", text="Una frase di prova per il primo capitolo.")])
+    jobs[jid] = {"gen_epoch": 0, "last_poll": 0, "email_registered": True}
+    try:
+        ge.run_generation(jid, info, VOICE, "+0%", True, output_format="m4b")
+        assert jobs[jid]["status"] == "error"
+        r = audiobook_app.app.test_client().get(f"/admin/api/job/{jid}/generation",
+                                                headers={"X-Admin-Token": "segreto"})
+        assert r.get_json()["engine_unavailable"] is expected
+    finally:
+        jobs.pop(jid, None)
+
+
 # --- listino ------------------------------------------------------------------------
 
 def test_price_default_is_free_and_costs_nothing_on_free_channel(fish_env):
