@@ -1,4 +1,5 @@
-"""Modello flash38 (Gemini 3.8 PREMIUM+): OpenRouter primario, API key di ripiego."""
+"""Modello flash38 (Gemini 3.8 PREMIUM+): catalogo, limiti, listino. I ripieghi
+sono in test_gemini_flash38_chain."""
 import pytest
 
 import gemini_tts
@@ -22,10 +23,12 @@ def test_voce_catalogo():
     assert m["id_cloudflare"] is None
     assert m["label"] == "Gemini 3.8 (PREMIUM+)"
     assert (m["input_usd_per_mtok"], m["output_usd_per_mtok"]) == (1.00, 18.00)
-    assert m["backends_allowed"] == ("openrouter", "apikey")
-    assert m["fallback_backends"] == ("apikey",)
-    assert m["id_openrouter"] == "google/gemini-3.8-flash-tts"
-    assert (m["or_input_usd_per_mtok"], m["or_output_usd_per_mtok"]) == (0.50, 9.00)
+    assert m["backends_allowed"] == ("apikey", "vertex")
+    assert m["fallback_backends"] == ("vertex", "apikey")
+    assert m["chunk_fallback_model"] == "flash31"
+    assert m["google_breaker"] is True
+    assert m["id_openrouter"] is None
+    assert m["location_vertex"] == "global"
     assert m["mark_unavailable_on_fatal"] is True
 
 
@@ -45,13 +48,15 @@ def test_backend_per_modello_prevale(monkeypatch):
     assert gemini_tts._resolve_backend("flash38") == "apikey"
 
 
-def test_senza_api_key_non_si_risolve(monkeypatch, tmp_path):
+def test_senza_api_key_usa_vertex(monkeypatch, tmp_path):
     creds = tmp_path / "sa.json"
     creds.write_text("{}", encoding="utf-8")
     monkeypatch.setenv("ABM_GCP_PROJECT_ID", "p")
     monkeypatch.setenv("ABM_GOOGLE_CREDENTIALS_FILE", str(creds))
     monkeypatch.delenv("ABM_GEMINI_API_KEY", raising=False)
-    # auto sceglierebbe vertex: vietato per flash38 (404 sul progetto).
+    assert gemini_tts._resolve_backend("flash38") == "vertex"
+    monkeypatch.delenv("ABM_GCP_PROJECT_ID")
+    gemini_tts._BACKEND = {}
     assert gemini_tts._resolve_backend("flash38") is None
 
 

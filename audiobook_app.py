@@ -531,15 +531,18 @@ if gemini_tts is not None:
             probe_in = None
         # Backend caduto e ripiego, per non nominare Cloudflare/Vertex su un
         # trip OpenRouter -> Gemini API (job 8db7VnSUuZTMnsMJPm_Byg). Il
-        # primario si legge dal prefisso della causa (`cf_*` / `or_*`, fissato
-        # da gemini_tts al trip); il ripiego dallo stato appena persistito.
-        primary, fallback = "cloudflare", "vertex"
+        # primario si legge dalla causa fissata al trip; il ripiego dallo stato
+        # appena persistito.
+        primary, fallback, substitute = "cloudflare", "vertex", None
         try:
-            if str(reason).startswith("or_"):
-                primary = "openrouter"
-            elif not str(reason).startswith("cf_"):
-                primary = gemini_tts.configured_primary_backend(model_key)
-            fallback = tts_backend_state.state(model_key).get("active") or fallback
+            primary = (gemini_tts.trip_backend(reason)
+                       or gemini_tts.configured_primary_backend(model_key))
+            st = tts_backend_state.state(model_key)
+            fallback = st.get("active") or fallback
+            if st.get("substitute"):
+                # Nessun backend rimasto: legge un altro modello, sul suo.
+                substitute = gemini_tts.GEMINI_MODELS[st["substitute"]]["label"]
+                fallback = gemini_tts._resolve_backend(st["substitute"]) or fallback
         except Exception as e:
             print(f"[admin] switch {model_key}: backend non ricostruibili "
                   f"per l'email ({type(e).__name__}), uso i default")
@@ -549,7 +552,8 @@ if gemini_tts is not None:
             credit = None
         email_service.admin_notify_tts_backend_switch(
             model_key, reason, detail, job_id, credit_left_usd=credit,
-            probe_first_sec=probe_in, primary=primary, fallback=fallback)
+            probe_first_sec=probe_in, primary=primary, fallback=fallback,
+            substitute=substitute)
         # epoch=time.time() rende la chiave di dedup sempre nuova: a
         # differenza degli eventi di download (spam da prefetch, dedup
         # voluto), ogni switch di backend e' un fatto distinto anche a
@@ -580,18 +584,22 @@ if gemini_tts is not None:
                       model_key, f"residuo stimato {credit_left_usd:.2f} USD",
                       epoch=time.time())
 
-    def _on_tts_backend_return(model_key, probe_attempts, down_seconds):
+    def _on_tts_backend_return(model_key, probe_attempts, down_seconds, backend=None):
         # Chiusura esplicita del failover aperto da `_on_tts_backend_switch`.
         # Immediata e non nel digest per la stessa simmetria: finche' non
         # arriva questa email l'admin deve assumere che il servizio giri su
         # Vertex, e un rientro annunciato il giorno dopo lo farebbe
         # intervenire a mano su un guasto gia' passato.
         credit = None
-        # La sonda gira solo su un primario sorvegliato (Cloudflare o
-        # OpenRouter), quindi la configurazione dice su quale si e' rientrati.
+        # La sonda misura il primario configurato, quindi la configurazione
+        # dice su quale si e' rientrati; `backend` arriva solo quando a
+        # rispondere e' un ripiego (rientro parziale, primario ancora giu').
         # Il ripiego non e' piu' leggibile: reset() l'ha gia' azzerato.
+        still_down = None
         try:
             primary = gemini_tts.configured_primary_backend(model_key)
+            if backend and backend != primary:
+                primary, still_down = backend, primary
         except Exception:
             primary = "cloudflare"
         try:
@@ -604,7 +612,7 @@ if gemini_tts is not None:
         email_service.admin_notify_tts_backend_return(
             model_key, probe_attempts=probe_attempts,
             down_seconds=down_seconds, credit_left_usd=credit,
-            primary=primary, fallback=None)
+            primary=primary, fallback=None, still_down=still_down)
         # epoch=time.time() per la stessa ragione dello switch: ogni rientro
         # e' un fatto distinto e non va soffocato dal dedup su
         # (session_id, operation), proprio nel caso - failover ripetuti sullo

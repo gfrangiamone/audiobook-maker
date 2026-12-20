@@ -33,6 +33,7 @@ import requests
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import audio_utils
+import gemini_transport
 import gemini_tts
 import tts_split
 
@@ -680,8 +681,7 @@ def call_cf(session, account_id, api_token, text, voice, temperature,
             raise CFCallError(f"risposta non JSON: {exc}",
                               status=resp.status_code, attempts=attempt,
                               retry_statuses=retry_statuses) from exc
-        audio_b64 = ((body.get("result") or {}).get("audio")
-                     if isinstance(body, dict) else None)
+        audio_b64 = gemini_transport._cf_audio(body)[0]
         if not audio_b64:
             # Transitorio: sul run del libro 6 chiamate su 738 hanno risposto
             # 200 con `result` privo di `audio`, e riprovate a mano con lo

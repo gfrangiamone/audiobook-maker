@@ -66,7 +66,9 @@ import gemini_tts
 
 def test_fatale_apikey_marca_e_notifica(monkeypatch):
     from gemini_transport import TransportError
-    monkeypatch.setattr(gemini_tts, "_resolve_backend", lambda mk=None: "apikey")
+    # Solo l'API key: nessun altro canale e nessun modello sostituto.
+    monkeypatch.setattr(gemini_tts, "_resolve_backend",
+                        lambda mk=None: "apikey" if mk == "flash38" else None)
     monkeypatch.setattr(gemini_tts, "is_available", lambda: True)
     monkeypatch.setattr(gemini_tts, "_check_rpd_cap", lambda mk: None)
     monkeypatch.setattr(gemini_tts, "_throttle_rpm", lambda mk: None)

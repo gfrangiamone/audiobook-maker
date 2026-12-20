@@ -652,3 +652,20 @@ def test_disponibilita_modelli_get_e_reset(client, tmp_path):
     r = client.post("/admin/api/gemini_model_availability", headers=h,
                     json={"action": "reset", "model_key": "boh"})
     assert r.status_code == 400
+
+
+def test_the_panel_handles_flash38_on_the_apikey(client, monkeypatch):
+    monkeypatch.setenv("ABM_GEMINI_BACKEND_FLASH38", "apikey")
+    st.trip("flash38", reason="ak_backend_down", detail="d", job_id="j",
+            active="vertex")
+    st.trip_next("flash38", "vertex", detail="d", active="vertex", substitute="flash31")
+    body = client.get("/admin/api/tts_backend?model_key=flash38", headers=AUTH).get_json()
+    assert body["primary_watched"] is True and body["active"] == "vertex"
+    assert body["also_down"] == ["vertex"] and body["substitute"] == "flash31"
+    assert body["known_model_keys"] == ["flash31", "flash38"]
+    r = client.post("/admin/api/tts_backend", headers=AUTH,
+                    json={"action": "reset", "model_key": "flash38"})
+    assert r.status_code == 200 and not st.is_tripped("flash38")
+    monkeypatch.setenv("ABM_GEMINI_BACKEND", "apikey")
+    body = client.get("/admin/api/tts_backend?model_key=flash31", headers=AUTH).get_json()
+    assert body["primary_watched"] is False

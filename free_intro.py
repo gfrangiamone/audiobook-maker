@@ -99,9 +99,12 @@ def _synth(text, lang, voice, out_path):
         return False
     pcm, pcm_norm = f"{out_path}.pcm", f"{out_path}.norm.pcm"
     try:
-        gemini_tts.synthesize(text, f"gemini:{MODEL_KEY}:{voice}", output_path=pcm,
-                              accent_directive=gemini_tts.build_accent_directive(lang) or None,
-                              max_attempts=_TENTATIVI)
+        res = gemini_tts.synthesize(text, f"gemini:{MODEL_KEY}:{voice}", output_path=pcm,
+                                    accent_directive=gemini_tts.build_accent_directive(lang) or None,
+                                    max_attempts=_TENTATIVI)
+        # Letto dal modello sostituto: resterebbe in cache come 3.8 per sempre.
+        if isinstance(res, dict) and res.get("fallback_model"):
+            return False
         if not ffmpeg_tools.pcm_transcode(pcm, pcm_norm, in_rate=gemini_tts.AUDIO_SAMPLE_RATE,
                                           out_rate=gemini_tts.AUDIO_SAMPLE_RATE,
                                           filters=f"volume={_gain_db(pcm):.2f}dB",

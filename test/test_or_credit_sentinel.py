@@ -243,7 +243,11 @@ def test_the_email_states_balance_threshold_and_what_to_do(monkeypatch):
 # --- dettaglio del 402 nel trip ----------------------------------------------------
 
 def test_the_402_message_reaches_the_trip_detail(monkeypatch, tmp_path):
-    monkeypatch.setenv("ABM_GEMINI_API_KEY", "g")
+    creds = tmp_path / "sa.json"
+    creds.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("ABM_GEMINI_BACKEND_FLASH31", "openrouter")
+    monkeypatch.setenv("ABM_GCP_PROJECT_ID", "p")
+    monkeypatch.setenv("ABM_GOOGLE_CREDENTIALS_FILE", str(creds))
     monkeypatch.setattr(gemini_tts, "is_available", lambda: True)
     monkeypatch.setattr(gemini_tts, "_check_rpd_cap", lambda mk: None)
     monkeypatch.setattr(gemini_tts, "_throttle_rpm", lambda mk: None)
@@ -258,9 +262,9 @@ def test_the_402_message_reaches_the_trip_detail(monkeypatch, tmp_path):
     monkeypatch.setattr(gemini_tts, "_vertex_transport_call",
                         lambda **kw: {"pcm": b"\x01" * 48, "input_tokens": 10,
                                       "output_tokens": 200})
-    out = gemini_tts.synthesize("ciao mondo", "gemini:flash38:Kore",
+    out = gemini_tts.synthesize("ciao mondo", "gemini:flash31:Kore",
                                 output_path=str(tmp_path / "o.pcm"), job_id="j1")
-    assert out["success"] and out["backend"] == "apikey"
-    detail = st.state("flash38")["trip_detail"]
+    assert out["success"] and out["backend"] == "vertex"
+    detail = st.state("flash31")["trip_detail"]
     assert detail.startswith("HTTP 402 code None: ")
     assert "OpenRouter rifiuta per credito (HTTP 402): Insufficient credits" in detail

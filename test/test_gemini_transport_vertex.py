@@ -27,7 +27,7 @@ class _FakeClient:
 
 def _install(monkeypatch, behaviour, pcm=b"\x01\x02"):
     client = _FakeClient(behaviour)
-    monkeypatch.setattr(gemini_tts, "_get_client", lambda model_key=None: client)
+    monkeypatch.setattr(gemini_tts, "_get_client", lambda model_key=None, backend=None: client)
     monkeypatch.setattr(gemini_tts, "_extract_audio_pcm", lambda resp, mk: pcm)
     return client
 

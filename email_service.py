@@ -1495,11 +1495,14 @@ def _tts_backend_label(backend, default):
 def admin_notify_tts_backend_switch(model_key, reason, detail, job_id,
                                     credit_left_usd=None,
                                     probe_first_sec=None,
-                                    primary="cloudflare", fallback="vertex"):
+                                    primary="cloudflare", fallback="vertex",
+                                    substitute=None):
     """Notifica IMMEDIATA all'admin: il backend TTS e' passato al ripiego.
 
-    `primary` e' il backend caduto (Cloudflare o OpenRouter), `fallback`
-    quello su cui il modello prosegue (Vertex, OpenRouter o Gemini API).
+    `primary` e' il backend caduto (Cloudflare, OpenRouter, Gemini API o
+    Vertex), `fallback` quello su cui si prosegue. `substitute` e' il nome
+    del modello che prende il posto di questo quando nessun suo backend
+    risponde piu': allora `fallback` e' il backend del sostituto.
 
     Non passa dal digest di fine giornata: il margine in failover (Vertex)
     e' quasi nullo rispetto a quello su Cloudflare, quindi ogni ora di
@@ -1521,6 +1524,10 @@ def admin_notify_tts_backend_switch(model_key, reason, detail, job_id,
         "cf_consecutive_failures": "fallimenti consecutivi oltre soglia",
         "or_backend_down": "backend OpenRouter fuori uso",
         "or_consecutive_failures": "fallimenti consecutivi OpenRouter oltre soglia",
+        "ak_backend_down": "Gemini API fuori uso",
+        "ak_consecutive_failures": "fallimenti consecutivi Gemini API oltre soglia",
+        "vx_backend_down": "Vertex fuori uso",
+        "vx_consecutive_failures": "fallimenti consecutivi Vertex oltre soglia",
     }.get(reason, reason)
 
     model_safe = _esc_html(_sanitize_header(model_key or "", max_len=80))
@@ -1529,6 +1536,8 @@ def admin_notify_tts_backend_switch(model_key, reason, detail, job_id,
     job_safe = _esc_html(_sanitize_header(job_id or "", max_len=120))
     p_name = _tts_backend_label(primary, "Cloudflare")
     f_name = _tts_backend_label(fallback, "Vertex")
+    if substitute:
+        f_name = f"{_esc_html(_sanitize_header(substitute, max_len=60))} su {f_name}"
     subject = _sanitize_header(
         f"[ABM-ADMIN] TTS {model_key}: switch automatico a {f_name} "
         f"({reason_label})", max_len=200)
@@ -1540,12 +1549,18 @@ def admin_notify_tts_backend_switch(model_key, reason, detail, job_id,
     # Solo per Cloudflare: e' l'unico backend con un ledger locale del credito.
     # Su un trip OpenRouter il residuo Cloudflare non c'entra con la causa.
     is_cf = p_name == "Cloudflare"
+    is_google = str(primary or "").lower() in ("apikey", "vertex")
     credit_row = ""
     if credit_left_usd is not None and is_cf:
         credit_row = _layout.kv("Credito residuo (stima)", f"{credit_left_usd:.2f} USD")
     if is_cf:
         credit_hint = ("ricarica e riallinea <code>ABM_CF_CREDIT_BALANCE_USD</code>, "
                        "oppure riattiva subito Cloudflare")
+    elif is_google:
+        dove = ("fatturazione, quote e permessi del progetto Google Cloud"
+                if p_name == "Vertex" else
+                "credito, tetto di spesa e chiave in AI Studio")
+        credit_hint = f"controlla {dove}, poi riattiva {p_name}"
     else:
         credit_hint = (f"ricarica dalla dashboard di {p_name}, oppure riattiva "
                        f"subito {p_name}")
@@ -1554,9 +1569,11 @@ def admin_notify_tts_backend_switch(model_key, reason, detail, job_id,
     # `*_backend_down`. Il 11/11/2026 l'email suggeriva il credito con oltre
     # 30 € di saldo OpenRouter. "rate limit" e' il testo che gemini_transport
     # mette su ogni TransportError di kind `rate_limited` (Cloudflare e
-    # OpenRouter), e `detail` lo riporta dopo "ultimo:".
+    # OpenRouter), e `detail` lo riporta dopo "ultimo:"; l'API Gemini dice
+    # RESOURCE_EXHAUSTED (il suo credito esaurito e' `ak_backend_down`).
     rate_limited = (str(reason or "").endswith("_consecutive_failures")
-                    and "rate limit" in str(detail or "").lower())
+                    and any(m in str(detail or "").lower()
+                            for m in ("rate limit", "resource_exhausted")))
 
     # `probe_first_sec` assente significa "nessuna sonda armata": rientro
     # automatico spento per configurazione, oppure causa di trip non
@@ -1599,9 +1616,26 @@ def admin_notify_tts_backend_switch(model_key, reason, detail, job_id,
             "console admin.</p>"
             + (cause_par if rate_limited else ""))
 
+    if substitute:
+        urgency = (f"nessun backend serve piu' <strong>{model_safe}</strong>: chi ha "
+                   f"scelto quel modello riceve {f_name}, stessa voce ma timbro "
+                   "diverso, allo stesso prezzo. Al primo backend che risponde il "
+                   "modello rientra da solo.")
+    elif is_google:
+        # Stesso listino e stessa IVA sui due canali Google: non e' margine.
+        urgency = (f"su {f_name} modello e costo sono gli stessi. Se cade anche "
+                   "questo, il modello viene sostituito da quello precedente "
+                   "finche' uno dei due non risponde.")
+    else:
+        urgency = (f"su {f_name} il costo per job e' piu' alto e il margine "
+                   f"scende rispetto a {p_name}. Il servizio continua a "
+                   "funzionare, ma ogni ora in questo stato e' margine perso "
+                   "su ogni job servito.")
+
+    audible = " ma con un timbro diverso" if substitute else " e senza differenza udibile"
     html_body = _layout.admin_panel(f"TTS: passaggio automatico a {f_name}", "#c0392b", f"""        <p>Il modello <strong>{model_safe}</strong> non viene piu' servito da
            {p_name}. I job in corso proseguono su {f_name} dal chunk
-           corrente, senza interruzione e senza differenza udibile.</p>
+           corrente, senza interruzione{audible}.</p>
         <table cellpadding="6" style="border-collapse:collapse;font-size:.95em">
           <tr><td><strong>Causa</strong></td><td>{reason_label_safe}</td></tr>
           <tr><td><strong>Dettaglio</strong></td><td style="font-family:monospace;font-size:12px">{detail_safe}</td></tr>
@@ -1610,10 +1644,7 @@ def admin_notify_tts_backend_switch(model_key, reason, detail, job_id,
           {probe_row}
         </table>
         <p style="background:#fff4e5;padding:10px;border-left:4px solid #d97706;margin-top:14px">
-          <strong>Perche' e' urgente:</strong> su {f_name} il costo per job
-          e' piu' alto e il margine scende rispetto a {p_name}. Il servizio
-          continua a funzionare, ma ogni ora in questo stato e' margine
-          perso su ogni job servito.</p>
+          <strong>Perche' e' urgente:</strong> {urgency}</p>
         {probe_par}""")
 
     try:
@@ -1650,9 +1681,12 @@ def _fmt_durata_it(secondi):
 
 def admin_notify_tts_backend_return(model_key, probe_attempts=0,
                                     down_seconds=None, credit_left_usd=None,
-                                    primary="cloudflare", fallback="vertex"):
-    """Notifica all'admin: il modello e' RIENTRATO da solo sul primario
-    (`primary`: Cloudflare o OpenRouter).
+                                    primary="cloudflare", fallback="vertex",
+                                    still_down=None):
+    """Notifica all'admin: il modello e' RIENTRATO da solo su `primary`.
+
+    `still_down`: backend primario ancora giu' quando a rispondere e' stato
+    un ripiego; l'incidente resta aperto e l'email lo dice.
 
     Gemella speculare di `admin_notify_tts_backend_switch`, tenuta separata
     per la stessa ragione per cui lo e' il pre-allarme sul credito: dice il
@@ -1706,9 +1740,18 @@ def admin_notify_tts_backend_return(model_key, probe_attempts=0,
            altrimenti il residuo stimato resta sbagliato per il ciclo
            successivo.</p>"""
 
+    if still_down:
+        down_name = _tts_backend_label(still_down, "Il primario")
+        closing = (f"{down_name} e' ancora giu': la sonda continua a provarlo e "
+                   "una seconda email chiudera' il failover.")
+    else:
+        closing = ("" if str(primary or "").lower() in ("apikey", "vertex")
+                   else f"Il margine torna quello pieno di {p_name}. ") + (
+            "Non serve alcun intervento: questa email chiude il failover "
+            "annunciato dall'email di switch.")
+
     html_body = _layout.admin_panel(f"TTS: rientro automatico su {p_name}", "#1e8449", f"""        <p>Il modello <strong>{model_safe}</strong> e' tornato su {p_name}:
-           una sonda di rientro ha ottenuto audio valido e il breaker e'
-           stato riarmato. I job che partono da ora usano di nuovo
+           una sonda di rientro ha ottenuto audio valido. I job che partono da ora usano di nuovo
            {p_name}; quelli gia' in corso finiscono {f_where}, dove sono
            cominciati.</p>
         <table cellpadding="6" style="border-collapse:collapse;font-size:.95em">
@@ -1717,9 +1760,7 @@ def admin_notify_tts_backend_return(model_key, probe_attempts=0,
           {credit_row}
         </table>
         <p style="background:#eafaf1;padding:10px;border-left:4px solid #1e8449;margin-top:14px">
-          Il margine torna quello pieno di {p_name}. Non serve alcun
-          intervento: questa email chiude il failover annunciato dall'email
-          di switch.</p>{credit_par}""")
+          {closing}</p>{credit_par}""")
 
     try:
         _send_email(ADMIN_EMAIL, subject, html_body)

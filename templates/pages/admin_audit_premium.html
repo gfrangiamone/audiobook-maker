@@ -143,7 +143,10 @@
 </div>
 
 <div class="panel" id="ttsBackendPanel">
-  <h3 style="margin:0 0 4px">Backend TTS</h3>
+  <h3 style="margin:0 0 4px">Backend TTS
+    <select id="tbModel" aria-label="Modello" style="width:auto;margin-left:8px;padding:4px 8px;background:#0f172a;border:1px solid #334155;color:var(--ink);border-radius:6px;font-size:.85rem">
+      <option value="flash31">flash31</option>
+    </select></h3>
   <div id="tbStatus" style="font-size:.9rem;color:var(--muted)">Caricamento stato...</div>
   <div id="tbDetail" style="font-size:.85rem;color:var(--muted);display:none;margin-top:4px"></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -986,13 +989,25 @@
   $("ksToggleBtn").addEventListener("click", ksToggle);
 
   // ---- Backend TTS: stato del failover Cloudflare/Vertex e rientro manuale ----
+  // Ogni modello ha la sua catena: il pannello ne mostra uno alla volta.
+  function tbModel(){ return $("tbModel").value || "flash31"; }
+  function tbFillModels(keys){
+    const sel = $("tbModel");
+    if (!keys || sel.options.length === keys.length) return;
+    const cur = tbModel();
+    sel.innerHTML = keys.map(k => '<option value="' + esc(k) + '">' + esc(k) + '</option>').join("");
+    sel.value = cur;
+  }
   async function tbRefresh(){
+    const asked = tbModel();
     try {
-      const r = await fetch("/admin/api/tts_backend",
+      const r = await fetch("/admin/api/tts_backend?model_key=" + encodeURIComponent(asked),
                             {headers: {"X-Admin-Token": ADMIN_TOKEN}});
       if (!r.ok) { $("tbStatus").textContent = "Errore caricamento stato (" + r.status + ")"; return null; }
       const s = await r.json();
-      tbApply(s);
+      tbFillModels(s.known_model_keys);
+      // Risposta di un modello nel frattempo deselezionato: non si mostra.
+      if (asked === tbModel()) tbApply(s);
       return s;
     } catch (e) {
       $("tbStatus").textContent = "Errore: " + e;
@@ -1046,15 +1061,18 @@
     const probeBtn = $("tbProbeBtn");
     const status = $("tbStatus");
     const detail = $("tbDetail");
-    const cfConfigured = (s.configured_backend === "cloudflare" || s.configured_backend === "openrouter");
+    const cfConfigured = !!s.primary_watched;
     const primaryLabel = esc(String(s.configured_backend || "").toUpperCase());
+    // Il ledger e' il credito Cloudflare: per gli altri primari non dice nulla.
+    const credit = s.configured_backend === "cloudflare" ? tbCreditLine(s) : "";
+    const google = s.configured_backend === "apikey" || s.configured_backend === "vertex";
     // Il topup dipende SOLO dalla configurazione, mai da `tripped_at`: e'
     // l'unica via che riarma il pre-allarme sul credito, e il ciclo normale
     // del credito (residuo sotto soglia -> ricarica -> topup) avviene con
     // Cloudflare ancora sano, cioe' senza alcun trip. Legarlo al trip lo
     // rendeva irraggiungibile proprio quando serve, e l'allarme partiva una
     // volta sola nella vita dell'installazione.
-    topupBtn.disabled = !cfConfigured;
+    topupBtn.disabled = s.configured_backend !== "cloudflare";
     topupBtn.textContent = "Ho ricaricato il credito";
     // La sonda ha senso solo a failover aperto: senza trip non c'e' nulla da
     // riguadagnare e il backend e' gia' Cloudflare. Durante una sonda in
@@ -1068,7 +1086,7 @@
       // selettore, non un backend. Dopo un rollback documentato lo stato su
       // disco puo' contenere `active: "cloudflare"` (lo scrive reset()), che
       // stampato qui contraddirebbe la riga stessa.
-      status.innerHTML = '<span style="color:var(--muted)">Nessun backend sorvegliato (Cloudflare/OpenRouter) per questo modello · <code>ABM_GEMINI_BACKEND</code> (o per modello) = ' + esc(s.configured_backend) + '</span>';
+      status.innerHTML = '<span style="color:var(--muted)">Nessun backend sorvegliato per questo modello · <code>ABM_GEMINI_BACKEND</code> (o per modello) = ' + esc(s.configured_backend) + '</span>';
       btn.disabled = true;
       btn.textContent = "Non applicabile";
       detail.style.display = "none";
@@ -1078,18 +1096,21 @@
       // trip_reason/trip_detail/trip_job_id sono persistiti SENZA redazione
       // (vedi tts_backend_state) e non sono testo fidato: passano sempre da
       // esc() prima di finire in innerHTML, mai concatenati crudi.
-      status.innerHTML = '<span style="color:var(--err);font-weight:600">SU ' + esc(String(s.active || "vertex").toUpperCase()) + '</span> · ripiego, margine ridotto';
+      status.innerHTML = s.substitute
+        ? '<span style="color:var(--err);font-weight:600">SOSTITUITO DA ' + esc(s.substitute) + '</span> · nessun backend risponde'
+        : '<span style="color:var(--err);font-weight:600">SU ' + esc(String(s.active || "vertex").toUpperCase()) + '</span> · ripiego' + (google ? "" : ", margine ridotto");
       detail.innerHTML = "Causa: " + esc(s.trip_reason || "?") + " · " + esc(s.trip_detail || "") +
                          "<br>Dal " + esc(fmtIso(s.tripped_at)) +
                          " · job " + esc(s.trip_job_id || "?") +
-                         "<br>" + tbCreditLine(s) +
+                         ((s.also_down || []).length ? "<br>Giu' anche: " + esc(s.also_down.join(", ")) : "") +
+                         (credit ? "<br>" + credit : "") +
                          tbProbeLine(s);
       detail.style.display = "block";
       btn.disabled = false;
       btn.textContent = "Riporta su " + primaryLabel;
       btn.style.background = "var(--ok)";
     } else {
-      status.innerHTML = '<span style="color:var(--ok);font-weight:600">SU ' + primaryLabel + '</span> · ' + tbCreditLine(s);
+      status.innerHTML = '<span style="color:var(--ok);font-weight:600">SU ' + primaryLabel + '</span>' + (credit ? " · " + credit : "");
       detail.style.display = "none";
       btn.disabled = true;
       btn.textContent = "Nessun failover attivo";
@@ -1097,14 +1118,14 @@
   }
   async function tbReset(){
     const btn = $("tbResetBtn");
-    if (!confirm("Riportare il TTS su Cloudflare?\n\nFallo solo dopo aver risolto la causa del guasto: se il problema persiste il failover riscatta subito, e ogni ricaduta costa un job.")) return;
+    if (!confirm("Riportare il TTS sul backend primario?\n\nFallo solo dopo aver risolto la causa del guasto: se il problema persiste il failover riscatta subito, e ogni ricaduta costa un job.")) return;
     btn.disabled = true;
     btn.textContent = "...";
     try {
       const r = await fetch("/admin/api/tts_backend", {
         method: "POST",
         headers: {"X-Admin-Token": ADMIN_TOKEN, "Content-Type": "application/json"},
-        body: JSON.stringify({action: "reset"}),
+        body: JSON.stringify({action: "reset", model_key: tbModel()}),
       });
       if (!r.ok) { alert("Errore: " + r.status); await tbRefresh(); return; }
       tbApply(await r.json());
@@ -1122,7 +1143,7 @@
       const r = await fetch("/admin/api/tts_backend", {
         method: "POST",
         headers: {"X-Admin-Token": ADMIN_TOKEN, "Content-Type": "application/json"},
-        body: JSON.stringify({action: "topup"}),
+        body: JSON.stringify({action: "topup", model_key: tbModel()}),
       });
       if (!r.ok) { alert("Errore: " + r.status); await tbRefresh(); return; }
       tbApply(await r.json());
@@ -1141,7 +1162,7 @@
       const s = await tbRefresh();
       if (!s) continue;
       if (!s.probe_running) {
-        if (!s.tripped_at) alert("Sonda riuscita: il TTS e' rientrato su Cloudflare.");
+        if (!s.tripped_at) alert("Sonda riuscita: il TTS e' rientrato sul backend primario.");
         return;
       }
     }
@@ -1154,7 +1175,7 @@
       const r = await fetch("/admin/api/tts_backend", {
         method: "POST",
         headers: {"X-Admin-Token": ADMIN_TOKEN, "Content-Type": "application/json"},
-        body: JSON.stringify({action: "probe"}),
+        body: JSON.stringify({action: "probe", model_key: tbModel()}),
       });
       // 409 = sonda gia' in corso: non e' un errore da mostrare come tale,
       // l'esito della prima vale anche per questo click.
@@ -1166,6 +1187,7 @@
       await tbRefresh();
     }
   }
+  $("tbModel").addEventListener("change", tbRefresh);
   $("tbResetBtn").addEventListener("click", tbReset);
   $("tbProbeBtn").addEventListener("click", tbProbe);
   $("tbTopupBtn").addEventListener("click", tbTopup);

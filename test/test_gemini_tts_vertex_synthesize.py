@@ -39,7 +39,7 @@ def test_synthesize_uses_vertex_model_id_on_vertex_backend(
     monkeypatch.setenv("ABM_GOOGLE_CREDENTIALS_FILE", str(creds))
 
     captured = {}
-    monkeypatch.setattr(gemini_tts, "_get_client", lambda model_key=None: _fake_client(captured))
+    monkeypatch.setattr(gemini_tts, "_get_client", lambda model_key=None, backend=None: _fake_client(captured))
     monkeypatch.setattr(gemini_tts, "is_available", lambda: True)
     monkeypatch.setattr(gemini_tts, "_check_rpd_cap", lambda *_: None)
     monkeypatch.setattr(gemini_tts, "_throttle_rpm", lambda *_: None)
@@ -63,7 +63,7 @@ def test_synthesize_uses_apikey_model_id_on_apikey_backend(
     monkeypatch.delenv("ABM_GCP_PROJECT_ID", raising=False)
 
     captured = {}
-    monkeypatch.setattr(gemini_tts, "_get_client", lambda model_key=None: _fake_client(captured))
+    monkeypatch.setattr(gemini_tts, "_get_client", lambda model_key=None, backend=None: _fake_client(captured))
     monkeypatch.setattr(gemini_tts, "is_available", lambda: True)
     monkeypatch.setattr(gemini_tts, "_check_rpd_cap", lambda *_: None)
     monkeypatch.setattr(gemini_tts, "_throttle_rpm", lambda *_: None)

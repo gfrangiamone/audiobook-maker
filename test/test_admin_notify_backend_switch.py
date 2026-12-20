@@ -158,3 +158,53 @@ def test_openrouter_return_names_openrouter(_sent):
     assert "Cloudflare" not in html and "Vertex" not in html
     assert "sul ripiego" in html
     assert "ABM_CF_CREDIT_BALANCE_USD" not in html
+
+
+def test_apikey_trip_says_the_cost_is_the_same_not_the_margin(_sent):
+    # flash38 cade dall'API key su Vertex: stesso modello e stesso listino.
+    email_service.admin_notify_tts_backend_switch(
+        "flash38", "ak_backend_down", "HTTP None code None: credits are depleted",
+        "j", credit_left_usd=31.19, probe_first_sec=900,
+        primary="apikey", fallback="vertex")
+    subject, html = _sent[0][1], _sent[0][2]
+    assert "switch automatico a Vertex" in subject and "Gemini API" in subject
+    assert "AI Studio" in html and "senza differenza udibile" in html
+    assert "margine" not in html and "Cloudflare" not in html and "31.19" not in html
+
+
+def test_apikey_429_trip_is_recognised_as_a_rate_limit(_sent):
+    email_service.admin_notify_tts_backend_switch(
+        "flash38", "ak_consecutive_failures",
+        "3 fallimenti consecutivi; ultimo: 429 RESOURCE_EXHAUSTED", "j",
+        probe_first_sec=900, primary="apikey", fallback="vertex")
+    assert "Non e' il credito" in _sent[0][2]
+
+
+def test_vertex_trip_names_the_substitute_model(_sent):
+    email_service.admin_notify_tts_backend_switch(
+        "flash38", "vx_backend_down", "403 PERMISSION_DENIED", "j",
+        probe_first_sec=900, primary="vertex", fallback="cloudflare",
+        substitute="Gemini 3.1 (PREMIUM)")
+    subject, html = _sent[0][1], _sent[0][2]
+    assert "Gemini 3.1 (PREMIUM) su Cloudflare" in subject
+    assert "Vertex fuori uso" in html and "Google Cloud" in html
+    assert "timbro diverso" in html and "senza differenza udibile" not in html
+    assert "ABM_CF_CREDIT_BALANCE_USD" not in html
+
+
+def test_partial_return_keeps_the_incident_open(_sent):
+    email_service.admin_notify_tts_backend_return(
+        "flash38", probe_attempts=2, down_seconds=1800, primary="vertex",
+        fallback=None, still_down="apikey")
+    subject, html = _sent[0][1], _sent[0][2]
+    assert "Vertex" in subject
+    assert "Gemini API e' ancora giu'" in html
+    assert "chiude il failover" not in html
+
+
+def test_apikey_return_does_not_promise_a_better_margin(_sent):
+    email_service.admin_notify_tts_backend_return(
+        "flash38", probe_attempts=1, down_seconds=900, primary="apikey", fallback=None)
+    subject, html = _sent[0][1], _sent[0][2]
+    assert "rientro automatico su Gemini API" in subject
+    assert "margine" not in html and "Non serve alcun" in html

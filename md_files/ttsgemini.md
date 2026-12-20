@@ -2,7 +2,7 @@
 
 Riferimento operativo per il motore TTS Premium basato su **Google Gemini 3.1 / 3.8 Flash TTS**. Documento parallelo a `CLAUDE.md`: copre architettura, pipeline di sintesi, pricing, throttling, retry, budget guard, audit, UI e variabili `ABM_GEMINI_*`. Il documento è **generico rispetto al tier Google** (Free / Tier 1 / Tier 2 / Tier 3): i numeri di esempio si riferiscono al tier corrente solo come illustrazione e sono interamente override-abili via env.
 
-> **`flash25` ritirato il 27/09/2026**: sostituito da `flash38` ("PREMIUM+", canale API key/Tier 3, senza failover Vertex/Cloudflare; un chunk con i retry esauriti ripiega sulla stessa voce `flash31`, poi su edge-tts). Ogni riferimento a `flash25` in questo documento è storico.
+> **`flash25` ritirato il 27/09/2026**: sostituito da `flash38` ("PREMIUM+", API Gemini con ripiego su Vertex e poi su `flash31`; un chunk con i retry esauriti ripiega sulla stessa voce `flash31`, poi su edge-tts). Ogni riferimento a `flash25` in questo documento è storico.
 
 > **Convenzione UI**: nelle interfacce utente il provider non viene mai nominato. Etichette: "Voci PREMIUM", "Ottimizzazione testo AI". Il nome "Gemini" compare solo in log tecnici, audit file e codice. Vedi memoria `feedback_ui_provider_naming.md`.
 
@@ -101,9 +101,9 @@ Definiti in `GEMINI_MODELS` (`gemini_tts.py:164`). Ogni entry contiene id API (A
 | `model_key` | API key ID | Vertex ID (GA) | Cloudflare | `backends_allowed` | Label | Input USD/MTok | Output USD/MTok |
 |-------------|------------|----------------|------------|---------------------|-------|----------------|-----------------|
 | `flash31` | `gemini-3.1-flash-tts-preview` | `gemini-3.1-flash-tts-preview` | `google/gemini-3.1-flash-tts` | tutti (`None` = nessuna restrizione) | "Gemini 3.1 Flash TTS" | `ABM_GEMINI_31FLASH_INPUT_USD_PER_MTOK` | `ABM_GEMINI_31FLASH_OUTPUT_USD_PER_MTOK` |
-| `flash38` | `gemini-3.8-flash-tts` | `gemini-3.8-flash-tts` | *(non ospitato, `None`)* | solo `apikey` | "Gemini 3.8 (PREMIUM+)" | `ABM_GEMINI_38FLASH_INPUT_USD_PER_MTOK` | `ABM_GEMINI_38FLASH_OUTPUT_USD_PER_MTOK` |
+| `flash38` | `gemini-3.8-flash-tts` | `gemini-3.8-flash-tts` | *(senza campo stile, `None`)* | `apikey`, `vertex` | "Gemini 3.8 (PREMIUM+)" | `ABM_GEMINI_38FLASH_INPUT_USD_PER_MTOK` | `ABM_GEMINI_38FLASH_OUTPUT_USD_PER_MTOK` |
 
-`flash38` verificato il 27/09/2026 via API key (AI Studio, Tier 3): Vertex risponde 404 sul progetto ABM, Cloudflare non lo ospita. `backends_allowed=("apikey",)` blinda questo fatto a livello di codice: `_apply_backends_allowed()` impedisce che *qualunque* percorso di risoluzione (incluso l'`auto`, incluso un circuit breaker Cloudflare in fail-safe) lo instradi su Vertex. Risposta anche in formato diverso: WAV (RIFF) invece di PCM grezzo — vedi §4 e §16.
+`flash38` gira su API Gemini e, di ripiego, su Vertex: il 27/09/2026 Vertex rispondeva 404 al progetto su `us-central1`, dal 28/10/2026 il modello è GA su `global`, `us` ed `eu`. Cloudflare non si usa per il 3.8 (manca il campo stile). `backends_allowed=("apikey", "vertex")` è anche l'ordine di preferenza, e il selettore globale non lo riguarda. Risposta in formato diverso: WAV (RIFF) invece di PCM grezzo — vedi §4 e §16.
 
 **Aggiungere un nuovo modello**: estendere `GEMINI_MODELS` con un nuovo `<model_key>` + ID per i backend supportati + env di costo e tariffa €/ora + `backends_allowed` (`None` se disponibile ovunque, tupla se ristretto) + (se necessario) tuning RPM/RPD dedicato + region default (`_resolve_location`).
 
@@ -493,7 +493,6 @@ Commissioni PayPal e margine sono dentro la tariffa. Il costo provider (`actual_
 | `ABM_GEMINI_38FLASH_OUTPUT_USD_PER_MTOK` | `18.00` | Costo Google output flash38 (netto IVA) |
 | `ABM_GEMINI_31FLASH_CF_{INPUT,OUTPUT}_USD_PER_MTOK` | `0.75` / `12.00` | Costo Cloudflare flash31 (+ `ABM_CF_CREDIT_TOPUP_FEE`) |
 | `ABM_GEMINI_31FLASH_OR_{INPUT,OUTPUT}_USD_PER_MTOK` | `1.00` / `20.00` | Costo OpenRouter flash31 (listino Google, Vertex us-central1; + `ABM_OR_CREDIT_TOPUP_FEE` e `ABM_OR_CREDIT_VAT_PERCENT`) |
-| `ABM_GEMINI_38FLASH_OR_{INPUT,OUTPUT}_USD_PER_MTOK` | `0.50` / `9.00` | Costo OpenRouter flash38 (= promo Google 2026 passata a listino; + `ABM_OR_CREDIT_TOPUP_FEE` e `ABM_OR_CREDIT_VAT_PERCENT`) |
 | `ABM_OR_CREDIT_TOPUP_FEE` | `0.055` | Commissione sull'acquisto del credito OpenRouter (5,5% via Stripe, min 0,80 $), frazione |
 | `ABM_OR_CREDIT_VAT_PERCENT` | `5.0` | Tassa (IVA/sales tax) sulla ricarica OpenRouter, in percentuale di credito + commissione; dal 16/10/2026 non più nulla (ricevuta: 100 $ + 5,50 $ fee → 5,28 $ = `5.0`, da cui il default) |
 | `ABM_GEMINI_VAT_PERCENT` | `22.0` | IVA sul costo, solo backend `vertex`/`apikey` (vedi §11.1.2) |
@@ -834,15 +833,15 @@ Gemini TTS supporta quattro backend, selezionabili via `ABM_GEMINI_BACKEND` (glo
 
 | `ABM_GEMINI_BACKEND` | Env richieste | Note |
 |---|---|---|
-| `vertex` (ripiego storico di `flash31`) | `ABM_GCP_PROJECT_ID` + `ABM_GOOGLE_CREDENTIALS_FILE` (path al SA JSON, lo stesso usato da Cloud TTS) | Quote a livello progetto GCP, no Tier API. Service account JSON deve avere ruolo `roles/aiplatform.user`. IVA 22%. |
-| `apikey` (dev / **ripiego di `flash38`**) | `ABM_GEMINI_API_KEY` (chiave Gemini AI Studio) | Quote tiered Google AI Studio (Tier 1/2/3). IVA 22%. |
+| `vertex` (**primo ripiego di `flash38`**, ultimo di `flash31`) | `ABM_GCP_PROJECT_ID` + `ABM_GOOGLE_CREDENTIALS_FILE` (path al SA JSON, lo stesso usato da Cloud TTS) | Quote a livello progetto GCP, no Tier API. Service account JSON deve avere ruolo `roles/aiplatform.user`. IVA 22%. |
+| `apikey` (dev / **primario di `flash38`**) | `ABM_GEMINI_API_KEY` (chiave Gemini AI Studio) | Quote tiered Google AI Studio (Tier 1/2/3). IVA 22%. |
 | `cloudflare` (opt-in esplicito, solo modelli con `id_cloudflare`) | `ABM_CF_ACCOUNT_ID` + `ABM_CF_API_TOKEN` | Oggi solo `flash31` (primario in prod). Niente IVA. |
-| `openrouter` (opt-in esplicito, solo modelli con `id_openrouter`) | `ABM_OPENROUTER_API_KEY` | **Primario di `flash38`** dal 12/10/2026 (AI Studio + Vertex global dietro un solo endpoint, listino Google senza IVA, +5,5% di commissione sul credito). Per `flash31` è solo il ripiego del breaker (su OpenRouter costa il 67% più di Cloudflare). |
+| `openrouter` (opt-in esplicito, solo modelli con `id_openrouter`) | `ABM_OPENROUTER_API_KEY` | Primo ripiego del breaker per `flash31` (costa il 67% più di Cloudflare). È stato il primario di `flash38` dal 12/10/2026 alla v3.233.0. |
 | `auto` (default) o non settato | una delle prime due | Preferisce Vertex se presente; cade su API key. **Non seleziona mai Cloudflare né OpenRouter.** |
 
-`ABM_GEMINI_BACKEND_<KEY>` (`<KEY>` = model_key maiuscolo, es. `ABM_GEMINI_BACKEND_FLASH38=openrouter`) prevale sul selettore globale, ma è comunque filtrata dai `backends_allowed` del catalogo (`_apply_backends_allowed`): un valore incompatibile con il modello non porta mai al backend richiesto, al più lo disabilita.
+`ABM_GEMINI_BACKEND_<KEY>` (`<KEY>` = model_key maiuscolo) prevale sul selettore globale. Per `flash38` sono ammessi `apikey` (default) e `vertex`; un altro valore, compreso `openrouter`, è ignorato e vale il primo canale ammesso con le credenziali (`_resolve_allowed`).
 
-**Ripiego del breaker per modello** (`fallback_backends` nel catalogo, primo pronto vince — `_fallback_target`): `flash31` → `openrouter`, poi `vertex`; `flash38` → `apikey`. Il breaker (`_BREAKER_BACKENDS = ("cloudflare", "openrouter")`) sorveglia solo i backend esterni prepagati; Vertex e API key sono i ripieghi, mai sorvegliati. Cause di trip: `cf_backend_down` / `cf_consecutive_failures` (Cloudflare) e `or_backend_down` / `or_consecutive_failures` (OpenRouter). La sonda di rientro (`probe_cloudflare`, nome storico) misura il backend **primario configurato per quel modello** (`configured_primary_backend`).
+**Ripiego del breaker per modello** (`fallback_backends` nel catalogo, primo pronto e non caduto vince — `_fallback_target`): `flash31` → `openrouter`, poi `vertex`; `flash38` → `vertex` (o `apikey`, se il primario è Vertex), poi il modello `flash31` al suo posto finché il 3.8 non si riprende (`active_substitute`). Il breaker (`breaker_watches`) sorveglia i backend esterni prepagati (`_EXTERNAL_BACKENDS`) e, per i modelli con `google_breaker` (solo `flash38`), anche API key e Vertex. Cause di trip: prefisso `cf` / `or` / `ak` / `vx` (`_TRIP_PREFIX`) + `_backend_down` o `_consecutive_failures`. Dettaglio in `PARAMETRI_CONFIGURAZIONE.md` §7.9.2. La sonda di rientro (`probe_cloudflare`, nome storico) misura il backend **primario configurato per quel modello** (`configured_primary_backend`) e, durante la sostituzione, anche il ripiego.
 
 #### Mapping modello → backend
 
@@ -851,20 +850,21 @@ I modelli hanno ID differenti tra Vertex (GA) e API key (legacy "-preview" per `
 | Modello key | API key ID | Vertex ID | Cloudflare | OpenRouter | `backends_allowed` | Vertex region default |
 |---|---|---|---|---|---|---|
 | `flash31` | `gemini-3.1-flash-tts-preview` | `gemini-3.1-flash-tts-preview` | `google/gemini-3.1-flash-tts` | `google/gemini-3.1-flash-tts-preview` (solo Vertex us-central1) | tutti | `us-central1` |
-| `flash38` | `gemini-3.8-flash-tts` | `gemini-3.8-flash-tts` (GA) | *(non ospitato)* | `google/gemini-3.8-flash-tts` (AI Studio + Vertex global) | `openrouter`, `apikey` | `us-central1` (mai usata: `backends_allowed` blocca Vertex) |
+| `flash38` | `gemini-3.8-flash-tts` | `gemini-3.8-flash-tts` (GA) | *(senza campo stile)* | *(non usato)* | `apikey`, `vertex` | `global` |
 
-Stile su OpenRouter: per `flash38` (`style_as_speech_metadata`) il blocco `[style: …]` esce dal testo e va nel campo `instructions` della richiesta (`_openrouter_transport_call`; 0 leak su 30 chunk, probe 08/10/2026); `flash31` ignora `instructions` e legge lo stile inline come su Cloudflare (UK 6/6, probe 12/10/2026). `provider.order/only` sono ignorati da `/audio/speech`: non si sceglie fra AI Studio e Vertex. La risposta non porta usage: i token si derivano dai secondi di audio come su Cloudflare (`tokens_measured=False`); `X-Generation-Id` è conservato nel risultato del trasporto (`GET /generation?id=` lo risolve dopo ~20 s con token nativi e costo esatto, non sul percorso caldo).
+Su OpenRouter `flash31` legge lo stile inline come su Cloudflare (UK 6/6, probe 12/10/2026). `provider.order/only` sono ignorati da `/audio/speech`: non si sceglie fra AI Studio e Vertex. La risposta non porta usage: i token si derivano dai secondi di audio come su Cloudflare (`tokens_measured=False`); `X-Generation-Id` è conservato nel risultato del trasporto (`GET /generation?id=` lo risolve dopo ~20 s con token nativi e costo esatto, non sul percorso caldo).
 
 `flash25`, ritirato il 27/09/2026, non è più nel catalogo `GEMINI_MODELS`.
 
-Override region per modello: `ABM_VERTEX_LOCATION_FLASH31`. `ABM_VERTEX_LOCATION_FLASH25` non più letta. Un eventuale `ABM_VERTEX_LOCATION_FLASH38` sarebbe accettato da `_resolve_location` ma senza effetto pratico, dato che `flash38` non usa mai Vertex.
+Override region per modello: `ABM_VERTEX_LOCATION_FLASH31`, `ABM_VERTEX_LOCATION_FLASH38`. `ABM_VERTEX_LOCATION_FLASH25` non più letta.
 
-Vertex client cache: un client `genai.Client(vertexai=True, project, location)` per ogni `(backend, location)` distinta. Oggi in pratica solo `flash31` vive su Vertex: `flash38` non ci arriva mai per via di `backends_allowed`.
+Vertex client cache: un client `genai.Client(vertexai=True, project, location)` per ogni `(backend, location)` distinta.
 
 Resolver implementato in `gemini_tts.py`:
 - `_resolve_backend()` — sceglie vertex/apikey/cloudflare/openrouter, applica override per-modello e precedenza del circuit breaker (ripiego da `_fallback_target`)
 - `configured_primary_backend(model_key)` — backend scelto dalla configurazione per il modello (env per modello, poi globale), senza cache né breaker
-- `_apply_backends_allowed(key, resolved, apikey_ready)` — filtra l'esito sui `backends_allowed` del catalogo, su OGNI percorso di ritorno (incluso il fail-safe del breaker)
+- `_resolve_allowed(key)` — canale di un modello con `backends_allowed` (primario, poi ripiego non caduto)
+- `active_substitute(model_key)` — modello che legge al posto di questo quando ogni suo canale è caduto
 - `_resolve_model_id(model_key)` — ID corretto per backend
 - `_resolve_location(model_key)` — region Vertex
 - `_get_client(model_key)` — client cached per (backend, location)
@@ -874,13 +874,14 @@ Resolver implementato in `gemini_tts.py`:
 | Variabile | Default | Note |
 |-----------|---------|------|
 | `ABM_GEMINI_BACKEND` | `auto` | `vertex` / `apikey` / `cloudflare` / `openrouter` / `auto` — selettore backend globale. |
-| `ABM_GEMINI_BACKEND_<KEY>` | *(vuoto)* | Override per singolo modello (es. `ABM_GEMINI_BACKEND_FLASH38=openrouter`). Prevale sul globale, filtrato da `backends_allowed`. |
+| `ABM_GEMINI_BACKEND_<KEY>` | *(vuoto)* | Override per singolo modello (es. `ABM_GEMINI_BACKEND_FLASH38=apikey`). Prevale sul globale, filtrato da `backends_allowed`. |
 | `ABM_OPENROUTER_API_KEY` | *(empty)* | Chiave OpenRouter (backend=openrouter, e ripiego del breaker per `flash31`). **Solo env**: mai in UI, log o docs. |
 | `ABM_OR_TIMEOUT_MS` | `60000` | Timeout HTTP verso OpenRouter; pavimento = `http_timeout_ms` del modello (`_or_timeout_ms`). |
 | `ABM_GCP_PROJECT_ID` | — | ID progetto GCP per Vertex. Obbligatorio se backend=vertex. |
 | `ABM_GOOGLE_CREDENTIALS_FILE` | *(empty)* | Path JSON service account (re-uso da Cloud TTS). Obbligatorio se backend=vertex. |
 | `ABM_VERTEX_LOCATION_FLASH31` | `us-central1` | Region Vertex per flash31 (override). |
-| `ABM_GEMINI_API_KEY` | *(empty)* | API key Google AI Studio (backend=apikey). Ripiego del breaker per `flash38`: senza questa env un trip di OpenRouter lascia il modello disabilitato. |
+| `ABM_VERTEX_LOCATION_FLASH38` | `global` | Location Vertex per flash38 (ammesse `global`, `us`, `eu`). |
+| `ABM_GEMINI_API_KEY` | *(empty)* | API key Google AI Studio (backend=apikey). Primo canale di `flash38`; se manca, il modello va su Vertex. |
 | `ABM_CF_ACCOUNT_ID` / `ABM_CF_API_TOKEN` | *(empty)* | Credenziali Cloudflare Workers AI (backend=cloudflare, solo `flash31`). |
 | `ABM_GEMINI_USE_VERTEX` | `false` | **DEPRECATED** — usa `ABM_GEMINI_BACKEND=vertex`. Conservato per backward-compat. |
 | `ABM_GEMINI_VERTEX_CREDENTIALS_FILE` | *(empty)* | **DEPRECATED** — usa `ABM_GOOGLE_CREDENTIALS_FILE` (condiviso con Cloud TTS). |

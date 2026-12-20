@@ -161,6 +161,24 @@ def _cf_first_error(body):
         return None, ""
 
 
+def _cf_audio(body):
+    """(audio, stato) da una 200 Cloudflare; audio None se manca.
+
+    Due forme: `result.audio`, e dal 12/2026 (vista in prod il 20/12) la stessa
+    dentro una busta, `result: {state: "Completed", result: {audio}}`. Si
+    accettano entrambe: il cambio e' arrivato senza preavviso.
+    """
+    result = body.get("result") if isinstance(body, dict) else None
+    state = None
+    if isinstance(result, dict) and "audio" not in result:
+        state, result = result.get("state"), result.get("result")
+    audio = result.get("audio") if isinstance(result, dict) else None
+    # Un `audio` che non sia una stringa non e' decodificabile: va trattato
+    # come "200 senza audio" (retryable e fatturato), non fatto esplodere
+    # su `.find` con un AttributeError fuori contratto.
+    return (audio if audio and isinstance(audio, str) else None), state
+
+
 def _interpret_cloudflare_response(resp):
     """Traduce una risposta Cloudflare nel contratto di trasporto.
 
@@ -180,17 +198,11 @@ def _interpret_cloudflare_response(resp):
     if status == 200:
         # Dottrina di fatturazione verificata sul campo: una 200 e' addebitata
         # comunque, anche se il corpo non contiene audio.
-        audio = None
-        if isinstance(body, dict):
-            result = body.get("result")
-            if isinstance(result, dict):
-                audio = result.get("audio")
-        # Un `audio` che non sia una stringa non e' decodificabile: va trattato
-        # come "200 senza audio" (retryable e fatturato), non fatto esplodere
-        # su `.find` con un AttributeError fuori contratto.
-        if not audio or not isinstance(audio, str):
+        audio, state = _cf_audio(body)
+        if not audio:
             raise TransportError(
-                "Cloudflare ha risposto 200 senza audio",
+                "Cloudflare ha risposto 200 senza audio"
+                + (f" (stato {str(state)[:40]})" if state else ""),
                 **_CF_200_ERROR_KWARGS)
         idx = audio.find(_CF_AUDIO_PREFIX)
         raw = audio[idx + len(_CF_AUDIO_PREFIX):] if idx >= 0 else audio

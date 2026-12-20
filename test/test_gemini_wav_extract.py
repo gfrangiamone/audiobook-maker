@@ -88,7 +88,7 @@ def test_apikey_errori_permanenti_fatali(monkeypatch, code):
             raise _Err(code, f"{code} PERMISSION_DENIED")
 
     monkeypatch.setattr(gemini_tts, "_get_client",
-                        lambda mk: types.SimpleNamespace(models=_Models()))
+                        lambda mk, backend=None: types.SimpleNamespace(models=_Models()))
     with pytest.raises(TransportError) as ei:
         gemini_tts._vertex_transport_call(final_text="ciao", voice_name="Zephyr",
                                           model_key="flash38", model_id="gemini-3.8-flash-tts",
@@ -104,7 +104,7 @@ def test_vertex_404_resta_ritentabile(monkeypatch):
             raise _Err(404, "404 NOT_FOUND")
 
     monkeypatch.setattr(gemini_tts, "_get_client",
-                        lambda mk: types.SimpleNamespace(models=_Models()))
+                        lambda mk, backend=None: types.SimpleNamespace(models=_Models()))
     with pytest.raises(TransportError) as ei:
         gemini_tts._vertex_transport_call(final_text="ciao", voice_name="Zephyr",
                                           model_key="flash31", model_id="x",
@@ -122,7 +122,7 @@ def test_formato_audio_errato_fatale(monkeypatch):
             return bad
 
     monkeypatch.setattr(gemini_tts, "_get_client",
-                        lambda mk: types.SimpleNamespace(models=_Models()))
+                        lambda mk, backend=None: types.SimpleNamespace(models=_Models()))
     with pytest.raises(TransportError) as ei:
         gemini_tts._vertex_transport_call(final_text="ciao", voice_name="Zephyr",
                                           model_key="flash38", model_id="gemini-3.8-flash-tts",
@@ -144,7 +144,7 @@ def _transport_429(monkeypatch, backend, msg, model_key="flash38"):
             raise _Err(429, msg)
 
     monkeypatch.setattr(gemini_tts, "_get_client",
-                        lambda mk: types.SimpleNamespace(models=_Models()))
+                        lambda mk, backend=None: types.SimpleNamespace(models=_Models()))
     with pytest.raises(TransportError) as ei:
         gemini_tts._vertex_transport_call(final_text="ciao", voice_name="Zephyr",
                                           model_key=model_key, model_id="m",

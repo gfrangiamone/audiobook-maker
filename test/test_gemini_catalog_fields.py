@@ -14,7 +14,7 @@ def test_campi_catalogo_presenti_per_ogni_modello():
     richiesti = {"env_prefix", "eur_per_audio_hour_default", "audio_tokens_per_second",
                  "default_rpm", "default_rpd", "http_timeout_ms",
                  "preview_timeout_sec", "backends_allowed",
-                 "mark_unavailable_on_fatal"}
+                 "mark_unavailable_on_fatal", "google_breaker"}
     for mk, m in gemini_tts.GEMINI_MODELS.items():
         assert richiesti <= set(m), mk
 

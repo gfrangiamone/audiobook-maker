@@ -964,6 +964,12 @@ def _tts_backend_payload(model_key, configured_backend):
         "credit_spent_eur": round(
             tts_backend_state.to_eur(tts_backend_state.credit_spent_usd()), 2),
         "configured_backend": configured_backend,
+        "primary_watched": gemini_tts.primary_is_watched(model_key),
+        # Altri backend caduti dopo il primario, e il modello che legge al
+        # posto di questo quando non ne resta nessuno.
+        "also_down": list(s.get("also_down") or []),
+        "substitute": s.get("substitute"),
+        "known_model_keys": list(gemini_tts.GEMINI_MODELS),
     }
 
 
@@ -1108,7 +1114,7 @@ def admin_api_tts_backend():
                 "error": f"model_key sconosciuto: {model_key!r}. {why}",
                 "known_model_keys": sorted(gemini_tts.GEMINI_MODELS),
             }), 400
-        if configured_backend not in gemini_tts._BREAKER_BACKENDS:
+        if not gemini_tts.primary_is_watched(model_key):
             what = {"reset": "Rientro",
                     "probe": "Sonda di rientro"}.get(
                         action, "Azzeramento del contatore di spesa")
@@ -1117,9 +1123,8 @@ def admin_api_tts_backend():
                        action, "azzerare il ledger della spesa Cloudflare")
             return jsonify({
                 "error": (f"{what} non applicabile: il backend configurato "
-                          f"per {model_key} vale {configured_backend!r}, non "
-                          f"'cloudflare' ne' 'openrouter'. Con questa "
-                          f"configurazione la sintesi non usa un backend "
+                          f"per {model_key} vale {configured_backend!r}. Con "
+                          f"questa configurazione la sintesi non usa un backend "
                           f"sorvegliato dal breaker, quindi {why} non "
                           f"cambierebbe nulla. Per riaccenderlo: impostare "
                           f"ABM_GEMINI_BACKEND (o ABM_GEMINI_BACKEND_<KEY>) "
@@ -1184,7 +1189,7 @@ def admin_api_tts_backend():
                     gemini_tts._BACKEND.pop(known_key, None)
             _log_activity("", "", "ADMIN_TTS_BACKEND_RESET", "",
                           client_ip(), model_key, f"had_trip={had_trip}")
-            print(f"[admin] Backend TTS {model_key} riportato su Cloudflare "
+            print(f"[admin] Backend TTS {model_key} riportato su {configured_backend} "
                   f"(aveva trip: {had_trip})")
 
     return jsonify(_tts_backend_payload(model_key, configured_backend))

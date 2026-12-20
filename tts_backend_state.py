@@ -491,11 +491,12 @@ def _safe_int(value, default=0):
         return default
 
 
-def trip(model_key, *, reason, detail, job_id, active="vertex"):
+def trip(model_key, *, reason, detail, job_id, active="vertex", substitute=None):
     """Fa scattare il breaker. True solo al PRIMO chiamante.
 
     `active` e' il backend di ripiego su cui il modello sta cadendo (Vertex
-    di default; OpenRouter o API key per i modelli che lo prevedono).
+    di default; OpenRouter per flash31). `substitute`: modello che lo
+    sostituisce quando non gli resta alcun backend (vedi `trip_next`).
 
     Con piu' job in corso, N thread scoprono l'avaria nello stesso istante:
     il ritorno booleano sotto lock e' cio' che permette di mandare una sola
@@ -518,6 +519,11 @@ def trip(model_key, *, reason, detail, job_id, active="vertex"):
             "trip_reason": reason,
             "trip_detail": str(detail)[:300],
             "trip_job_id": job_id,
+            "also_down": [],
+            "substitute": substitute,
+            # I fallimenti contati erano del backend appena abbandonato: il
+            # ripiego parte da zero, o cadrebbe al suo primo errore.
+            "consecutive_failures": 0,
             "notified": False,
             # Ciclo nuovo, appuntamento pulito: `reset()` azzera gia' questi
             # campi, ma un trip che ereditasse il backoff del ciclo
@@ -532,6 +538,49 @@ def trip(model_key, *, reason, detail, job_id, active="vertex"):
         _save()
         print(f"[tts-backend-state] TRIP {model_key}: {reason} ({detail})")
         return True
+
+
+def trip_next(model_key, backend, *, detail, active, substitute=None):
+    """Cade anche il ripiego `backend` di un modello gia' scattato.
+
+    Il trip su disco resta il primo (causa, ora e job dicono da dove e'
+    cominciato): qui si aggiunge il backend a `also_down`, cosi' ne' un altro
+    thread ne' un riavvio ci tornano sopra. `active` e' il backend successivo;
+    senza altri backend `substitute` e' il modello che ne prende il posto
+    finche' una sonda non ne riguadagna uno (`backend_recovered`).
+
+    True solo al primo chiamante per quel backend, come `trip()`.
+    """
+    with _LOCK:
+        entry, _existed = _entry_for_mutation(model_key)
+        down = list(entry.get("also_down") or [])
+        if not entry.get("tripped_at") or backend in down:
+            return False
+        entry.update({
+            "active": active,
+            "also_down": down + [backend],
+            "substitute": substitute,
+            "consecutive_failures": 0,
+        })
+        _save()
+        print(f"[tts-backend-state] TRIP {model_key}: giu' anche {backend}, "
+              f"si prosegue su {substitute or active} ({str(detail)[:300]})")
+        return True
+
+
+def backend_recovered(model_key, backend):
+    """Un ripiego caduto risponde di nuovo, il primario ancora no: il modello
+    torna su `backend` e lascia il sostituto. Il trip e la sonda restano."""
+    with _LOCK:
+        entry, _existed = _entry_for_mutation(model_key)
+        entry.update({
+            "active": backend,
+            "also_down": [b for b in entry.get("also_down") or [] if b != backend],
+            "substitute": None,
+            "consecutive_failures": 0,
+        })
+        _save()
+        print(f"[tts-backend-state] {model_key}: {backend} risponde di nuovo")
 
 
 def mark_notified(model_key):
@@ -554,6 +603,8 @@ def reset(model_key):
             "trip_reason": None,
             "trip_detail": None,
             "trip_job_id": None,
+            "also_down": [],
+            "substitute": None,
             "consecutive_failures": 0,
             "notified": False,
             "probe_next_at": None,

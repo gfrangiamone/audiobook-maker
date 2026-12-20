@@ -391,9 +391,18 @@ procedura:
    > il punto 5 elimina: a parità di esito, la sonda lo scopre con due
    > parole invece che con un audiolibro.
 
+**Causa «200 senza audio» su ogni chiamata.** Non è detto che il modello sia
+giù: il 20/12/2026 Cloudflare ha spostato l'audio da `result.audio` a
+`result.result.audio` (busta con `state: "Completed"`), senza preavviso, e
+ogni chiamata è stata pagata e scartata. Dalla v3.233.0 il codice legge
+entrambe le forme e il messaggio riporta lo stato della busta. Per distinguere
+un altro cambio di forma da un guasto: `scripts/check_prod_gemini.py
+--solo-31`, che descrive il corpo della risposta e prova anche OpenRouter e
+Vertex. Le risposte davvero vuote sono invece isolate, 1-2 al giorno.
+
 ---
 
-## 8. flash38 non va su Cloudflare: va su OpenRouter
+## 8. flash38 non va su Cloudflare: va su API Gemini e Vertex
 
 `flash25` è stato ritirato il 27/09/2026. `flash38` (Gemini 3.8 Flash TTS,
 PREMIUM+) è ospitato da Cloudflare (`google/gemini-3.8-flash-tts`) ma
@@ -407,15 +416,25 @@ esce americano 9 volte su 10 anche quando l'utente ha scelto UK.
 
 Conseguenza operativa: **accendere il backend Cloudflare con questo
 runbook non sposta `flash38`** (`id_cloudflare=None` nel catalogo). Dal
-12/10/2026 il primario di `flash38` è **OpenRouter** (`POST
-/api/v1/audio/speech`, campo `instructions` per lo stile: 0 leak su 30
-chunk; AI Studio + Vertex global dietro lo stesso endpoint; listino Google
-senza IVA, +5,5% sul credito; stesso PCM 24 kHz), con la chiave API Google
-come ripiego del breaker (`fallback_backends=("apikey",)`). Env di prod:
+12/10/2026 il suo primario era OpenRouter; dalla v3.233.0 la catena è:
 
-    ABM_OPENROUTER_API_KEY=<chiave, mai nei docs>
-    ABM_GEMINI_BACKEND_FLASH38=openrouter
-    ABM_GEMINI_API_KEY=<chiave Google, resta come ripiego>
+1. API Gemini (`ABM_GEMINI_API_KEY`);
+2. Vertex, location `global` (`ABM_GCP_PROJECT_ID` +
+   `ABM_GOOGLE_CREDENTIALS_FILE`, le stesse di `flash31`);
+3. `flash31` al suo posto, quindi Cloudflare, finché il 3.8 non si riprende.
+
+OpenRouter non c'è più: instrada sugli stessi due canali Google. Env:
+
+    ABM_GEMINI_BACKEND_FLASH38=apikey
+    ABM_GEMINI_API_KEY=<chiave, mai nei docs>
+
+Un `ABM_GEMINI_BACKEND_FLASH38=openrouter` rimasto in configurazione è
+ignorato. Credito esaurito, chiave rifiutata o quota giornaliera spostano
+subito il modello al gradino seguente; la sonda lo riporta indietro da sola.
+Se cade anche `flash31`, i job si fermano con rimborso e il modello si
+nasconde. Dettaglio in `PARAMETRI_CONFIGURAZIONE.md` §7.9.2. Contabilità fino
+al 31/12/2026 (promo Google): `ABM_GEMINI_38FLASH_INPUT_USD_PER_MTOK=0.50` e
+`ABM_GEMINI_38FLASH_OUTPUT_USD_PER_MTOK=9.00`, da togliere il 01/01/2027.
 
 Per `flash31` OpenRouter è solo il ripiego del breaker al posto di Vertex
 (`fallback_backends=("openrouter", "vertex")`): basta la chiave, nessun

@@ -319,6 +319,9 @@ def _synthesize_pcm_pieces_and_concat(pieces, voice_id, output_path, style_instr
                     aggregate["backend"] = result.get("backend") or aggregate["backend"]
                     if result.get("backend") == "cloudflare":
                         aggregate["cf_used"] = True
+                    if result.get("fallback_model"):
+                        # Letto dal modello sostituto (gemini_tts.active_substitute).
+                        aggregate["fallback_model"] = result["fallback_model"]
                     if not result.get("tokens_measured"):
                         aggregate["tokens_measured"] = False
                 if not piece_ok:

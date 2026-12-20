@@ -32,6 +32,31 @@ def test_decodes_the_data_uri_into_raw_pcm():
     assert out["pcm"] == b"\x00" * 32
 
 
+def test_decodes_the_audio_inside_the_job_envelope():
+    # Forma vista in prod il 20/12/2026: l'audio sta un livello piu' in basso.
+    pcm = b"\x00\x01" * 960
+    b64 = base64.b64encode(pcm).decode("ascii")
+    out = _interpret_cloudflare_response(_Resp(200, {
+        "result": {"state": "Completed",
+                   "result": {"audio": f"data:audio/l16;base64,{b64}"}},
+        "success": True, "errors": [], "messages": []}))
+    assert out["pcm"] == pcm
+
+
+@pytest.mark.parametrize("result", [
+    {"state": "Failed"},
+    {"state": "Failed", "result": None},
+    {"state": "Failed", "result": {}},
+    {"state": "Failed", "result": "x"},
+    {"state": "Failed", "result": {"audio": 12}},
+])
+def test_an_envelope_without_audio_names_its_state(result):
+    with pytest.raises(TransportError, match=r"200 senza audio \(stato Failed\)") as ei:
+        _interpret_cloudflare_response(_Resp(200, {"result": result, "success": True}))
+    assert ei.value.kind == "retryable"
+    assert ei.value.billed is True
+
+
 def test_tokens_are_unknown_because_the_api_does_not_return_them():
     out = _interpret_cloudflare_response(_ok())
     assert out["input_tokens"] is None

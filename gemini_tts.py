@@ -10,6 +10,7 @@ Scope: synthesis + pricing + usage tracking + preview cap + availability.
 """
 
 import array
+import functools
 import io
 import os
 import sys
@@ -167,8 +168,12 @@ _DEFAULT_VERTEX_LOCATION_FLASH31 = "us-central1"
 #   default_rpm / default_rpd-> 0 = nessun limite locale
 #   http_timeout_ms          -> timeout HTTP della singola chiamata
 #   preview_timeout_sec      -> wrapper server dell'anteprima (client = +5 s)
-#   backends_allowed         -> None = qualunque; tupla = solo questi backend
+#   backends_allowed         -> None = qualunque; tupla = solo questi backend, in
+#                               ordine di preferenza (il selettore globale non vale)
 #   mark_unavailable_on_fatal-> un errore fatale nasconde il modello (cooldown)
+#   google_breaker           -> il breaker sorveglia anche API key e Vertex
+#   chunk_fallback_model     -> modello che rilegge un chunk rifiutato, e che
+#                               sostituisce questo quando ogni suo backend e' giu'
 GEMINI_MODELS = {
     "flash31": {
         "id": "gemini-3.1-flash-tts-preview",
@@ -206,13 +211,14 @@ GEMINI_MODELS = {
         # pronta vince (vedi _fallback_target).
         "fallback_backends": ("openrouter", "vertex"),
         "mark_unavailable_on_fatal": False,
+        "google_breaker": False,
     },
-    # Verificato il 27/09/2026 via API key (AI Studio, Tier 3): Vertex
-    # risponde 404 al progetto, Cloudflare non lo ospita. Dal 12/10/2026 il
-    # canale primario e' OpenRouter (AI Studio + Vertex global dietro un solo
-    # endpoint, listino Google senza IVA), con l'API key come ripiego del
-    # breaker. Output WAV (RIFF) su API key invece di PCM grezzo: vedi
-    # _extract_audio_pcm.
+    # Catena (decisione del 20/12/2026): API Gemini, poi Vertex, poi flash31 al
+    # suo posto finche' uno dei due non risponde di nuovo. OpenRouter e' fuori:
+    # instrada sugli stessi due canali Google. Cloudflare lo ospita dal
+    # 12/2026 ma senza campo stile. Vertex: 404 al progetto il 27/09/2026 su
+    # us-central1, GA dal 28/10/2026 su `global`, `us` ed `eu`. Audio WAV
+    # (RIFF) invece di PCM grezzo: vedi _extract_audio_pcm.
     # Limiti Tier 3: 1K RPM, 1M TPM, RPD illimitato; a ~1.200 token per chunk
     # da 450 caratteri il TPM morde a ~830 RPM, da cui 800.
     "flash38": {
@@ -221,13 +227,10 @@ GEMINI_MODELS = {
         "id_cloudflare": None,
         "cf_input_usd_per_mtok": None,
         "cf_output_usd_per_mtok": None,
-        # Listino OpenRouter = promo Google 2026 ($0.50/$9.00), senza IVA,
-        # piu' la commissione di ricarica (_or_effective). Probe 12/10/2026:
-        # costo per chiamata = token x listino, nessun ricarico.
-        "id_openrouter": "google/gemini-3.8-flash-tts",
-        "or_input_usd_per_mtok": _f("ABM_GEMINI_38FLASH_OR_INPUT_USD_PER_MTOK", 0.50),
-        "or_output_usd_per_mtok": _f("ABM_GEMINI_38FLASH_OR_OUTPUT_USD_PER_MTOK", 9.00),
-        "location_vertex": _DEFAULT_VERTEX_LOCATION_FLASH31,
+        "id_openrouter": None,
+        "or_input_usd_per_mtok": None,
+        "or_output_usd_per_mtok": None,
+        "location_vertex": "global",
         "label": "Gemini 3.8 (PREMIUM+)",
         "env_prefix": "38FLASH",
         # Listino Google 2027 (non quello promozionale 2026), solo per la
@@ -245,21 +248,19 @@ GEMINI_MODELS = {
         "default_rpd": 0,
         "http_timeout_ms": 40000,
         "preview_timeout_sec": 45,
-        # Mai Vertex (404 sul progetto) ne' Cloudflare (non lo ospita).
-        "backends_allowed": ("openrouter", "apikey"),
-        "fallback_backends": ("apikey",),
+        "backends_allowed": ("apikey", "vertex"),
+        "fallback_backends": ("vertex", "apikey"),
         "mark_unavailable_on_fatal": True,
+        "google_breaker": True,
         # Il 3.8 tratta ogni parte di testo come trascrizione letterale: il
         # blocco "[style: ...]" nel testo veniva letto (job UGk7l5kB, 5 chunk
         # su 24), in una parte separata faceva rileggere il chunk due volte
         # (job iuyIVrUf, 02/10/2026: 4 su 8 al test). Lo stile va nel campo
         # speech_metadata.style della parte (0 su 8). Vedi _transport_contents.
-        # Su OpenRouter lo stesso blocco va nel campo `instructions` (0 su 30,
-        # probe 08/10/2026): vedi _openrouter_transport_call.
         "style_as_speech_metadata": True,
         # Chunk con i retry esauriti (risposta vuota, 5xx, timeout): stessa
-        # voce su questo modello, poi edge-tts (tts_split). Gli errori fatali
-        # (auth/billing/404) restano job-fatali con rimborso.
+        # voce su questo modello, poi edge-tts (tts_split). Lo stesso modello
+        # prende il posto del 3.8 quando API key e Vertex sono entrambi giu'.
         "chunk_fallback_model": "flash31",
     },
 }
@@ -277,10 +278,17 @@ _BACKEND = {}
 _BACKEND_LOCK = threading.Lock()
 
 _VALID_BACKENDS = ("vertex", "apikey", "cloudflare", "openrouter")
-# Backend "esterni" prepagati sorvegliati dal circuit breaker: un guasto li
-# fa cadere sul ripiego del modello (`fallback_backends`), e il rientro passa
-# dalla sonda. Vertex e API key sono i ripieghi, mai sorvegliati.
-_BREAKER_BACKENDS = ("cloudflare", "openrouter")
+# Backend "esterni" prepagati, sempre sorvegliati dal circuit breaker quando
+# sono il primario: un guasto li fa cadere sul ripiego del modello
+# (`fallback_backends`), e il rientro passa dalla sonda. Le quote RPM/RPD del
+# progetto Google non li riguardano. I canali Google sono sorvegliati solo per
+# i modelli con `google_breaker` (vedi breaker_watches).
+_EXTERNAL_BACKENDS = ("cloudflare", "openrouter")
+
+# Prefisso della causa di trip per backend caduto: dalla causa persistita si
+# risale a chi e' caduto, anche se nel frattempo la configurazione e' cambiata.
+_TRIP_PREFIX = {"cloudflare": "cf", "openrouter": "or", "apikey": "ak",
+                "vertex": "vx"}
 
 
 def _set_backend(model_key, backend):
@@ -335,50 +343,141 @@ def _backend_ready(backend, model_key):
     return False
 
 
-def _fallback_target(model_key):
+def trip_backend(reason):
+    """Backend caduto secondo la causa di trip (`or_backend_down` ->
+    "openrouter"), None se la causa non ne nomina uno (fail-safe)."""
+    prefix = str(reason or "").partition("_")[0]
+    return next((b for b, p in _TRIP_PREFIX.items() if p == prefix), None)
+
+
+def _down_backends(model_key):
+    """Backend che il breaker ha escluso per il modello (insieme vuoto = nessuno).
+
+    Un trip senza causa misurata (stato illeggibile) vale per il primario
+    prepagato; per i canali Google no: li' si resta, e un guasto vero li fa
+    scattare comunque.
+    """
+    st = _backend_state.state(model_key)
+    if not st.get("tripped_at"):
+        return set()
+    down = set(st.get("also_down") or ())
+    first = trip_backend(st.get("trip_reason"))
+    primary = configured_primary_backend(model_key)
+    if first is None and primary in _EXTERNAL_BACKENDS:
+        first = primary
+    return down | ({first} if first else set())
+
+
+def _fallback_target(model_key, failed=None):
     """Backend su cui cade il modello quando il breaker scatta.
 
-    Primo di `fallback_backends` (catalogo; default Vertex) che sia pronto,
-    altrimenti False: il modello resta disabilitato invece di finire su un
-    backend senza credenziali.
+    Primo di `fallback_backends` (catalogo; default Vertex) che sia pronto e
+    non sia gia' caduto (`failed`, o quelli del trip in corso), altrimenti
+    False: il modello resta disabilitato invece di finire su un backend senza
+    credenziali o di rimbalzare su quello appena abbandonato.
     """
     m = GEMINI_MODELS.get(model_key) or {}
+    down = _down_backends(model_key) | {failed}
     for b in m.get("fallback_backends") or ("vertex",):
-        if _backend_ready(b, model_key):
+        if b not in down and _backend_ready(b, model_key):
             return b
     return False
 
 
+def _ready_substitute(model_key):
+    """Modello che puo' prendere il posto di `model_key`, o None."""
+    fb = (GEMINI_MODELS.get(model_key) or {}).get("chunk_fallback_model")
+    if fb and _resolve_backend(fb) is not None and not model_unavailable(fb):
+        return fb
+    return None
+
+
+def active_substitute(model_key):
+    """Modello che ORA legge al posto di `model_key` perche' ogni suo backend
+    e' giu', o None. Lo dice lo stato del breaker, quindi vale anche dopo un
+    riavvio; finisce quando una sonda riguadagna un backend."""
+    if not _backend_state.state(model_key).get("substitute"):
+        return None
+    return _ready_substitute(model_key)
+
+
+def _google_breaker(model_key):
+    return bool((GEMINI_MODELS.get(model_key) or {}).get("google_breaker"))
+
+
+def primary_is_watched(model_key):
+    """True se il primario CONFIGURATO del modello e' sorvegliato dal breaker
+    (sonda di rientro, pannello admin). Solo configurazione, nessuno stato."""
+    return (configured_primary_backend(model_key) in _EXTERNAL_BACKENDS
+            or _google_breaker(model_key))
+
+
+def breaker_watches(model_key, backend):
+    """True se un guasto di `backend` deve spostare ORA il modello altrove.
+
+    Cloudflare e OpenRouter da primari sempre, anche senza ripiego pronto (il
+    modello si ferma, l'admin lo sa). I canali Google (solo `google_breaker`)
+    e qualunque backend su cui il modello e' gia' caduto solo se resta
+    un'altra strada, backend o modello sostituto: l'ultima rimasta segue i
+    tentativi ordinari e, se il guasto e' permanente, ferma il job con rimborso.
+    """
+    if backend in _EXTERNAL_BACKENDS:
+        if not _down_backends(model_key) - {backend}:
+            return True
+    elif not _google_breaker(model_key):
+        return False
+    return bool(_fallback_target(model_key, failed=backend)
+                or _ready_substitute(model_key))
+
+
+def _breaker_verdict(backend, te, *, long_wait):
+    """Peso di un TransportError per il breaker: "down" (il backend e' fuori
+    uso), "count" (un fallimento da contare), None (non riguarda il backend).
+
+    `long_wait`: il provider chiede un'attesa oltre il tetto configurato.
+    Sui canali Google credito, chiave, credenziali e quota giornaliera arrivano
+    come `fatal`/`quota_daily`: ritentarli li' non serve, un altro canale si'.
+    Una risposta vuota e' un difetto del chunk e resta al ripiego di chunk.
+    """
+    if te.kind == "backend_down":
+        return "down"
+    if backend not in _EXTERNAL_BACKENDS:
+        if te.kind in ("fatal", "quota_daily") or (
+                te.kind == "rate_limited" and long_wait):
+            return "down"
+        if isinstance(te.__cause__, GeminiEmptyResponse):
+            return None
+    return "count" if te.kind in ("retryable", "rate_limited") else None
+
+
 def configured_primary_backend(model_key):
     """Backend scelto dalla CONFIGURAZIONE per il modello (env per modello,
-    poi selettore globale), senza guardare prontezza, cache o breaker."""
+    poi selettore globale), senza guardare cache o breaker.
+
+    Un modello con `backends_allowed` ignora il selettore globale e i valori
+    non ammessi (`ABM_GEMINI_BACKEND_FLASH38=openrouter`, l'assetto fino al
+    20/12/2026): senza una scelta valida vale il primo canale ammesso pronto.
+    """
     per_model = ""
     if model_key is not None:
         per_model = env_str(f"ABM_GEMINI_BACKEND_{_model_env_suffix(model_key)}").lower()
-    return per_model or env_str("ABM_GEMINI_BACKEND", "auto").lower()
+    allowed = (GEMINI_MODELS.get(model_key) or {}).get("backends_allowed")
+    if not allowed:
+        return per_model or env_str("ABM_GEMINI_BACKEND", "auto").lower()
+    if per_model in allowed:
+        return per_model
+    return next((b for b in allowed if _backend_ready(b, model_key)), allowed[0])
 
 
-def _apply_backends_allowed(key, resolved, apikey_ready):
-    """Filtra `resolved` sui `backends_allowed` del catalogo.
-
-    Va applicato su OGNI percorso di ritorno di `_resolve_backend`, incluso
-    quello di precedenza del breaker (rilievo review task-6 Important #1):
-    con `tts_backend_state._FAIL_SAFE` attivo (stato su disco illeggibile al
-    boot), `is_tripped()` risulta True per qualunque model_key non ancora in
-    cache, anche uno nuovo come flash38, e forzerebbe "vertex" bypassando il
-    filtro se questo non venisse richiamato anche li'. Un modello con
-    `backends_allowed=("apikey",)` non deve MAI finire su Vertex per nessuna
-    via, ne' un "auto", ne' un breaker scattato in fail-safe.
-    """
-    allowed = (GEMINI_MODELS.get(key) or {}).get("backends_allowed")
-    if resolved and allowed and resolved not in allowed:
-        # Il primo canale ammesso e pronto, nell'ordine del catalogo.
-        for b in allowed:
-            ready = apikey_ready if b == "apikey" else _backend_ready(b, key)
-            if ready:
-                return b
-        return False
-    return resolved
+def _resolve_allowed(key):
+    """Backend di un modello con `backends_allowed`: il primario se e' pronto e
+    non e' caduto, poi il ripiego. Con tutti i canali caduti ritorna comunque
+    il primario: lo usa solo chi non trova un sostituto (`active_substitute`)."""
+    primary = configured_primary_backend(key)
+    ready = _backend_ready(primary, key)
+    if ready and primary not in _down_backends(key):
+        return primary
+    return _fallback_target(key, failed=primary) or (primary if ready else False)
 
 
 def _resolve_backend(model_key=None):
@@ -407,11 +506,11 @@ def _resolve_backend(model_key=None):
     (`_fallback_target`: Vertex di default, None se non e' pronto) — anche
     subito dopo un riavvio del processo, quando `_BACKEND` e' vuoto ma lo
     stato del breaker e' sopravvissuto su disco.
-    Anche in fail-safe (`tts_backend_state._FAIL_SAFE`, stato su disco
-    illeggibile al boot) OGNI model_key non ancora in cache risulta scattato:
-    `_apply_backends_allowed` filtra anche questo esito, altrimenti un
-    modello apikey-only come flash38 finirebbe su Vertex proprio nel caso che
-    `backends_allowed` esiste per escludere (review task-6 Important #1).
+
+    Un modello con `backends_allowed` (flash38) segue `_resolve_allowed`: il
+    selettore globale non lo riguarda e un trip esclude solo i backend che
+    nomina, quindi nemmeno il fail-safe (`tts_backend_state._FAIL_SAFE`, stato
+    illeggibile al boot) lo porta fuori dai suoi canali.
     """
     key = model_key or _BACKEND_DEFAULT_KEY
     cached = _BACKEND.get(key)
@@ -422,9 +521,12 @@ def _resolve_backend(model_key=None):
         if cached is not None:
             return cached if cached else None
 
-        # Override per modello (es. ABM_GEMINI_BACKEND_FLASH38=apikey) prima
-        # del selettore globale: flash31 resta su Cloudflare mentre flash38
-        # vive sull'API key.
+        if (GEMINI_MODELS.get(key) or {}).get("backends_allowed"):
+            resolved = _BACKEND[key] = _resolve_allowed(key)
+            print(f"[gemini-tts] Backend resolved ({key}): {resolved or 'nessuno'}")
+            return resolved or None
+
+        # Override per modello prima del selettore globale.
         per_model = ""
         if model_key is not None:
             per_model = env_str(f"ABM_GEMINI_BACKEND_{_model_env_suffix(model_key)}").lower()
@@ -453,11 +555,6 @@ def _resolve_backend(model_key=None):
         # esplicito (rientro manuale, mai automatico).
         if model_key is not None and _backend_state.is_tripped(model_key):
             resolved = _fallback_target(key)
-            # Il filtro va applicato anche qui: senza, un modello apikey-only
-            # come flash38 potrebbe finire su Vertex quando is_tripped()
-            # risulta True in fail-safe (stato su disco illeggibile al boot),
-            # bypassando "no Vertex fallback" (review task-6 Important #1).
-            resolved = _apply_backends_allowed(key, resolved, apikey_ready)
             _BACKEND[key] = resolved
             if resolved:
                 print(f"[gemini-tts] Backend di {key} forzato su {resolved} "
@@ -500,10 +597,6 @@ def _resolve_backend(model_key=None):
             else:
                 resolved = False
 
-        # Canali ammessi dal catalogo: un modello che esiste solo sull'API key
-        # non deve mai finire su Vertex per un "auto" (404 a ogni chunk).
-        resolved = _apply_backends_allowed(key, resolved, apikey_ready)
-
         _BACKEND[key] = resolved
         if resolved:
             print(f"[gemini-tts] Backend resolved ({key}): {resolved}")
@@ -542,7 +635,7 @@ def _resolve_location(model_key):
     quando _resolve_backend() == "vertex" (per il backend apikey la region non
     si applica).
 
-    Override env per-modello: ABM_VERTEX_LOCATION_FLASH31.
+    Override env per-modello: ABM_VERTEX_LOCATION_FLASH31 / _FLASH38.
     Default: vedi GEMINI_MODELS[...]['location_vertex'].
     """
     if model_key not in GEMINI_MODELS:
@@ -740,8 +833,8 @@ def _cf_trip_failures():
 # fail-safe, cioe' uno stato che non sappiamo leggere, e riarmarli da soli
 # sarebbe precisamente il ripristino silenzioso che il fail-safe esiste per
 # impedire. Solo un guasto MISURATO di Cloudflare si puo' misurare di nuovo.
-_CF_PROBE_REASONS = ("cf_backend_down", "cf_consecutive_failures",
-                     "or_backend_down", "or_consecutive_failures")
+_CF_PROBE_REASONS = tuple(f"{p}_{why}" for p in _TRIP_PREFIX.values()
+                          for why in ("backend_down", "consecutive_failures"))
 
 # Testo della sonda: corto e neutro. Corto perche' la spesa e' reale e va
 # tenuta a un'inezia; neutro perche' un testo che il filtro contenuti potesse
@@ -834,7 +927,7 @@ def _cf_probe_eligible(model_key, *, manual=False):
     if not manual and not _cf_probe_enabled():
         return False, "rientro automatico disattivato (ABM_CF_PROBE_ENABLE=0)"
     primary = configured_primary_backend(model_key)
-    if primary not in _BREAKER_BACKENDS:
+    if not primary_is_watched(model_key):
         return False, (f"ABM_GEMINI_BACKEND={primary!r}: la sintesi non userebbe "
                        f"un backend sorvegliato dal breaker")
     if primary == "cloudflare" and not (
@@ -847,12 +940,54 @@ def _cf_probe_eligible(model_key, *, manual=False):
         return False, f"{model_key} non e' ospitato su Cloudflare"
     if primary == "openrouter" and not (GEMINI_MODELS.get(model_key) or {}).get("id_openrouter"):
         return False, f"{model_key} non e' ospitato su OpenRouter"
+    if primary not in _EXTERNAL_BACKENDS and not _probe_targets(model_key):
+        return False, f"credenziali Google assenti per {primary!r}"
     st = _backend_state.state(model_key)
     if not st.get("tripped_at"):
         return False, "nessun trip da riguadagnare"
     if not manual and st.get("trip_reason") not in _CF_PROBE_REASONS:
         return False, f"causa di trip non sondabile: {st.get('trip_reason')!r}"
     return True, ""
+
+
+def _probe_targets(model_key):
+    """Backend da misurare in una sonda: il primario e, se il modello e'
+    sostituito da un altro, anche i suoi ripieghi caduti (basta che uno
+    risponda per lasciare il sostituto)."""
+    targets = [configured_primary_backend(model_key)]
+    if _backend_state.state(model_key).get("substitute"):
+        m = GEMINI_MODELS.get(model_key) or {}
+        targets += [b for b in m.get("fallback_backends") or () if b not in targets]
+    return [b for b in targets if _backend_ready(b, model_key)]
+
+
+def _probe_call(model_key, backend):
+    """Due parole su `backend`, audio buttato. Ritorna (pcm, None) oppure
+    (None, motivo). Non solleva: gira in un thread di servizio."""
+    try:
+        out = _transport_for(backend)(
+            final_text=_CF_PROBE_TEXT,
+            voice_name=_CF_PROBE_VOICE,
+            model_key=model_key,
+            model_id=_external_model_id(model_key, backend),
+            timeout_ms=_cf_probe_timeout_ms(),
+            temperature=None,
+        )
+    except TransportError as te:
+        # `content_rejected` su un testo nostro di due parole non e' un
+        # guasto del backend, e dice comunque che il backend RISPONDE: la
+        # richiesta e' arrivata fino al filtro contenuti. Trattarlo come
+        # fallimento rimanderebbe il rientro di ore per il motivo sbagliato,
+        # quindi vale come successo di raggiungibilita'.
+        if te.kind == "content_rejected":
+            print(f"[gemini-tts] sonda {model_key}: contenuto rifiutato ma "
+                  f"backend raggiungibile, vale come rientro")
+            return b"", None
+        return None, str(te)[:200]
+    except Exception as e:
+        return None, f"{type(e).__name__}: {str(e)[:160]}"
+    pcm = (out or {}).get("pcm") or b""
+    return (pcm, None) if pcm else (None, "risposta senza audio")
 
 
 def _probe_failed(model_key, detail, started, *, manual=False):
@@ -869,7 +1004,11 @@ def _probe_failed(model_key, detail, started, *, manual=False):
     _backend_state.record_probe_failure(
         model_key,
         f"{detail} (dopo {elapsed:.1f}s, timeout {budget:.0f}s){marca}",
-        max_delay_sec=_cf_probe_max_sec(),
+        # Con il modello sostituito l'utente sente un'altra voce: si ricontrolla
+        # al primo intervallo, senza raddoppiare.
+        max_delay_sec=(_cf_probe_first_sec()
+                       if _backend_state.state(model_key).get("substitute")
+                       else _cf_probe_max_sec()),
         keep_schedule=manual)
     return "failed"
 
@@ -901,6 +1040,8 @@ def probe_cloudflare(model_key, *, manual=False):
     Returns:
         "returned"  sonda riuscita, breaker resettato, modello su Cloudflare
         "failed"    sonda fallita, appuntamento raddoppiato (invariato se manuale)
+        "partial"   primario ancora giu', ma un ripiego risponde di nuovo: il
+                    modello lascia il sostituto, il trip resta
         "deferred"  non eseguita ora, appuntamento rimandato invariato
         "disarmed"  non piu' applicabile, sonda disarmata (il trip resta)
         "skipped"   sonda manuale non ammissibile, nulla toccato
@@ -919,8 +1060,12 @@ def probe_cloudflare(model_key, *, manual=False):
     # ma da una ricarica. Rimandata SENZA contarla come fallimento: allungare
     # il backoff durante un'attesa in cui non abbiamo misurato nulla
     # spingerebbe l'intervallo al tetto proprio mentre l'admin ricarica.
+    # Solo per Cloudflare: il ledger e' il suo credito, e un suo residuo basso
+    # non dice nulla di OpenRouter o dell'API key.
+    primary = configured_primary_backend(model_key)
     try:
-        if (_backend_state.credit_check_enabled()
+        if (primary == "cloudflare"
+                and _backend_state.credit_check_enabled()
                 and _backend_state.declared_balance_usd() > 0
                 and _backend_state.credit_left_usd()
                 <= _backend_state.credit_alert_threshold_usd()):
@@ -935,37 +1080,29 @@ def probe_cloudflare(model_key, *, manual=False):
               f"(non-fatale): {e}")
 
     started = time.time()
-    primary = configured_primary_backend(model_key)
-    try:
-        out = _transport_for(primary)(
-            final_text=_CF_PROBE_TEXT,
-            voice_name=_CF_PROBE_VOICE,
-            model_key=model_key,
-            model_id=_external_model_id(model_key, primary),
-            timeout_ms=_cf_probe_timeout_ms(),
-            temperature=None,
-        )
-    except TransportError as te:
-        # `content_rejected` su un testo nostro di due parole non e' un
-        # guasto del backend, e dice comunque che il backend RISPONDE: la
-        # richiesta e' arrivata fino al filtro contenuti. Trattarlo come
-        # fallimento rimanderebbe il rientro di ore per il motivo sbagliato,
-        # quindi vale come successo di raggiungibilita'.
-        if te.kind == "content_rejected":
-            print(f"[gemini-tts] sonda {model_key}: contenuto rifiutato ma "
-                  f"backend raggiungibile, vale come rientro")
-            return _finish_cf_return(model_key, started)
-        return _probe_failed(model_key, str(te)[:200], started, manual=manual)
-    except Exception as e:
-        # Rete di sicurezza: la sonda gira in un thread di servizio e non
-        # deve poter uccidere il sorvegliante con un'eccezione inattesa.
-        return _probe_failed(model_key, f"{type(e).__name__}: {str(e)[:160]}",
-                             started, manual=manual)
-
-    pcm = (out or {}).get("pcm") or b""
+    recovered, pcm, errors = None, b"", []
+    for backend in _probe_targets(model_key) or [primary]:
+        pcm, why = _probe_call(model_key, backend)
+        if why is None:
+            recovered = backend
+            break
+        errors.append((backend, why))
+    if recovered != primary:
+        detail = (errors[0][1] if len(errors) == 1
+                  else "; ".join(f"{b}: {w[:90]}" for b, w in errors))
+        if recovered is None:
+            return _probe_failed(model_key, detail or "nessun canale pronto",
+                                 started, manual=manual)
+        _backend_state.backend_recovered(model_key, recovered)
+        with _BACKEND_LOCK:
+            _BACKEND.pop(model_key, None)
+        _notify_return(model_key, _backend_state.probe_info(model_key)["attempts"],
+                       _down_seconds(model_key), backend=recovered)
+        _probe_failed(model_key, detail, started, manual=manual)
+        return "partial"
     if not pcm:
-        return _probe_failed(model_key, "risposta senza audio", started,
-                             manual=manual)
+        # Contenuto rifiutato: il backend risponde, nulla da addebitare.
+        return _finish_cf_return(model_key, started)
 
     # La sonda e' audio vero prodotto da Cloudflare: si paga, quindi si
     # addebita. Un rientro che non passasse dal ledger farebbe divergere in
@@ -990,6 +1127,19 @@ def probe_cloudflare(model_key, *, manual=False):
     return _finish_cf_return(model_key, started)
 
 
+def _down_seconds(model_key):
+    """Da quanto dura il trip in corso, None se non ricostruibile."""
+    try:
+        tripped = _backend_state.state(model_key).get("tripped_at") or ""
+        if tripped:
+            t0 = datetime.strptime(tripped, "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=timezone.utc)
+            return max(0.0, time.time() - t0.timestamp())
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return None
+
+
 def _finish_cf_return(model_key, started_at):
     """Chiude un rientro riuscito: reset del breaker, invalidazione della
     cache in-process, notifica all'admin.
@@ -1004,17 +1154,8 @@ def _finish_cf_return(model_key, started_at):
     Le misure per l'email si leggono PRIMA del reset: dopo, `tripped_at` e i
     contatori della sonda non esistono piu'.
     """
-    st = _backend_state.state(model_key)
     info = _backend_state.probe_info(model_key)
-    giu_da = None
-    try:
-        tripped = st.get("tripped_at") or ""
-        if tripped:
-            t0 = datetime.strptime(tripped, "%Y-%m-%dT%H:%M:%SZ").replace(
-                tzinfo=timezone.utc)
-            giu_da = max(0.0, time.time() - t0.timestamp())
-    except (ValueError, TypeError, OverflowError):
-        giu_da = None
+    giu_da = _down_seconds(model_key)
 
     _backend_state.reset(model_key)
     with _BACKEND_LOCK:
@@ -1026,34 +1167,46 @@ def _finish_cf_return(model_key, started_at):
           f"{time.time() - started_at:.1f}s dopo {info['attempts']} tentativi "
           f"falliti")
 
-    if _backend_return_notifier is not None:
-        try:
-            _backend_return_notifier(model_key, info["attempts"], giu_da)
-        except Exception as e:
-            # Come per la notifica di switch: il rientro e' gia' avvenuto,
-            # l'email e' un di piu', ma un fallimento silenzioso no.
-            print(f"[gemini-tts] ATTENZIONE: notifica di rientro fallita per "
-                  f"model_key={model_key}: {e}")
+    _notify_return(model_key, info["attempts"], giu_da)
     return "returned"
 
 
+def _notify_return(model_key, attempts, down_seconds, **partial):
+    """Avvisa l'admin del rientro. `backend=` solo se il rientro e' parziale:
+    su un ripiego, con il primario ancora giu'."""
+    if _backend_return_notifier is None:
+        return
+    try:
+        _backend_return_notifier(model_key, attempts, down_seconds, **partial)
+    except Exception as e:
+        # Come per la notifica di switch: il rientro e' gia' avvenuto,
+        # l'email e' un di piu', ma un fallimento silenzioso no.
+        print(f"[gemini-tts] ATTENZIONE: notifica di rientro fallita per "
+              f"model_key={model_key}: {e}")
+
+
 def _transport_for(backend):
-    """Adapter di trasporto corrispondente al backend risolto."""
+    """Adapter di trasporto corrispondente al backend risolto.
+
+    I canali Google ricevono il backend esplicito, mai riletto dalla cache: la
+    sonda misura un canale mentre il modello gira su un altro, e un thread puo'
+    spostarlo fra la scelta del backend e la creazione del client.
+    """
     if backend == "cloudflare":
         return _transport.cloudflare_call
     if backend == "openrouter":
-        return _openrouter_transport_call
-    return _vertex_transport_call
+        return _transport.openrouter_call
+    return functools.partial(_vertex_transport_call, backend=backend)
 
 
 def _external_model_id(model_key, backend):
-    """Id del modello presso un backend esterno (Cloudflare/OpenRouter)."""
+    """Id del modello presso il backend che esegue la chiamata."""
     m = GEMINI_MODELS[model_key]
     if backend == "cloudflare":
         return m.get("id_cloudflare")
     if backend == "openrouter":
         return m.get("id_openrouter")
-    return _resolve_model_id(model_key)
+    return _resolve_model_id(model_key, backend)
 
 
 def _or_timeout_ms(model_key):
@@ -1065,7 +1218,8 @@ def _or_timeout_ms(model_key):
 
 
 def _or_429_pause_sec():
-    """Pausa sul primo 429 di OpenRouter in una chiamata (0 = spenta).
+    """Pausa sul primo 429 in una chiamata (0 = spenta): OpenRouter, e i
+    canali Google quando sono sorvegliati dal breaker.
 
     Job mudQVE2U287ipdYWV4jLcw (22/10/2026 20:12): tre 429 sullo stesso chunk
     in 7 s, senza Retry-After, con il backoff di 2 e 4 s, hanno fatto scattare
@@ -1076,57 +1230,50 @@ def _or_429_pause_sec():
     return _f("ABM_OR_429_PAUSE_SEC", 60.0, floor=0.0)
 
 
-def _openrouter_transport_call(*, final_text, voice_name, model_key, model_id,
-                               timeout_ms, temperature):
-    """Adapter OpenRouter con lo stile nel posto giusto per il modello.
-
-    Per i modelli `style_as_speech_metadata` (flash38) il blocco "[style:
-    ...]" esce dal testo e va nel campo `instructions` (0 leak su 30, probe
-    08/10/2026); per gli altri (flash31, che ignora `instructions`) resta
-    inline nel testo, come su Cloudflare e Vertex.
-    """
-    instructions = None
-    text = final_text
-    if (GEMINI_MODELS.get(model_key) or {}).get("style_as_speech_metadata"):
-        block, body = split_style_block(final_text)
-        if block is not None:
-            instructions = block[len(_STYLE_BLOCK_PREFIX):-1].strip()
-            text = body
-    return _transport.openrouter_call(
-        final_text=text, voice_name=voice_name, model_key=model_key,
-        model_id=model_id, timeout_ms=timeout_ms, temperature=temperature,
-        instructions=instructions)
-
-
 def _trip_to_fallback(model_key, *, reason, detail, job_id):
     """Fa scattare il breaker e sposta il modello sul suo ripiego
     (`fallback_backends` del catalogo: Vertex di default, OpenRouter per
-    flash31, API key per flash38).
+    flash31). Se cade anche il ripiego si passa al successivo e, finiti i
+    backend, al modello sostituto (`chunk_fallback_model`): il trip su disco
+    resta il primo, gli altri si aggiungono (`trip_next`).
 
-    L'email parte solo al primo chiamante: con piu' job in corso N thread
-    scoprono l'avaria insieme, e `trip()` e' idempotente sotto lock.
+    L'email parte solo al primo chiamante per ogni backend caduto: con piu'
+    job in corso N thread scoprono l'avaria insieme, e `trip()`/`trip_next()`
+    sono idempotenti sotto lock.
 
     Raises:
-        GeminiUnavailable: se nessun ripiego e' pronto (spec §4.4 p.4). Il
+        GeminiUnavailable: se non resta nulla di pronto (spec §4.4 p.4). Il
             trip e' comunque persistito e la notifica comunque inviata PRIMA
             di sollevare: e' proprio il caso in cui l'admin deve sapere che
             il backend e' caduto e che non c'e' rete di sicurezza sotto.
     """
     # Prontezza decisa in un solo posto, la stessa che usa _resolve_backend:
     # il percorso di emergenza e' il momento peggiore per divergere.
-    target = _fallback_target(model_key)
+    failed = trip_backend(reason)
+    already = _down_backends(model_key)
+    target = _fallback_target(model_key, failed=failed)
+    substitute = None if target else _ready_substitute(model_key)
     first = _backend_state.trip(model_key, reason=reason, detail=detail,
-                                job_id=job_id, active=target or "vertex")
-    ready = bool(target)
-    if ready:
+                                job_id=job_id, active=target or "vertex",
+                                substitute=substitute)
+    if not first and failed and failed not in already:
+        first = _backend_state.trip_next(
+            model_key, failed, detail=detail, substitute=substitute,
+            active=target or failed)
+    ready = bool(target or substitute)
+    if target:
         _set_backend(model_key, target)
     else:
-        # Nessuna destinazione valida: il modello resta disabilitato invece di
+        # Nessun altro backend: con un sostituto la cache si svuota e decide
+        # `active_substitute`; senza, il modello resta disabilitato invece di
         # essere marcato "vertex" e finire in un KeyError dentro _get_client.
         with _BACKEND_LOCK:
-            _BACKEND[model_key or _BACKEND_DEFAULT_KEY] = False
-        print(f"[gemini-tts] Backend di {model_key} DISABILITATO: breaker "
-              f"scattato e nessun ripiego pronto (credenziali assenti)")
+            if substitute:
+                _BACKEND.pop(model_key, None)
+            else:
+                _BACKEND[model_key or _BACKEND_DEFAULT_KEY] = False
+        print(f"[gemini-tts] {model_key}: nessun altro backend pronto, "
+              + (f"si passa al modello {substitute}" if substitute else "DISABILITATO"))
 
     if first:
         # Appuntamento per il rientro, fissato una sola volta (`first`): con
@@ -3435,21 +3582,21 @@ _BILLING_EXHAUSTED_MARKERS = (
 )
 
 
-def _is_billing_exhausted_apikey_error(err, model_key):
+def _is_billing_exhausted_apikey_error(err, model_key, backend=None):
     """Credito o spesa esauriti sull'API key: fatale anche se arriva come 429."""
-    if _resolve_backend(model_key) != "apikey":
+    if (backend or _resolve_backend(model_key)) != "apikey":
         return False
     msg = str(err).lower()
     return any(m in msg for m in _BILLING_EXHAUSTED_MARKERS)
 
 
-def _is_permanent_apikey_error(err, model_key):
+def _is_permanent_apikey_error(err, model_key, backend=None):
     """Errore che ritentare non risolve (chiave, permessi, modello, credito).
 
     Solo sull'API key: su Vertex un 403/404 transitorio durante il failover
     Cloudflare e' gia' gestito dal retry e non deve fermare il libro.
     """
-    if _resolve_backend(model_key) != "apikey":
+    if (backend or _resolve_backend(model_key)) != "apikey":
         return False
     code = getattr(err, "code", None) or getattr(err, "status_code", None)
     try:
@@ -3503,8 +3650,8 @@ def speech_request_json(final_text, voice_name, model_key, temperature):
 
 
 def _vertex_transport_call(*, final_text, voice_name, model_key, model_id,
-                           timeout_ms, temperature):
-    """Adapter di trasporto Vertex / API key.
+                           timeout_ms, temperature, backend=None):
+    """Adapter di trasporto Vertex / API key (`backend` None = quello risolto).
 
     Estratto dal corpo del ciclo di retry di `synthesize()`: qui c'e' UNA
     chiamata, senza retry e senza sleep. La politica di retry resta nel
@@ -3523,7 +3670,7 @@ def _vertex_transport_call(*, final_text, voice_name, model_key, model_id,
     # sprecando tutti i tentativi del job su un guasto che serve un operatore
     # per essere risolto.
     try:
-        client = _get_client(model_key)
+        client = _get_client(model_key, backend=backend)
     except Exception as e:
         raise TransportError(str(e), kind="fatal") from e
 
@@ -3553,14 +3700,14 @@ def _vertex_transport_call(*, final_text, voice_name, model_key, model_id,
         # Prima del 429: un credito esaurito arriva come 429 RESOURCE_EXHAUSTED
         # ma ritentarlo non serve, va fermato il libro (fatal -> rimborso e,
         # per i modelli a canale unico, modello nascosto).
-        if _is_billing_exhausted_apikey_error(e, model_key):
+        if _is_billing_exhausted_apikey_error(e, model_key, backend):
             raise TransportError(str(e), kind="fatal") from e
         if _is_429(e):
             retry_after = _parse_retry_after(e)
             kind = "quota_daily" if _is_daily_quota_error(e) else "rate_limited"
             raise TransportError(str(e), kind=kind,
                                  retry_after_sec=retry_after) from e
-        if _is_permanent_apikey_error(e, model_key):
+        if _is_permanent_apikey_error(e, model_key, backend):
             raise TransportError(str(e), kind="fatal") from e
         raise TransportError(str(e), kind="retryable") from e
 
@@ -3583,6 +3730,20 @@ def write_debug_prompt(path, final_text):
             fp.write(final_text)
     except Exception as e:
         print(f"[gemini-tts] could not write debug prompt to {path}: {e}")
+
+
+def _hide_if_unavailable(model_key, detail, job_id):
+    """Toglie dal catalogo un modello `mark_unavailable_on_fatal` rimasto senza
+    canali, fino al cooldown o al reset admin: cosi' nessun nuovo utente paga
+    un libro che non parte. Avvisa l'admin alla prima marcatura."""
+    if not (GEMINI_MODELS.get(model_key) or {}).get("mark_unavailable_on_fatal"):
+        return
+    if (_availability.mark_unavailable(model_key, detail)
+            and _model_unavailable_notifier is not None):
+        try:
+            _model_unavailable_notifier(model_key, detail[:300], job_id)
+        except Exception as e:
+            print(f"[gemini-tts] notifier non disponibilita' fallito: {e}")
 
 
 def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instruction=None,
@@ -3628,7 +3789,8 @@ def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instr
 
         `backend` e' il backend che ha eseguito la chiamata riuscita
         ("vertex" | "apikey" | "cloudflare"): dopo un failover a meta' job non
-        coincide con quello risolto all'inizio. `tokens_measured` e' True solo
+        coincide con quello risolto all'inizio. `fallback_model` c'e' solo se ha
+        letto il modello sostituto (`active_substitute`). `tokens_measured` e' True solo
         se i token arrivano dal provider; su Cloudflare, che non li espone,
         sono derivati (spec §4.6) e il flag e' False.
 
@@ -3680,7 +3842,8 @@ def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instr
     # Restano PRIMA del loop (una volta per chiamata) come da comportamento
     # storico del percorso Vertex: spostarli dentro il loop introdurrebbe un
     # throttle fra i retry che oggi non c'e'.
-    if _resolve_backend(model_key) not in _BREAKER_BACKENDS:
+    if (not active_substitute(model_key)
+            and _resolve_backend(model_key) not in _EXTERNAL_BACKENDS):
         _check_rpd_cap(model_key)
         _throttle_rpm(model_key)
 
@@ -3693,10 +3856,11 @@ def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instr
     usage_output = None
     backend_used = None
     attempt = 0
-    # Pausa sul 429 OpenRouter (vedi _or_429_pause_sec): una sola per
+    # Pausa sul 429 (vedi _or_429_pause_sec): una sola per
     # chiamata, e mai quando il chiamante ha ridotto i tentativi (preview,
     # timeout client 30 s), che con 60 s di attesa fallirebbe comunque.
     or_429_pause_left = max_attempts is None or int(max_attempts) <= 0
+    asked_attempts = max_attempts
     # max_attempts: il parametro funzione vince sull'env. Permette al caller
     # (es. preview_audio) di abbassare il numero di retry per non saturare il
     # timeout client su EMPTY-RESPONSE retryable ma di fatto deterministica.
@@ -3709,6 +3873,23 @@ def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instr
     abort_daily = _abort_on_daily_quota()
 
     while attempt < max_attempts:
+        substitute = active_substitute(model_key)
+        if substitute:
+            # Nessun backend serve piu' questo modello: stessa voce sul modello
+            # sostituto, con la sua catena e i suoi tentativi. `model_key` del
+            # risultato e' il suo, quindi costo e consumo sono giusti.
+            try:
+                out = synthesize(
+                    text, f"gemini:{substitute}:{voice_name}", rate=rate,
+                    output_path=output_path, style_instruction=style_instruction,
+                    debug_prompt_path=debug_prompt_path, max_attempts=asked_attempts,
+                    accent_directive=accent_directive, job_id=job_id)
+            except GeminiUnavailable as e:
+                # Giu' anche il sostituto: non resta niente da vendere.
+                _hide_if_unavailable(model_key, str(e), job_id)
+                raise
+            out["fallback_model"] = substitute
+            return out
         attempt += 1
         backend = _resolve_backend(model_key)
         transport = _transport_for(backend)
@@ -3742,9 +3923,9 @@ def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instr
             usage_input = out.get("input_tokens")
             usage_output = out.get("output_tokens")
             backend_used = backend
-            if backend in _BREAKER_BACKENDS:
+            if backend in _EXTERNAL_BACKENDS or breaker_watches(model_key, backend):
                 _backend_state.record_success(model_key)
-            else:
+            if backend not in _EXTERNAL_BACKENDS:
                 # Spec §6: il contatore RPD e' quello del progetto Google. Una
                 # chiamata servita da Cloudflare non lo consuma.
                 _rpd_increment(model_key)
@@ -3774,41 +3955,53 @@ def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instr
             # (sospetto S1 della review finale, chiuso).
             last_err = str(te)
 
-            # --- Circuit breaker: solo per i backend esterni (Cloudflare,
-            # OpenRouter), solo per guasti del backend. Un contenuto rifiutato
-            # o un parametro sbagliato sono difetti del payload: farebbero
-            # cadere il backend per colpa di un chunk (spec §4.4 punto 4).
-            if backend in _BREAKER_BACKENDS and te.kind in ("backend_down",
-                                                            "retryable",
-                                                            "rate_limited"):
-                prefix = "cf" if backend == "cloudflare" else "or"
-                if te.kind == "backend_down":
+            # --- Circuit breaker: solo per i backend sorvegliati
+            # (breaker_watches), solo per guasti del backend. Un contenuto
+            # rifiutato o un parametro sbagliato sono difetti del payload:
+            # farebbero cadere il backend per colpa di un chunk (spec §4.4
+            # punto 4).
+            ra = te.retry_after_sec if honor_delay else None
+            verdict = (_breaker_verdict(backend, te,
+                                        long_wait=ra is not None and ra > max_wait)
+                       if backend in _EXTERNAL_BACKENDS or _google_breaker(model_key)
+                       else None)
+            if verdict:
+                current = _resolve_backend(model_key)
+                if active_substitute(model_key) or (current and current != backend):
+                    # Un altro thread ha gia' spostato il modello mentre questa
+                    # chiamata era in volo: il guasto e' del backend
+                    # abbandonato, non conta per quello nuovo.
+                    attempt -= 1
+                    continue
+            if verdict and breaker_watches(model_key, backend):
+                prefix = _TRIP_PREFIX[backend]
+                if verdict == "down":
                     # Il messaggio (redatto) entra nel dettaglio: il 402 del
                     # 05/11/2026 aveva il credito OpenRouter in attivo e il
                     # solo "HTTP 402 code None" non diceva perche' era stato
-                    # rifiutato.
+                    # rifiutato. I canali Google lo portano nel messaggio.
+                    http = ("" if backend not in _EXTERNAL_BACKENDS else
+                            f"HTTP {te.http_status} code {te.provider_code}: ")
                     _trip_to_fallback(model_key,
                                       reason=f"{prefix}_backend_down",
-                                      detail=f"HTTP {te.http_status} "
-                                             f"code {te.provider_code}: "
-                                             f"{last_err}",
+                                      detail=f"{http}{last_err}",
                                       job_id=job_id)
                     # La stessa chiamata prosegue sul ripiego con i tentativi
                     # rimanenti: l'audio e' identico byte per byte, il job in
                     # corso non si accorge del cambio.
                     attempt -= 1
                     continue
-                # Un 429 isolato di OpenRouter non e' un backend guasto: si
-                # aspetta senza consumare tentativi ne' contare per il breaker.
-                # Un Retry-After oltre max_wait resta al percorso di sotto.
+                # Un 429 isolato di OpenRouter o di Google non e' un backend
+                # guasto: si aspetta senza consumare tentativi ne' contare per
+                # il breaker. Un Retry-After oltre max_wait resta al percorso
+                # di sotto (OpenRouter; sui canali Google e' gia' "down").
                 pause = (_or_429_pause_sec()
-                         if backend == "openrouter" and te.kind == "rate_limited"
+                         if backend != "cloudflare" and te.kind == "rate_limited"
                          and or_429_pause_left else 0.0)
-                ra = te.retry_after_sec if honor_delay else None
                 if pause > 0 and (ra is None or ra <= max_wait):
                     wait = max(min(pause, max_wait), ra or 0.0)
                     or_429_pause_left = False
-                    print(f"[gemini-tts] 429 OpenRouter ({model_key}): "
+                    print(f"[gemini-tts] 429 {backend} ({model_key}): "
                           f"pausa {wait:.0f}s, non conta per il breaker. "
                           f"Err: {last_err[:200]}")
                     time.sleep(wait)
@@ -3850,7 +4043,11 @@ def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instr
             # sprecare tutto il budget di retry del job (rilievo task-7 su
             # _vertex_transport_call). Non fa scattare il breaker (punto 4):
             # non e' un guasto del backend.
-            if te.kind == "fatal":
+            # `backend_down` arriva fin qui solo dall'ultimo backend rimasto
+            # (credito OpenRouter finito con il primario gia' caduto): non c'e'
+            # dove andare, e ritentare un rifiuto per credito non serve.
+            stranded = te.kind == "backend_down" and backend in _EXTERNAL_BACKENDS
+            if te.kind == "fatal" or stranded:
                 print(f"[gemini-tts] Fatal error ({model_key}, backend={backend}): "
                       f"{te}. Aborting attempts.")
                 # Un guasto di configurazione e' permanente per il processo
@@ -3862,17 +4059,7 @@ def synthesize(text, voice_id, rate="+0%", output_path="output.pcm", style_instr
                 # prima usciva la causa grezza — un KeyError che il chiamante
                 # scambiava per un guasto di chunk (spec §4.4 p.4).
                 # `from te`: str(te) e' il messaggio gia' redatto dall'adapter.
-                if (backend == "apikey"
-                        and (GEMINI_MODELS.get(model_key) or {}).get("mark_unavailable_on_fatal")):
-                    # Canale unico senza failover: il modello sparisce dal
-                    # catalogo finche' non rientra (cooldown o reset admin),
-                    # cosi' nessun nuovo utente paga un libro che non parte.
-                    if _availability.mark_unavailable(model_key, str(te)):
-                        if _model_unavailable_notifier is not None:
-                            try:
-                                _model_unavailable_notifier(model_key, str(te)[:300], job_id)
-                            except Exception as ne:
-                                print(f"[gemini-tts] notifier non disponibilita' fallito: {ne}")
+                _hide_if_unavailable(model_key, str(te), job_id)
                 raise GeminiUnavailable(str(te)) from te
 
             # Quota giornaliera: sospendere invece di dormire per ore.

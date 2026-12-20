@@ -212,7 +212,7 @@ def test_wired_notifier_names_openrouter_and_the_real_fallback(
 
 
 def test_wired_return_notifier_names_the_configured_primary(monkeypatch):
-    monkeypatch.setenv("ABM_GEMINI_BACKEND_FLASH38", "openrouter")
+    monkeypatch.setenv("ABM_GEMINI_BACKEND_FLASH38", "apikey")
     monkeypatch.setenv("ABM_CF_CREDIT_BALANCE_USD", "50")
     monkeypatch.setattr(tts_backend_state, "credit_left_usd", lambda: 31.19)
     sent = []
@@ -223,5 +223,42 @@ def test_wired_return_notifier_names_the_configured_primary(monkeypatch):
     audiobook_app._on_tts_backend_return("flash38", 0, 900.0)
 
     kw = sent[0][1]
-    assert kw["primary"] == "openrouter"
+    assert kw["primary"] == "apikey" and kw["still_down"] is None
     assert kw["credit_left_usd"] is None
+
+    # Rientro parziale: risponde Vertex, l'API key e' ancora giu'.
+    audiobook_app._on_tts_backend_return("flash38", 3, 900.0, backend="vertex")
+    kw = sent[1][1]
+    assert (kw["primary"], kw["still_down"]) == ("vertex", "apikey")
+
+
+def test_wired_switch_notifier_names_the_apikey_from_the_trip_reason(
+        monkeypatch, _registered_notifier):
+    monkeypatch.setattr(tts_backend_state, "state",
+                        lambda mk: {"active": "vertex", "tripped_at": "x"})
+    sent = []
+    monkeypatch.setattr(email_service, "admin_notify_tts_backend_switch",
+                        lambda *a, **kw: sent.append((a, kw)))
+    monkeypatch.setattr(audiobook_app, "_log_activity", lambda *a, **kw: None)
+
+    _registered_notifier("flash38", "ak_backend_down", "d", "job-ak")
+
+    kw = sent[0][1]
+    assert kw["primary"] == "apikey" and kw["fallback"] == "vertex"
+    assert kw["substitute"] is None and kw["credit_left_usd"] is None
+
+
+def test_wired_switch_notifier_names_the_substitute_model(monkeypatch, _registered_notifier):
+    monkeypatch.setattr(tts_backend_state, "state",
+                        lambda mk: {"active": "vertex", "tripped_at": "x", "substitute": "flash31"})
+    monkeypatch.setattr(audiobook_app.gemini_tts, "_resolve_backend", lambda mk=None: "cloudflare")
+    sent = []
+    monkeypatch.setattr(email_service, "admin_notify_tts_backend_switch",
+                        lambda *a, **kw: sent.append((a, kw)))
+    monkeypatch.setattr(audiobook_app, "_log_activity", lambda *a, **kw: None)
+
+    _registered_notifier("flash38", "vx_backend_down", "d", "job-vx")
+
+    kw = sent[0][1]
+    assert (kw["primary"], kw["fallback"]) == ("vertex", "cloudflare")
+    assert kw["substitute"] == gemini_tts.GEMINI_MODELS["flash31"]["label"]
