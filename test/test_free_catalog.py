@@ -289,12 +289,13 @@ def test_coming_and_unknown_books_are_404(catalog, client):
 
 
 def test_list_shows_covers_and_hm_durations_not_death_dates(catalog, client):
+    catalog([_book(published_at="2026-01-10"), dict(_COMING)])
     page = client.get("/free-audiobooks/it/").get_data(as_text=True)
     assert 'src="https://files.example/covers/it/capinera-thumb.jpg"' in page
     assert ">3:30<" in page          # pubblicato: durata reale ore:minuti
     assert ">~5:20<" in page         # in arrivo: stima
     assert "1922" not in page and "1927" not in page and "†" not in page
-    assert 'class="fc-shelf"' not in page   # pubblicato il 20/12: non e' fra i nuovi
+    assert 'class="fc-shelf"' not in page   # pubblicato da mesi: non e' fra i nuovi
     # La lingua di lettura in evidenza su ogni scheda (nome nella lingua stessa);
     # la durata resta leggera accanto all'autore.
     assert page.count('class="fc-lang" title="Lingua di lettura: Italiano"') == 2
