@@ -330,7 +330,7 @@ def _synth_running_gemini_audit_records():
                 sa = job.get(f"{eng.name}_actual") or {}
                 metered = int(sa.get("billable_chars", 0) or 0) or int(sa.get("chars", 0) or 0)
                 try:
-                    price = eng.mod().compute_user_price_eur(metered, language)
+                    price = eng.mod().compute_user_price_eur(eng.price_units(sa, metered), language)
                     provider_cost_actual = tts_engines.direct_cost_usd(sa, price) * float(
                         speechify_tts.usd_eur_rate())
                     should_have_been = float(price.get("user_price_eur", 0.0) or 0.0)

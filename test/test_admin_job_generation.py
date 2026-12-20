@@ -57,7 +57,8 @@ def test_stima_del_fornitore_per_la_console(monkeypatch):
         if engine == "gemini":
             return {"chars_total": chars, "google_cost_eur": 0.9, "user_price_eur": 99.0,
                     "list_price_eur": 99.0, "audio_seconds_est": 600, "model_label": "Gemini 3.8"}
-        return {"chars_total": chars, "cost_usd": 0.0, "user_price_eur": 50.0, "list_price_eur": 50.0,
+        return {"chars_total": chars, "bytes_total": chars * 2, "cost_usd": 0.0,
+                "user_price_eur": 50.0, "list_price_eur": 50.0,
                 "model_label": "ABM TTS (studio)"}
 
     monkeypatch.setattr(tts_engines, "estimate", fake_estimate)
@@ -79,7 +80,8 @@ def test_stima_del_fornitore_per_la_console(monkeypatch):
         assert d["text_chars"] == 3500 and d["chapters"] == 2
         gem, fish, drama = d["tts"]
         assert gem["cost_usd"] == 1.0 and gem["cost_eur"] == 0.9 and gem["audio_seconds"] == 600
-        assert fish["cost_usd"] == 0.0 and fish["engine"] == "fish" and fish["paid_cost_usd"] > 0
+        assert fish["cost_usd"] == 0.0 and fish["engine"] == "fish"
+        assert fish["paid_cost_usd"] == 0.105                  # 7.000 byte a 15 $/M byte
         # il modello della voce distingue S3 Pro da Drama 3 (costo di GPU nella console)
         assert (gem["model_key"], fish["model_key"], drama["model_key"]) == ("flash38", "s3pro", "drama3")
         assert drama["model_label"] == "ABM TTS (drama)" and drama["chars"] == 3500

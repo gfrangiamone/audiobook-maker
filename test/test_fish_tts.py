@@ -531,32 +531,98 @@ def test_failed_job_says_if_the_engine_was_missing(monkeypatch, tmp_path, exc, e
 
 # --- listino ------------------------------------------------------------------------
 
-def test_price_default_is_free_and_costs_nothing_on_free_channel(fish_env):
+def test_rate_zero_is_free_and_costs_nothing_on_free_channel(fish_env, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_RATE_EUR_PER_MCHAR", "0")         # catalogo e collaudo
     p = fish_tts.compute_user_price_eur(2_000_000, "it")
     assert p["is_free"] and p["user_price_eur"] == 0.0 and p["cost_usd"] == 0.0
     assert fish_tts.free_max_chars("it") == 0               # a tariffa 0 nessun tetto
 
 
-def test_price_per_mchar_with_language_factor(fish_env, monkeypatch):
-    monkeypatch.setenv("ABM_FISH_RATE_EUR_PER_MCHAR", "20")
+def test_price_is_per_utf8_byte_and_about_two_and_a_half_times_the_cost(fish_env, monkeypatch):
     monkeypatch.setenv("ABM_FISH_OR_MODEL", "fish-audio/s3-pro")   # canale a pagamento
-    p = fish_tts.compute_user_price_eur(1_000_000, "it")
-    assert p["user_price_eur"] == 20.0 and p["cost_usd"] == 15.0 and not p["is_free"]
-    zh = fish_tts.compute_user_price_eur(1_000_000, "zh")
-    assert zh["lang_factor"] == 3.0 and zh["user_price_eur"] == 60.0
-    monkeypatch.setenv("ABM_FISH_LANG_FACTOR_ZH", "2")
-    assert fish_tts.compute_user_price_eur(1_000_000, "zh")["user_price_eur"] == 40.0
-    assert fish_tts.free_max_chars("it") == 100000 and fish_tts.free_max_chars("zh") == 50000
+    monkeypatch.delenv("ABM_GEMINI_USD_EUR_RATE", raising=False)
+    p = fish_tts.compute_user_price_eur(1_000_000)
+    assert p["user_price_eur"] == 32.5 and p["cost_usd"] == 15.0 and not p["is_free"]
+    assert 2.4 < 32.5 / (p["cost_usd"] * fish_tts._pricing.usd_eur_rate()) < 2.6
+    monkeypatch.setenv("ABM_FISH_RATE_EUR_PER_MCHAR", "illeggibile")
+    assert fish_tts.rate_eur_per_mchar() == 32.5                   # mai gratis per un refuso
+    assert fish_tts.free_max_chars("it") == 100000 and fish_tts.free_max_chars("zh") == 33333
+    assert fish_tts.free_max_chars("ru-RU") == 55555
+
+
+@pytest.mark.parametrize("testo, per_carattere", [
+    ("Il gatto dorme. ", 1.0), ("Кот спит дома. ", 1.8), ("猫が眠っている。", 3.0),
+    ("القط ينام هنا. ", 1.8), ("고양이가 잔다. ", 2.4), ("แมวนอนหลับ", 3.0)])
+def test_estimate_follows_the_script_of_the_text_not_the_chosen_language(fish_env, monkeypatch,
+                                                                         testo, per_carattere):
+    """Un libro russo con una voce italiana si paga per quel che e': la
+    lingua scelta nella pagina non cambia ne' il prezzo ne' il costo."""
+    monkeypatch.setenv("ABM_FISH_OR_MODEL", "fish-audio/s3-pro")
+    ch = types.SimpleNamespace(title="", text=testo * 20_000)
+    est = tts_engines.estimate("fish", [ch], VOICE, language="it")
+    n = len((testo * 20_000).encode("utf-8"))
+    assert est["bytes_total"] == n and est["chars_total"] == len(testo) * 20_000
+    assert n / est["chars_total"] == pytest.approx(per_carattere, rel=0.1)
+    assert est["list_price_eur"] == round(n * 32.5 / 1e6, 2)
+    assert est["cost_usd"] == pytest.approx(n * 15 / 1e6)
+    assert tts_engines.estimate("fish", [ch], VOICE, language="zh") == {**est, "language": "zh"}
+
+
+def test_estimate_survives_a_lone_surrogate(fish_env):
+    ch = types.SimpleNamespace(title="", text="a\ud800b")
+    assert tts_engines.estimate("fish", [ch], VOICE, language="it")["bytes_total"] == 3
+
+
+def test_estimate_matches_what_the_job_then_pays(fish_env, monkeypatch):
+    """Stima, listino del lavoro consegnato (trattenuta su un cancel), audit e
+    riga viva contano gli stessi byte."""
+    monkeypatch.setenv("ABM_FISH_OR_MODEL", "fish-audio/s3-pro")
+    testo = "Кот спит дома. " * 10_000
+    est = tts_engines.estimate("fish", [types.SimpleNamespace(title="", text=testo)], VOICE, language="it")
+    sa = ge._new_direct_actual()
+    job = {"fish_actual": sa, "fish_estimate": est, "text_coverage": {"plan_chars": len(testo)}}
+    for _ in range(2):                          # libro letto due volte: il listino no
+        sa["chars"] += len(testo)
+        usage = {}
+        fish_tts._note_usage(usage, PAID, testo)
+        ge._accumulate_direct_usage(sa, usage)
+    eng = tts_engines.ENGINES["fish"]
+    assert eng.consumed_list_price_eur(job, VOICE, "it") == est["list_price_eur"] == 8.45
+    assert sa["cost_usd"] == pytest.approx(2 * est["cost_usd"])
+    recs = []
+    monkeypatch.setattr(ge.gemini_cost_audit, "append_record", recs.append)
+    monkeypatch.setattr(ge.email_service, "admin_notify_margin_anomaly", lambda *a, **k: None)
+    ge._write_fish_audit("J", job, VOICE, "it", "completed")
+    assert recs[0]["user_price_eur_should_have_been"] == est["list_price_eur"]
+    assert recs[0]["google_cost_eur_est"] == pytest.approx(
+        est["cost_usd"] * float(ge.pricing_common.usd_eur_rate()), abs=1e-4)
+    # senza misure di chiamata un byte a carattere; gli altri motori contano caratteri
+    assert eng.price_units({}, 500) == 500 and eng.price_units({"by_model": {PAID: {}}}, 500) == 500
+    assert tts_engines.ENGINES["pocket"].price_units(sa, 500) == 500
+
+
+@pytest.mark.parametrize("listino, tariffa, dovuto", [
+    (0.60, None, 1.00), (1.00, None, 1.00), (2.40, None, 2.40), (0.60, "0", 0.60)])
+def test_paid_order_is_never_below_the_minimum(fish_env, monkeypatch, tmp_path, listino, tariffa, dovuto):
+    """Fra la soglia di gratuita' (0,50) e il minimo (1,00) si paga il minimo;
+    a tariffa 0 resta la sola quota AI."""
+    if tariffa is not None:
+        monkeypatch.setenv("ABM_FISH_RATE_EUR_PER_MCHAR", tariffa)
+    monkeypatch.delenv("ABM_FISH_MIN_COST_EUR", raising=False)
+    dec = free_quota.decision("cid-minimo", VOICE, listino)
+    assert dec["due_eur"] == dovuto and not dec["is_free"]
 
 
 def test_estimate_and_free_quota_branches(fish_env, monkeypatch):
     ch = types.SimpleNamespace(title="", text="Uno due tre.")
     est = tts_engines.estimate("fish", [ch], VOICE, language="it")
-    assert est["chars_total"] == len("Uno due tre.") and est["model_key"] == "s3pro"
+    assert est["chars_total"] == est["bytes_total"] == len("Uno due tre.") and est["model_key"] == "s3pro"
     monkeypatch.setenv("ABM_FISH_FREE_THRESHOLD_EUR", "0.7")
     monkeypatch.setenv("ABM_FISH_MIN_COST_EUR", "0.9")
     assert free_quota._premium_threshold_eur(VOICE) == 0.7
     assert free_quota._premium_floor_eur(VOICE) == 0.9
+    assert free_quota._premium_free_max_chars(VOICE, "it") == 100000
+    monkeypatch.setenv("ABM_FISH_RATE_EUR_PER_MCHAR", "0")
     assert free_quota._premium_free_max_chars(VOICE, "it") == 0
 
 

@@ -5869,8 +5869,8 @@ def _write_direct_audit(engine, job_id, job, voice_id, language, outcome):
         provider_cost_eur = 0.0
         should_have_been = 0.0
         try:
-            price = mod.compute_user_price_eur(_tts_engines.listino_chars(job, metered_chars),
-                                               language)
+            price = mod.compute_user_price_eur(
+                eng.price_units(actual, _tts_engines.listino_chars(job, metered_chars)), language)
             provider_cost_eur = _tts_engines.direct_cost_usd(actual, price) * float(
                 pricing_common.usd_eur_rate())
             should_have_been = float(price.get("user_price_eur", 0.0) or 0.0)

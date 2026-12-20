@@ -64,10 +64,11 @@ genera al piu' ~74 s di audio a richiesta), 64 richieste insieme
 niente quota del giorno, niente limite al minuto; un 503 (pod non pronto) si
 aspetta come un limite, senza consumare tentativi.
 
-Listino a milioni di caratteri come VoxCPM (`ABM_FISH_RATE_EUR_PER_MCHAR`,
-fattore per lingua, soglia di gratuita', tetto del libro gratuito); a tariffa
-0 (default) il motore e' gratuito, per collaudo e catalogo. In produzione il
-modello resta spento (`ABM_S3PRO_ENABLE`, default spento in
+Listino a milioni di BYTE UTF-8 del testo letto, come fattura Fish
+(`ABM_FISH_RATE_EUR_PER_MCHAR`, default 32,5 EUR: circa 2,5 volte il costo in
+ogni lingua e alfabeto), con soglia di gratuita', importo minimo e tetto del
+libro gratuito; a tariffa 0 il motore e' gratuito, per collaudo e catalogo. In
+produzione il modello resta spento (`ABM_S3PRO_ENABLE`, default spento in
 `voice_utils._MODEL_DEFAULT_OFF`).
 """
 import base64
@@ -135,10 +136,18 @@ CHUNK_MAX_CHARS = 3000
 _CHUNK_MIN_CHARS = 500
 _CHUNK_CEIL_CHARS = 10000
 
-# Fish fattura a byte UTF-8 (15 $/M byte sul canale a pagamento): un
-# ideogramma pesa 3 byte, il devanagari ~2,6 con spazi e punteggiatura.
-_LANG_PRICE_FACTOR = {"zh": 3.0, "hi": 2.6}
+# Fish fattura a byte UTF-8 (15 $/M byte sul canale a pagamento) e il listino
+# fa lo stesso: 32,5 EUR sono circa 2,5 volte il costo (decisione dell'utente
+# del 20/12/2026, misure in md_files/STUDIO_COSTI_S3PRO.md). Contare i
+# caratteri vendeva sotto costo giapponese, bengali, tailandese e tamil.
 _COST_USD_PER_MCHAR_PAID = 15.0
+_RATE_EUR_PER_MCHAR = 32.5
+# Byte per carattere misurati nello stesso studio, solo per il tetto del libro
+# gratuito (`free_max_chars`), che conosce i caratteri ma non il testo. Le
+# lingue latine stanno fra 1,0 e 1,1.
+_LANG_BYTES_PER_CHAR = {"zh": 3.0, "ja": 3.0, "ko": 2.4, "th": 2.9, "ta": 2.75, "bn": 2.65, "hi": 2.5,
+                        "el": 1.9, "ru": 1.8, "uk": 1.8, "bg": 1.8, "ar": 1.8, "fa": 1.8, "he": 1.8,
+                        "vi": 1.35}
 
 # Tempo massimo di una chiamata: ~0,11 x la durata dell'audio da sola, il
 # doppio con 8 chiamate in parallelo; qui c'e' ancora un margine di 3x.
@@ -508,13 +517,13 @@ def chunk_max_chars(language=None, voice=None):
 # --- listino ------------------------------------------------------------------
 
 def rate_eur_per_mchar():
-    """Tariffa all'utente in EUR per milione di caratteri; 0 = gratuito
-    (collaudo e catalogo)."""
-    return max(0.0, env_float("ABM_FISH_RATE_EUR_PER_MCHAR", 0.0))
+    """Tariffa all'utente in EUR per milione di BYTE UTF-8 del testo letto;
+    0 = gratuito (collaudo e catalogo)."""
+    return max(0.0, env_float("ABM_FISH_RATE_EUR_PER_MCHAR", _RATE_EUR_PER_MCHAR))
 
 
 def cost_usd_per_mchar():
-    """Costo del provider per milione di caratteri PREVISTO: zero se ogni
+    """Costo del provider per milione di byte UTF-8 PREVISTO: zero se ogni
     modello e' gratuito, altrimenti quello a credito anche quando il primo
     della fila e' gratuito (il costo massimo del libro). Alimenta stime e
     margine atteso, mai il prezzo; il costo vero e' `usage_cost_usd`."""
@@ -528,11 +537,16 @@ def paid_cost_usd_per_mchar():
     return max(0.0, env_float("ABM_FISH_COST_USD_PER_MCHAR", _COST_USD_PER_MCHAR_PAID))
 
 
+def _utf8_len(text):
+    """Byte UTF-8 di `text`; un surrogato spaiato conta 1 e non solleva."""
+    return len(text.encode("utf-8", "replace"))
+
+
 def _note_usage(usage, model, text):
     """Aggiunge a `usage` ({modello: {calls, chars, bytes, cost_usd}}) una
     chiamata servita da `model`: si fatturano i byte UTF-8 del testo, anche
     quando l'audio poi si scarta. Campione e trascrizione non si pagano."""
-    n_bytes = len(text.encode("utf-8"))
+    n_bytes = _utf8_len(text)
     rate = 0.0 if _model_free(model) or model == DRAMA3_MODEL_ID else paid_cost_usd_per_mchar()
     row = usage.setdefault(model, {"calls": 0, "chars": 0, "bytes": 0, "cost_usd": 0.0})
     row["calls"] += 1
@@ -546,15 +560,14 @@ def usage_cost_usd(usage):
     return sum(float(r.get("cost_usd") or 0.0) for r in (usage or {}).values())
 
 
-def lang_price_factor(language=None):
-    """Moltiplicatore dei caratteri fatturati per lingua (1.0 = nessuno);
-    `ABM_FISH_LANG_FACTOR_<LANG>` lo sovrascrive, valori non positivi no."""
-    lang = (language or "")[:2].lower()
-    if not lang:
-        return 1.0
-    default = _LANG_PRICE_FACTOR.get(lang, 1.0)
-    val = env_float(f"ABM_FISH_LANG_FACTOR_{lang.upper()}", default)
-    return val if val > 0 else default
+def price_units(actual, chars):
+    """Byte UTF-8 da mettere a listino per `chars` caratteri gia' letti dal
+    job: il rapporto byte/carattere e' quello delle chiamate servite
+    (`actual["by_model"]`), quindi del testo vero e non della lingua scelta
+    nella pagina. Senza misure un byte a carattere."""
+    rows = list(((actual or {}).get("by_model") or {}).values())
+    sent = sum(int(r.get("chars") or 0) for r in rows)
+    return round(chars * sum(int(r.get("bytes") or 0) for r in rows) / sent) if sent > 0 else chars
 
 
 def free_threshold_eur():
@@ -562,35 +575,42 @@ def free_threshold_eur():
 
 
 def min_price_eur():
-    """Importo minimo quando la quota gratuita non copre."""
-    return max(0.0, env_float("ABM_FISH_MIN_COST_EUR", 0.50))
+    """Importo minimo di un ordine (`free_quota.decision`): sta sopra la
+    soglia di gratuita' perche' a 0,50 EUR la quota fissa di PayPal (0,34)
+    mangerebbe il margine."""
+    return max(0.0, env_float("ABM_FISH_MIN_COST_EUR", 1.00))
 
 
 def free_max_chars(language=None):
     """Caratteri del libro oltre i quali non e' mai gratuito (0 = nessun
-    tetto), pesati dal fattore lingua come il listino. A tariffa 0 nessun
-    tetto: tutto e' gratuito per definizione."""
+    tetto): il tetto vale per un testo latino e si divide per i byte di un
+    carattere della lingua. A tariffa 0 nessun tetto: tutto e' gratuito per
+    definizione."""
     if rate_eur_per_mchar() <= 0:
         return 0
     cap = max(0, env_int("ABM_FISH_FREE_MAX_CHARS", 100000))
-    return int(cap / lang_price_factor(language))
+    return int(cap / _LANG_BYTES_PER_CHAR.get((language or "")[:2].lower(), 1.0))
 
 
-def compute_user_price_eur(chars, language=None, voice=None):
-    """Prezzo per `chars` caratteri, stesse chiavi di `voxcpm_tts`."""
-    return _pricing.char_rate_price(chars, rate_eur_per_mchar(), cost_usd_per_mchar(),
-                                    free_threshold_eur(), factor=lang_price_factor(language))
+def compute_user_price_eur(n_bytes, language=None, voice=None):
+    """Prezzo per `n_bytes` byte UTF-8 di testo (`price_units`, o i
+    `bytes_total` della stima), stesse chiavi di `voxcpm_tts`: qui `chars`
+    sono i byte. Lingua e voce non contano."""
+    return _pricing.char_rate_price(n_bytes, rate_eur_per_mchar(), cost_usd_per_mchar(),
+                                    free_threshold_eur())
 
 
 def estimate_book_cost(chapters, language="it", strip_round=True, strip_square=True):
-    """Stima sui caratteri letti (corpo + titolo parlato)."""
-    chars_per_chapter, chars_total, _ = _pricing.billable_chars(
+    """Stima di prezzo e costo sui byte UTF-8 del testo letto (corpo + titolo
+    parlato): gli stessi che Fish fatturera'."""
+    chars_per_chapter, chars_total, texts = _pricing.billable_chars(
         chapters, spoken_title_prefix, strip_round=strip_round, strip_square=strip_square)
-    price = compute_user_price_eur(chars_total, language)
+    bytes_total = sum(_utf8_len(t) for t in texts)
+    price = compute_user_price_eur(bytes_total)
     return {
         "chars_total": chars_total,
         "chars_per_chapter": chars_per_chapter,
-        "lang_factor": price["lang_factor"],
+        "bytes_total": bytes_total,
         "cost_usd": price["cost_usd"],
         "list_price_eur": price["list_price_eur"],
         "user_price_eur": price["user_price_eur"],

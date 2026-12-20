@@ -288,7 +288,7 @@ def _voice_cost(voice, chs, lang, paren, usd_eur):
         out["free_channel"] = bool(mod.is_free_channel())
         # La console del catalogo avvia S3 Pro solo se l'istanza lo garantisce.
         out["free_only"] = bool(mod.free_only())
-        paid = (est.get("chars_total") or 0) / 1e6 * mod.paid_cost_usd_per_mchar() * mod.lang_price_factor(lang)
+        paid = (est.get("bytes_total") or 0) / 1e6 * mod.paid_cost_usd_per_mchar()
         out["paid_cost_usd"] = round(paid, 4)
     return out
 

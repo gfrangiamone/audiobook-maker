@@ -412,7 +412,11 @@ def decision(client_id, voice_id, list_total_eur, job_id=None, book_chars=None,
         out["threshold_eur"] = 0.0
         return out
     if list_total > threshold:
-        # Job gia' a pagamento: la quota non c'entra, percorso invariato.
+        # Job gia' a pagamento: la quota non c'entra. Il minimo dello studio
+        # (1,00) sta sopra la sua soglia di gratuita' (0,50) e vale anche in
+        # mezzo; a tariffa 0 (catalogo) resta la sola quota AI.
+        if is_fish_voice(voice_id) and _fish().rate_eur_per_mchar() > 0:
+            out["due_eur"] = round(max(list_total, _premium_floor_eur(voice_id)), 2)
         return out
     cap = _premium_free_max_chars(voice_id, language)
     try:

@@ -172,12 +172,18 @@ class Engine:
             return m.estimate_book_cost(chapters, language=language or "it", voice=voice, **paren)
         return m.estimate_book_cost(chapters, language=language or "it", **paren)
 
+    def price_units(self, actual, chars):
+        """`chars` caratteri letti nell'unita' del listino del motore: i
+        caratteri stessi, per Fish i byte UTF-8 (`fish_tts.price_units`)."""
+        convert = getattr(self.mod(), "price_units", None)
+        return convert(actual, chars) if convert else chars
+
     def consumed_list_price_eur(self, job, voice=None, language=None):
         """Listino del lavoro gia' consegnato da questo run (`<motore>_actual`
         sul job): base della trattenuta su un cancel volontario. Gemini paga
         i secondi di audio, Speechify i caratteri fatturati, VoxCPM i
-        caratteri dei capitoli finiti pesati per lingua. 0.0 se il job non
-        ha misure o il listino non risponde."""
+        caratteri dei capitoli finiti pesati per lingua, Fish i byte del
+        testo. 0.0 se il job non ha misure o il listino non risponde."""
         actual = (job or {}).get(f"{self.name}_actual") or {}
         m = self.mod()
         try:
@@ -193,8 +199,8 @@ class Engine:
                 price = m.compute_user_price_eur(
                     listino_chars(job, int(actual.get("chars", 0) or 0)), language, voice)
             else:
-                price = m.compute_user_price_eur(
-                    listino_chars(job, int(actual.get("chars", 0) or 0)), language)
+                price = m.compute_user_price_eur(self.price_units(
+                    actual, listino_chars(job, int(actual.get("chars", 0) or 0))), language)
             return float(price.get("list_price_eur", 0.0) or 0.0)
         except Exception:
             return 0.0
@@ -234,7 +240,7 @@ ENGINES = {
 PREMIUM = tuple(ENGINES)
 DIRECT = tuple(name for name, eng in ENGINES.items() if eng.direct)
 NO_PREVIEW = tuple(name for name, eng in ENGINES.items() if not eng.preview)
-# Listino a caratteri in piu' lingue: stima, quota e pagamento nello stesso
+# Listino a caratteri (Fish: byte) in piu' lingue: stima, quota e pagamento nello stesso
 # ramo delle route di prezzo (Gemini ha il suo, con budget e RPD). Speechify
 # c'e' dal passaggio a Simba 3.5 (01/12/2026); prima aveva un ramo suo, solo
 # inglese.
