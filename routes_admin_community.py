@@ -6,7 +6,8 @@ background), `/admin/api/news/<id>`, `/admin/api/news/list`,
 `/admin/api/feedback/list`, `/admin/api/feedback/translate-missing`,
 `/admin/api/feedback/<id>`, `/admin/api/feedback/<id>/reply` (POST e
 DELETE), `/admin/community` (pagina con gate), `/admin/api/abuse/clear/
-<group>`. Spostato pari pari da `audiobook_app`.
+<group>`. Spostato pari pari da `audiobook_app`. In piu'
+`/admin/api/quota_links/clear/<cid>`, lo sblocco della quota premium.
 
 `configure(...)` riceve dalla app, come funzioni risolte a ogni chiamata
 (i test le sostituiscono sulla app): guardia, token, auth, gate,
@@ -22,6 +23,7 @@ from flask import Blueprint, jsonify, request
 import abuse_watch
 import community_store
 import community_translator
+import quota_links
 from page_brand import page_template as _page_template
 
 bp = Blueprint("admin_community", __name__)
@@ -348,6 +350,21 @@ def admin_abuse_clear(group):
         return jsonify({"error": f"clear failed: {e}"}), 500
     print(f"[admin] abuse_watch clear {group}: {'ok' if cleared else 'no verdict'}", flush=True)
     return jsonify({"ok": True, "group": group, "cleared": cleared})
+
+
+@bp.route("/admin/api/quota_links/clear/<cid>", methods=["POST"])
+@admin_required
+def admin_quota_links_clear(cid):
+    """Sblocca il gruppo di cookie di `cid`, collegato dagli stessi titoli
+    (`quota_links.clear`). Il consumo del mese di ogni cid resta."""
+    if not _ABUSE_GROUP_RE.match(f"cid:{cid}"):
+        return jsonify({"error": "invalid cid"}), 400
+    try:
+        cids = quota_links.clear(cid)
+    except Exception as e:
+        return jsonify({"error": f"clear failed: {e}"}), 500
+    print(f"[admin] quota_links clear {cid}: {len(cids)} cid", flush=True)
+    return jsonify({"ok": True, "cleared": cids})
 
 
 # E3 (seam admin, parte 4): stats in routes_admin_jobs.

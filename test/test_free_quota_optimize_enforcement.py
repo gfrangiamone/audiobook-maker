@@ -294,3 +294,25 @@ def test_speechify_combined_quota_disabled_does_not_fill_counter(client, env, mo
     assert r.status_code == 200, r.get_data(as_text=True)
     assert env["run_calls"] == [("fqo-spx-nocount", [0])]
     assert free_quota.used_eur(CID) == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize("voice,threshold", [
+    (GEMINI_VOICE, "ABM_GEMINI_FREE_THRESHOLD_EUR"),
+    (SPEECHIFY_VOICE, "ABM_SPEECHIFY_FREE_THRESHOLD_EUR")])
+def test_combined_cookie_nuovo_con_gli_stessi_titoli_402(client, env, monkeypatch, voice, threshold):
+    """Quota comune dei cookie con gli stessi titoli (quota_links) anche sul
+    flusso ottimizza + genera."""
+    monkeypatch.setenv("ABM_FREE_QUOTA_EUR_PER_MONTH", "2.00")
+    monkeypatch.setenv(threshold, "5.00")
+    titles = ("01.04_Le_Government_Museum.epub", "01.05_Fort_Saint_Georges.epub")
+    for i, t in enumerate(titles):
+        old = free_quota.who("cid_vpn_before", title=t, voice=voice)
+        free_quota.consume(old, 1.00, f"preload{i}")
+    free_quota.consume(free_quota.who(CID, title=titles[0], voice=voice), 0.01, "first")
+    _mk_job("fqo-title", 1000)["original_filename"] = titles[1]
+
+    r = _post_optimize(client, "fqo-title", voice)
+    assert r.status_code == 402, r.get_data(as_text=True)
+    assert r.get_json()["error_code"] == "free_quota_exhausted"
+    assert env["run_calls"] == []
+    assert free_quota.linked_digest(86400)["rows"][0]["denied"] == 1

@@ -12,7 +12,8 @@ import routes_admin_community as rc
 
 ROUTES = ("/admin/api/news", "/admin/api/news/<item_id>", "/admin/api/news/list", "/admin/api/feedback/list",
           "/admin/api/feedback/translate-missing", "/admin/api/feedback/<item_id>",
-          "/admin/api/feedback/<item_id>/reply", "/admin/community", "/admin/api/abuse/clear/<group>")
+          "/admin/api/feedback/<item_id>/reply", "/admin/community", "/admin/api/abuse/clear/<group>",
+          "/admin/api/quota_links/clear/<cid>")
 
 
 def test_routes_and_helpers_live_in_the_blueprint():

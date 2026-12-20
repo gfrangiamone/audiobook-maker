@@ -38,7 +38,7 @@ LEAVES = {
 SERVICES_NO_ENGINE = {
     "section_judge", "translation_judge", "transcript_judge",
     "llm_output_judge", "voice_language_guard", "community_moderator",
-    "community_translator", "abuse_watch", "free_quota", "free_tts_quota",
+    "community_translator", "abuse_watch", "free_quota", "quota_links", "free_tts_quota",
     "community_store", "pending_jobs", "metrics_store", "email_service",
     "accounts", "payment", "voice_clone", "voxcpm_ranking", "archive_tolerance",
 }

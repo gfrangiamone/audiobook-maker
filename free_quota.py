@@ -16,6 +16,9 @@ pagato ne' per l'app con un device registrato: identita' che non si azzerano
 con un cookie. Un account gratuito invece la conta: il 28/10/2026 lo stesso
 lettore aveva gia' aperto tre account su caselle diverse in meno di un giorno.
 La rete passa da `ABM_FREE_QUOTA_NET_KEY` (off/observe/on, vedi `net_mode`).
+Chi cambia anche rete (VPN, 17-20/12/2026) si riconosce dai titoli: i cid che
+hanno letto gratis gli stessi libri con la stessa voce si collegano
+(`quota_links`) e la quota conta la somma dei loro consumi.
 Nessun dato personale in chiaro: cid anonimo e hash salati di email e rete.
 Best-effort, thread-safe, scrittura atomica: nessuna eccezione propagata.
 """
@@ -29,6 +32,7 @@ from env_utils import env_float as _env_float, env_str
 from pathlib import Path
 
 import free_tts_quota
+import quota_links
 from fileio import data_dir
 from monthly_ledger import MonthlyLedger, month_key
 from voice_utils import (is_fish_voice, is_pocket_voice, is_speechify_voice, is_voxcpm_batch_voice,
@@ -77,10 +81,15 @@ def net_mode():
 class Who(NamedTuple):
     """Identita' di quota: cid canonico piu' le chiavi che sopravvivono al
     cookie (`mail:` dell'account, `net:` della connessione), vuote se
-    assenti."""
+    assenti. `title` e' la chiave del libro richiesto e `linked` gli altri cid
+    che hanno letto gli stessi titoli (`quota_links`), `blocked` il blocco
+    della gratuita' sul loro gruppo."""
     cid: str
     mail: str = ""
     net: str = ""
+    title: str = ""
+    linked: tuple = ()
+    blocked: bool = False
 
 
 def _norm_client(client_id):
@@ -94,7 +103,8 @@ def _norm_client(client_id):
         return cid
 
 
-def who(client_id, *, ip="", account_email="", subscriber=False, app_device=False):
+def who(client_id, *, ip="", account_email="", subscriber=False, app_device=False,
+        title="", voice=""):
     """Identita' di quota di una richiesta.
 
     `account_email` e' l'email dell'account della sessione (verificata dal
@@ -104,13 +114,23 @@ def who(client_id, *, ip="", account_email="", subscriber=False, app_device=Fals
     un'email verificata si cambia (tre account gratuiti dello stesso lettore
     fra il 27 e il 28/10/2026). La rete non si conta solo con un abbonamento
     pagato in vigore (`subscriber`) o dall'app con un device push registrato
-    (`app_device`).
+    (`app_device`); per gli stessi due non si cercano i cid collegati.
+
+    `title` e `voice` sono nome del file e voce del libro richiesto: servono
+    a trovare i cid che hanno gia' letto gratis gli stessi titoli. Il bucket
+    condiviso `_anon` resta fuori: collegherebbe tutti.
     """
-    net = ""
-    if not subscriber and not app_device and net_mode() != "off":
-        h = network_hash(ip)
-        net = _NET_PREFIX + h if h else ""
-    return Who(_norm_client(client_id), free_tts_quota.mail_key(account_email), net)
+    cid = _norm_client(client_id)
+    net, key, linked, blocked = "", "", (), False
+    if not subscriber and not app_device:
+        if net_mode() != "off":
+            h = network_hash(ip)
+            net = _NET_PREFIX + h if h else ""
+        if cid != _ANON:
+            key = quota_links.title_key(title, voice)
+            linked = quota_links.linked(cid, key)
+            blocked = quota_links.is_blocked((cid, *linked))
+    return Who(cid, free_tts_quota.mail_key(account_email), net, key, linked, blocked)
 
 
 def _as_who(client):
@@ -140,10 +160,27 @@ def _load():
     return _LEDGER.load()
 
 
+def _linked_eur(w):
+    """Consumo del mese del cid e dei cid collegati, 0 se e' solo."""
+    return float(_LEDGER.total((w.cid, *w.linked))) if w.linked else 0.0
+
+
+def _worst(w, job_id=None):
+    """(gia' addebitato, tipo, usato) sull'identita' applicata piu' consumata:
+    cid, account, rete, o la somma dei cid collegati dai titoli (`title`). Un
+    gruppo bloccato risulta a credito finito, qualunque sia il suo consumo."""
+    charged, kind, used = _LEDGER.worst(_enforced_keys(w), job_id)
+    if quota_links.mode() == "on":
+        pooled = max(_linked_eur(w), limit_eur() if w.blocked else 0.0)
+        if pooled > used:
+            kind, used = "title", pooled
+    return charged, kind, float(used)
+
+
 def used_eur(client_id):
     """Valore di listino gia' regalato nel mese corrente: il piu' alto fra le
     chiavi applicate di `client_id` (cid nudo o `Who`)."""
-    return float(_LEDGER.worst(_enforced_keys(_as_who(client_id)))[2])
+    return _worst(_as_who(client_id))[2]
 
 
 def consume(client_id, eur, job_id):
@@ -155,6 +192,7 @@ def consume(client_id, eur, job_id):
     """
     w = _as_who(client_id)
     extra = [key for _kind, key in _keys(w, net=True)[1:]]
+    quota_links.record(w.cid, w.title)
     return _LEDGER.consume(w.cid, eur, job_id, extra_keys=extra)
 
 
@@ -200,6 +238,18 @@ def snapshot(client_id):
         "remaining_eur": round(max(0.0, lim - used), 2),
         "exhausted": bool(lim > 0 and used >= lim),
     }
+
+
+def linked_digest(window_sec):
+    """Righe del digest admin: gruppi di cid collegati dai titoli, nati o
+    cresciuti nella finestra, col gratuito del mese. `None` se non ce ne sono.
+    Solo cid anonimi e contatori, mai i titoli."""
+    rows = [{**g, "used_eur": round(float(_LEDGER.total(g["cids"])), 2)}
+            for g in quota_links.groups_since(window_sec)]
+    if not rows:
+        return None
+    return {"rows": rows, "window_hours": max(1, int(window_sec // 3600)),
+            "limit_eur": limit_eur(), "enforced": quota_links.mode() == "on"}
 
 
 def client_fields(dec):
@@ -331,10 +381,12 @@ def decision(client_id, voice_id, list_total_eur, job_id=None, book_chars=None,
     TTS della stima: pesa il cap come pesa il listino.
 
     `client_id` e' un `Who` (vedi `who()`) o un cid nudo. Si decide sulla
-    chiave applicata piu' consumata (`quota_key`: `cid`, `mail` o `net`,
-    solo per i log: al client non si dice quale chiave ha negato, spiegarlo
-    insegnerebbe a cambiare rete). In `observe` la rete non decide: se
-    avrebbe negato, il risultato porta `net_would_charge` e `net_used_eur`.
+    chiave applicata piu' consumata (`quota_key`: `cid`, `mail`, `net` o
+    `title`, solo per i log: al client non si dice quale chiave ha negato,
+    spiegarlo insegnerebbe a cambiare rete o a rinominare i file). In
+    `observe` rete e titoli non decidono: se avrebbero negato, il risultato
+    porta `net_would_charge` e `net_used_eur`, o `title_would_charge` e
+    `title_used_eur`.
     """
     try:
         list_total = round(float(list_total_eur or 0.0), 2)
@@ -343,9 +395,7 @@ def decision(client_id, voice_id, list_total_eur, job_id=None, book_chars=None,
     threshold = _premium_threshold_eur(voice_id)
     limit = limit_eur()
     w = _as_who(client_id)
-    charged, kind, used = (_LEDGER.worst(_enforced_keys(w), job_id) if limit > 0
-                           else (False, "cid", 0.0))
-    used = float(used)
+    charged, kind, used = _worst(w, job_id) if limit > 0 else (False, "cid", 0.0)
     out = {
         "due_eur": list_total,
         "is_free": False,
@@ -399,8 +449,24 @@ def decision(client_id, voice_id, list_total_eur, job_id=None, book_chars=None,
             if round(net_used + list_total, 4) > limit:
                 out["net_would_charge"] = True
                 out["net_used_eur"] = round(net_used, 2)
+        if limit > 0 and w.linked and quota_links.mode() == "observe":
+            pooled = _linked_eur(w)
+            if round(pooled + list_total, 4) > limit:
+                out["title_would_charge"] = True
+                out["title_used_eur"] = round(pooled, 2)
         return out
     floor = _premium_floor_eur(voice_id)
     out["due_eur"] = round(max(list_total, floor), 2)
     out["quota_exhausted"] = True
+    if kind == "title":
+        out["title_denied_cid"] = w.cid
+        if not w.blocked:
+            quota_links.block((w.cid, *w.linked))
     return out
+
+
+def note_denied(job_id, dec):
+    """Conta per il digest admin un avvio negato dalla quota comune dei cid
+    collegati. Solo dai punti di avvio: una stima non e' un rifiuto."""
+    if dec.get("title_denied_cid"):
+        quota_links.record_denied(dec["title_denied_cid"], job_id)

@@ -1020,12 +1020,14 @@ def _quota_client_id(job=None):
     return cid or _get_client_id()
 
 
-def _premium_quota_who(job=None):
+def _premium_quota_who(job=None, voice=""):
     """Identita' completa della quota premium (`free_quota.who`) per i punti
     di decisione e consumo di una richiesta: cid di `_quota_client_id`, IP
     fissato sul job all'analyze (stima, ordine PayPal e avvio vedono la stessa
     rete anche se la connessione cambia nel frattempo), account della
-    sessione con il suo abbonamento, app con device push registrato. Il
+    sessione con il suo abbonamento, app con device push registrato, nome del
+    file con la `voice` richiesta (i cid che hanno letto gratis gli stessi
+    titoli condividono la quota, vedi `quota_links`). Il
     recovery, senza richiesta, passa il cid nudo: la generazione ha gia'
     addebitato tutte le chiavi."""
     cid = _quota_client_id(job)
@@ -1033,7 +1035,9 @@ def _premium_quota_who(job=None):
     app_device = _client_platform() in ("android", "ios") and _has_fresh_device(cid)
     return free_quota.who(cid, ip=ip, account_email=routes_account.current_account_email(),
                           subscriber=routes_account.current_account_is_subscriber(),
-                          app_device=app_device)
+                          app_device=app_device,
+                          title=job.get("original_filename") if isinstance(job, dict) else "",
+                          voice=voice)
 
 
 def _pricing_chapters(job_id, job, chapters):
@@ -1106,6 +1110,9 @@ def _free_quota_log(job_id, decision, charged=False):
             extra = f" key={decision['quota_key']}"
         if decision.get("net_would_charge"):
             extra += f" [net {decision.get('net_used_eur', 0):.2f}€: would charge]"
+        if decision.get("title_would_charge"):
+            extra += f" [titoli {decision.get('title_used_eur', 0):.2f}€: would charge]"
+        free_quota.note_denied(job_id, decision)
         print(f"[{job_id}] free quota: used={decision['quota_used_eur']:.2f}/"
               f"{decision['quota_limit_eur']:.2f}€ list={decision['list_total_eur']:.2f}€ "
               f"-> {verdict}{' consumed' if charged else ''}{extra}", flush=True)
@@ -3341,6 +3348,8 @@ try:
     _email_service.set_funnel_provider(lambda: routes_admin_logs._funnel_data(routes_admin_logs._last_n_days(30)))
     _email_service.set_power_users_provider(routes_admin_logs._power_users_data)
     _email_service.set_abuse_provider(_abuse_digest_data)
+    _email_service.set_quota_links_provider(
+        lambda: free_quota.linked_digest(ADMIN_DIGEST_INTERVAL_SEC))
     _email_service.set_text_drop_provider(routes_admin_logs._text_drop_data)
 except Exception:
     pass
@@ -5191,7 +5200,7 @@ def api_generate():
         )
         _fq_key_pre = _free_quota_key(job_id, voice, chs_pre, all_chs_pre)
         _quota_dec = _premium_quota_decision(
-            _premium_quota_who(job), voice, _list_total_pre, _fq_key_pre,
+            _premium_quota_who(job, voice), voice, _list_total_pre, _fq_key_pre,
             book_chars=_free_quota_book_chars(info_pre, all_chs_pre),
             language=lang_pre,
         )
@@ -5368,7 +5377,7 @@ def api_generate():
         )
         _fq_key_pre = _free_quota_key(job_id, voice, chs_pre, all_chs_pre)
         _quota_dec = _premium_quota_decision(
-            _premium_quota_who(job), voice, _list_total_pre, _fq_key_pre,
+            _premium_quota_who(job, voice), voice, _list_total_pre, _fq_key_pre,
             book_chars=_free_quota_book_chars(info_pre, all_chs_pre),
             language=job.get("gen_lang"),
         )
@@ -5712,7 +5721,7 @@ def api_generate():
         _fq_key = job_id
     if _fq_charge is not None and free_quota.limit_eur() > 0:
         try:
-            _fq_total = free_quota.consume(_premium_quota_who(job), _fq_charge, _fq_key)
+            _fq_total = free_quota.consume(_premium_quota_who(job, voice), _fq_charge, _fq_key)
             job["free_quota_key"] = _fq_key
             print(f"[{job_id}] free quota consumed: +{_fq_charge:.2f}€ -> "
                   f"{_fq_total:.2f}€/{free_quota.limit_eur():.2f}€ "
@@ -7112,7 +7121,7 @@ def api_combined_estimate():
     # combinata), non sul prezzo gia' azzerato sotto soglia. Sola lettura: qui
     # non si consuma nulla.
     _quota_dec = None
-    _quota_who = _premium_quota_who(job) if _has_premium else None
+    _quota_who = _premium_quota_who(job, voice_id) if _has_premium else None
     ai_opt_no_extra_cost = False
     if _has_premium:
         _quota_key = _free_quota_key(job_id, voice_id, chs, getattr(info, "chapters", None))
@@ -7353,7 +7362,7 @@ def api_paypal_create_order_gemini():
     # pretendera'), quota gratuita inclusa.
     if _has_premium:
         server_total = _premium_quota_decision(
-            _premium_quota_who(job), voice_id,
+            _premium_quota_who(job, voice_id), voice_id,
             round(_premium_list_eur + llm_eur, 2),
             _free_quota_key(job_id, voice_id, chs, getattr(info, "chapters", None)),
             book_chars=_free_quota_book_chars(info),
@@ -7786,7 +7795,7 @@ def api_optimize():
         except Exception as _e_est:
             return _combined_estimate_failed("gemini", _e_est)
         # Quota gratuita cumulativa sul LISTINO combinato (TTS + LLM).
-        _quota_who = _premium_quota_who(job)
+        _quota_who = _premium_quota_who(job, _voice_for_est)
         _fq_key_gem = _free_quota_key(job_id, _voice_for_est, _chs_for_est, _all_chs)
         _quota_dec = _premium_quota_decision(
             _quota_who, _voice_for_est,
@@ -7970,7 +7979,7 @@ def api_optimize():
             return _combined_estimate_failed(_mname, _e_est_vox)
         # Quota gratuita cumulativa sul LISTINO combinato (TTS + LLM).
         _voice_vox = data.get("voice", "")
-        _quota_who_vox = _premium_quota_who(job)
+        _quota_who_vox = _premium_quota_who(job, _voice_vox)
         _fq_key_vox = _free_quota_key(job_id, _voice_vox, _chs_for_est_vox, _all_chs_vox)
         _quota_dec_vox = _premium_quota_decision(
             _quota_who_vox, _voice_vox,

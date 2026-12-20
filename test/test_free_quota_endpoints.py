@@ -147,3 +147,28 @@ def test_estimate_dice_quando_il_credito_e_finito_sulla_rete(client, jb, tmp_pat
     assert body["quota_exhausted"] is True
     assert "quota_scope" not in body
     assert body["free_quota"]["used_eur"] == pytest.approx(1.99)
+
+
+def test_estimate_dice_che_il_credito_dei_cookie_collegati_e_finito(client, jb, tmp_path, monkeypatch):
+    """La stima applica la stessa quota comune dell'avvio (quota_links), senza
+    dire quale chiave ha negato e senza contare un rifiuto."""
+    monkeypatch.setenv("ABM_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("ABM_FREE_QUOTA_EUR_PER_MONTH", "2.00")
+    monkeypatch.setenv("ABM_PREMIUM_MIN_COST_EUR", "0.50")
+    monkeypatch.setenv("ABM_GEMINI_FREE_THRESHOLD_EUR", "5.00")
+    job_id, _chs = jb
+    titles = ("01.04_Le_Government_Museum.epub", "01.05_Fort_Saint_Georges.epub")
+    for i, t in enumerate(titles):
+        free_quota.consume(free_quota.who("altro_cookie", title=t, voice=VOICE), 1.00, f"p{i}")
+    free_quota.consume(free_quota.who(CID, title=titles[0], voice=VOICE), 0.01, "first")
+    audiobook_app.jobs[job_id]["original_filename"] = titles[1]
+
+    r = client.post("/api/combined_estimate", json={
+        "job_id": job_id, "voice_id": VOICE,
+        "selected_chapters": [0], "ai_opt_enabled": False,
+    })
+    body = r.get_json()
+    assert r.status_code == 200 and body["quota_exhausted"] is True
+    assert body["free_quota"]["used_eur"] == pytest.approx(2.01)
+    assert "quota_key" not in body
+    assert free_quota.linked_digest(86400)["rows"][0]["denied"] == 0

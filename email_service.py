@@ -257,6 +257,66 @@ Ripristino di un gruppo: <code>POST /admin/api/abuse/clear/&lt;gruppo&gt;</code>
 
 
 # ---------------------------------------------------------------------------
+# Quota gratuita condivisa fra cid con gli stessi titoli: provider hook
+# (iniettato da audiobook_app — nessun import circolare)
+# ---------------------------------------------------------------------------
+
+_quota_links_provider = None  # callable() -> free_quota.linked_digest(...) | None
+_QUOTA_LINKS_MAX_CIDS = 12
+
+
+def set_quota_links_provider(fn):
+    global _quota_links_provider
+    _quota_links_provider = fn
+
+
+def _quota_links_provider_data():
+    return _digest_provider_data(_quota_links_provider, "quota links")
+
+
+def _quota_links_block_html(data=None):
+    """Sezione «Quota gratuita premium aggirata» del digest: cid collegati
+    dagli stessi titoli (`free_quota.linked_digest`). Solo cid anonimi e
+    contatori, mai i titoli."""
+    d = _quota_links_provider_data() if data is None else data
+    if not d or not (d.get("rows") or []):
+        return ""
+    hours = int(d.get("window_hours") or 24)
+    mode = "blocco attivo" if d.get("enforced") else "solo osservazione"
+    th = "padding:6px 8px;text-align:left;font-size:12px;color:#555;white-space:nowrap"
+    td = "padding:6px 8px;border-bottom:1px solid #eee;font-size:12px;vertical-align:top"
+    trs = ""
+    for r in d["rows"]:
+        cids = list(r.get("cids") or [])
+        shown = ", ".join(_esc_html(c, 24) for c in cids[:_QUOTA_LINKS_MAX_CIDS])
+        if len(cids) > _QUOTA_LINKS_MAX_CIDS:
+            shown += f" e altri {len(cids) - _QUOTA_LINKS_MAX_CIDS}"
+        ends = float(r.get("blocked_until") or 0)
+        until = time.strftime("%d/%m/%Y", time.localtime(ends)) if ends else "-"
+        trs += (
+            f"<tr><td style='{td};font-family:monospace'>{shown}</td>"
+            f"<td style='{td};text-align:center'>{len(cids)}</td>"
+            f"<td style='{td};text-align:center'>{int(r.get('titles') or 0)}</td>"
+            f"<td style='{td};text-align:right'>{float(r.get('used_eur') or 0):.2f} &euro;</td>"
+            f"<td style='{td};text-align:center'>{int(r.get('denied') or 0)}</td>"
+            f"<td style='{td};text-align:center'>{until}</td></tr>"
+        )
+    return (
+        f"<h3 style='margin:24px 0 8px;font-size:15px;color:#1a3c5e'>Quota gratuita premium aggirata "
+        f"({mode}, ultime {hours}h)</h3>"
+        "<table style='width:100%;border-collapse:collapse;background:white;border:1px solid #ddd'>"
+        f"<thead><tr style='background:#f0f5fa'><th style='{th}'>Client collegati</th><th style='{th}'>cid</th>"
+        f"<th style='{th}'>Titoli in comune</th><th style='{th}'>Gratis nel mese</th>"
+        f"<th style='{th}'>Avvii negati {hours}h</th><th style='{th}'>Bloccati fino al</th></tr></thead><tbody>{trs}</tbody></table>"
+        "<p style='color:#888;font-size:11px;margin:6px 0 0'>Cookie diversi che hanno letto gratis gli stessi "
+        f"titoli con la stessa voce: condividono la quota di {float(d.get('limit_eur') or 0):.2f} &euro; al mese. "
+        "Finita quella, niente letture gratuite premium fino alla data indicata; a pagamento leggono come tutti. "
+        "Ripristino: <code>POST /admin/api/quota_links/clear/&lt;cid&gt;</code> con header X-Admin-Token. "
+        "Per spegnere: <code>ABM_FREE_QUOTA_TITLE_LINK=off</code>.</p>"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Voce campionata digest provider hook (iniettato da audiobook_app — nessun
 # import circolare)
 # ---------------------------------------------------------------------------
@@ -618,8 +678,10 @@ def _try_send_admin_digest():
     _vc_rows = (_vc_data or {}).get("rows") or []
     _drop_data = _text_drop_provider_data()
     _drop_rows = (_drop_data or {}).get("rows") or []
+    _ql_data = _quota_links_provider_data()
+    _ql_rows = (_ql_data or {}).get("rows") or []
     with _admin_queue_lock:
-        if not _admin_queue and not _abuse_rows and not _vc_rows and not _drop_rows:
+        if not (_admin_queue or _abuse_rows or _vc_rows or _drop_rows or _ql_rows):
             return
         now = time.time()
         if (now - _admin_last_sent) < ADMIN_DIGEST_INTERVAL_SEC:
@@ -636,7 +698,9 @@ def _try_send_admin_digest():
     abuse_tag = f"{n_abuse} cas{'o' if n_abuse == 1 else 'i'} di abuso"
     n_drop = len(_drop_rows)
     drop_tag = f"{n_drop} job con testo non letto"
-    tags = [t for t, n in ((abuse_tag, n_abuse), (drop_tag, n_drop)) if n]
+    n_ql = len(_ql_rows)
+    ql_tag = f"{n_ql} cas{'o' if n_ql == 1 else 'i'} di quota premium aggirata"
+    tags = [t for t, n in ((abuse_tag, n_abuse), (ql_tag, n_ql), (drop_tag, n_drop)) if n]
     if count == 0:
         # Invio senza libri in coda: l'oggetto dice il motivo reale, non "0
         # nuovi libri" (abuso, testo non letto; nessuno dei due: il tag abuso).
@@ -666,6 +730,7 @@ def _try_send_admin_digest():
     funnel_block = _funnel_block_html()
     power_block = _power_users_block_html()
     abuse_block = _abuse_block_html(_abuse_data or {})
+    quota_links_block = _quota_links_block_html(_ql_data or {})
     voice_clone_block = _voice_clone_block_html(_vc_data or {})
     text_drop_block = _text_drop_block_html(_drop_data or {})
     html = _layout.digest_page(
@@ -687,6 +752,7 @@ def _try_send_admin_digest():
 {power_block}
 {text_drop_block}
 {abuse_block}
+{quota_links_block}
 {voice_clone_block}""",
         ["Questo messaggio è generato automaticamente da Audiobook Maker.\n"
          "Per disattivare, rimuovere la variabile ABM_ADMIN_EMAIL dalla configurazione del server."])

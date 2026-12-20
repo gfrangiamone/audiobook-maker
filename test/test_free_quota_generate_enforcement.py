@@ -649,3 +649,38 @@ def test_gemini_net_on_account_gratuito_non_riapre_la_rete(client, env, monkeypa
         assert env["run_calls"] == []
     else:
         assert env["run_calls"] == [("fq-net-acct", GEMINI_VOICE)]
+
+
+# ---------------------------------------------------------------------------
+# Quota comune dei cookie con gli stessi titoli (20/12/2026, quota_links).
+# ---------------------------------------------------------------------------
+
+TITLES = ("01.04_Le_Government_Museum.epub", "01.05_Fort_Saint_Georges.epub")
+
+
+@pytest.mark.parametrize("voice,threshold", [
+    (GEMINI_VOICE, "ABM_GEMINI_FREE_THRESHOLD_EUR"),
+    (SPEECHIFY_VOICE, "ABM_SPEECHIFY_FREE_THRESHOLD_EUR")])
+def test_cookie_nuovo_con_gli_stessi_titoli_402(client, env, monkeypatch, voice, threshold):
+    """Un cookie nuovo su un'altra rete rifa' due capitoli letti da un cookie
+    che ha finito la quota: il secondo non parte, e finisce nel digest."""
+    monkeypatch.setenv("ABM_FREE_QUOTA_EUR_PER_MONTH", "2.00")
+    monkeypatch.setenv(threshold, "5.00")
+    monkeypatch.setenv("ABM_FREE_QUOTA_NET_KEY", "on")
+    for i, t in enumerate(TITLES):
+        old = free_quota.who("cid_vpn_before", ip="149.88.26.45", title=t, voice=voice)
+        free_quota.consume(old, 0.95, f"preload{i}")
+    for i, t in enumerate(TITLES):
+        job = _mk_job(f"fq-title-{i}", 1000)
+        job.update(client_ip="173.239.217.27", original_filename=t)
+
+    r = _post_generate(client, "fq-title-0", voice)
+    assert r.status_code == 200, r.get_data(as_text=True)
+    monkeypatch.setattr(free_quota, "limit_eur", lambda: 1.90)
+    r = _post_generate(client, "fq-title-1", voice)
+    assert r.status_code == 402, r.get_data(as_text=True)
+    assert r.get_json()["error_code"] == "free_quota_exhausted"
+    assert "quota_key" not in r.get_json()
+    assert env["run_calls"] == [("fq-title-0", voice)]
+    row = free_quota.linked_digest(86400)["rows"][0]
+    assert row["cids"] == sorted([CID, "cid_vpn_before"]) and row["denied"] == 1

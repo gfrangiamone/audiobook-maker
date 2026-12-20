@@ -153,6 +153,13 @@ class MonthlyLedger(JsonDoc):
             b = self.bucket(self.load(), key)
         return b[self.amount_key] if b else self.cast(0)
 
+    def total(self, keys):
+        """Somma del mese su piu' chiavi, in un'unica lettura del file."""
+        with self.lock:
+            d = self.load()
+            found = [self.bucket(d, k) for k in dict.fromkeys(keys) if k]
+        return self._num(sum(b[self.amount_key] for b in found if b))
+
     def job_charged(self, key, job_id):
         jid = (job_id or "").strip()
         if not jid or not key:
