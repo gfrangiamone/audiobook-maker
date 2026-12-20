@@ -19,6 +19,9 @@ Due canali (`ABM_FISH_BACKEND`, elenco separato da virgole, `_BACKEND_CALLS`):
   gratuito finisce con `ABM_FISH_FREE_UNTIL` (31/12/2026): oltre, il servizio
   prenderebbe il nome per uno sconosciuto e leggerebbe con `s3-pro`
   fatturando, percio' da quel giorno non lo si chiama piu'.
+  Il catalogo gratuito non paga mai S3 Pro: con `ABM_FISH_FREE_ONLY` i nomi a
+  pagamento si ignorano e si legge solo finche' il resoconto di Fish prova che
+  il modello costa zero (`fish_billing`).
 Con piu' canali ogni chunk prende quello meno carico; un canale a quota
 finita (fino a mezzanotte UTC) o fuori uso (`ABM_FISH_CHANNEL_COOLDOWN_S`)
 passa la mano agli altri senza consumare tentativi. Chunk, prezzi, voci e
@@ -77,6 +80,7 @@ import time
 from env_utils import env_bool, env_float, env_int, env_str
 import ffmpeg_tools
 import fileio
+import fish_billing
 import gemini_transport as _transport
 import pricing_common as _pricing
 import ratelimit
@@ -167,6 +171,9 @@ _quota_lock = threading.Lock()
 _dead = {}
 # "canale/modello" gratuito -> guasti di fila (`_FREE_FAILS_TO_PAUSE`)
 _free_fails = {}
+# modello gratuito -> `fish_billing.ProofBook` (solo con `free_only()`)
+_proofs_lock = threading.Lock()
+_proofs = {}
 
 
 class FishUnavailable(RuntimeError):
@@ -250,9 +257,31 @@ def backend():
     return backends()[0]
 
 
+def free_only():
+    """Solo modelli gratuiti (`ABM_FISH_FREE_ONLY`, istanza del catalogo): un
+    nome a pagamento nelle altre variabili si ignora, e sull'API diretta si
+    legge solo finche' il resoconto di Fish prova che `s3-pro-free` costa zero
+    (`fish_billing`)."""
+    return env_bool("ABM_FISH_FREE_ONLY", False)
+
+
+def no_gaps():
+    """Un chunk non letto ferma il libro invece di diventare silenzio
+    (`ABM_FISH_NO_GAPS`, istanza del catalogo): il libro si rifa' con un altro
+    motore o fallisce, inutile pagare la lettura del resto."""
+    return env_bool("ABM_FISH_NO_GAPS", False)
+
+
 def or_model():
     """Slug del modello su OpenRouter (`ABM_FISH_OR_MODEL`)."""
-    return env_str("ABM_FISH_OR_MODEL", OR_MODEL_DEFAULT) or OR_MODEL_DEFAULT
+    slug = env_str("ABM_FISH_OR_MODEL", OR_MODEL_DEFAULT) or OR_MODEL_DEFAULT
+    return OR_MODEL_DEFAULT if free_only() and not _model_free(slug) else slug
+
+
+def _today(now=None):
+    """Il giorno UTC di `now` (epoch), o di adesso."""
+    now = time.time() if now is None else now
+    return datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()
 
 
 def _free_ended(now=None):
@@ -266,8 +295,7 @@ def _free_ended(now=None):
         last = datetime.date.fromisoformat(raw)
     except ValueError:
         last = datetime.date.fromisoformat(FREE_UNTIL_DEFAULT)
-    now = time.time() if now is None else now
-    return datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date() > last
+    return _today(now) > last
 
 
 def direct_models(now=None):
@@ -276,6 +304,8 @@ def direct_models(now=None):
     sono finiti; vuoto se non ne resta nessuno."""
     raw = env_str("ABM_FISH_DIRECT_MODEL", DIRECT_MODEL_DEFAULT)
     names = list(dict.fromkeys(n.strip() for n in raw.split(",") if n.strip()))
+    if free_only():
+        names = [n for n in names if _model_free(n)]
     if _free_ended(now):
         names = [n for n in names if not _model_free(n)]
     return names
@@ -754,6 +784,8 @@ def _reset_for_test():
     with _quota_lock:
         _dead.clear()
         _free_fails.clear()
+    with _proofs_lock:
+        _proofs.clear()
 
 
 # --- quota e limiti ------------------------------------------------------------
@@ -972,20 +1004,13 @@ def _direct_error(resp):
     return TE(f"Fish HTTP {status}: {message}", kind="retryable", http_status=status)
 
 
-def _call_direct(text, ref, speed, timeout_s, model, key_index=0):
-    """(pcm, sample_rate) dall'API diretta con `model` e la chiave `key_index`;
-    `TransportError` su errore. La chiave non compare mai in un messaggio."""
+def _post_direct(body, key, model, timeout_s):
+    """Contenuto della risposta 200 dell'API diretta, `TransportError`
+    altrimenti. La chiave non compare mai in un messaggio."""
     import msgpack  # solo su questo canale
-    keys = _direct_keys()
-    key = keys[key_index] if key_index < len(keys) else ""
-    if not key:
-        raise _transport.TransportError("canale Fish diretto non configurato "
-                                        "(ABM_FISH_API_KEY assente)", kind="fatal")
-    body = {"text": text, "format": "pcm", "sample_rate": SAMPLE_RATE,
-            "references": [{"audio": base64.b64decode(ref["data"]),
-                            "text": ref.get("transcript") or ""}]}
-    if abs(speed - 1.0) > 1e-3:
-        body["prosody"] = {"speed": round(speed, 3)}
+    if free_only() and not _model_free(model):
+        raise _transport.TransportError(f"modello a pagamento {model} rifiutato (ABM_FISH_FREE_ONLY)",
+                                        kind="fatal")
     headers = {"Authorization": f"Bearer {key}", "model": model,
                "Content-Type": "application/msgpack"}
     try:
@@ -998,14 +1023,54 @@ def _call_direct(text, ref, speed, timeout_s, model, key_index=0):
                                         kind="retryable") from e
     if resp.status_code != 200:
         raise _direct_error(resp)
-    return resp.content, SAMPLE_RATE
+    return resp.content
+
+
+def _prove_free(model, key):
+    """Con `free_only()`: lascia passare la chiamata solo se il resoconto
+    dell'account prova che `model` e' gratuito. Account non leggibile: vale
+    la fine annunciata del gratuito, qualunque cosa dica `ABM_FISH_FREE_UNTIL`."""
+    with _proofs_lock:
+        book = _proofs.get(model)
+        if book is None:
+            book = _proofs[model] = fish_billing.ProofBook(
+                model, lambda k: _post_direct({"text": "Ciao.", "format": "pcm", "sample_rate": SAMPLE_RATE},
+                                              k, model, _TIMEOUT_MIN_S))
+    TE = _transport.TransportError
+    try:
+        book.ensure(key, _direct_keys())
+    except fish_billing.NotFree as e:
+        raise TE(f"{model} non piu' gratuito: {e}", kind="fatal") from e
+    except fish_billing.NotReadable as e:
+        if _today() > datetime.date.fromisoformat(FREE_UNTIL_DEFAULT):
+            raise TE(f"gratuita' di {model} non verificabile: {e}", kind="fatal") from e
+    except fish_billing.UsageError as e:
+        raise TE(f"gratuita' di {model} non verificata: {e}", kind="retryable") from e
+
+
+def _call_direct(text, ref, speed, timeout_s, model, key_index=0):
+    """(pcm, sample_rate) dall'API diretta con `model` e la chiave `key_index`;
+    `TransportError` su errore."""
+    keys = _direct_keys()
+    key = keys[key_index] if key_index < len(keys) else ""
+    if not key:
+        raise _transport.TransportError("canale Fish diretto non configurato "
+                                        "(ABM_FISH_API_KEY assente)", kind="fatal")
+    body = {"text": text, "format": "pcm", "sample_rate": SAMPLE_RATE,
+            "references": [{"audio": base64.b64decode(ref["data"]),
+                            "text": ref.get("transcript") or ""}]}
+    if abs(speed - 1.0) > 1e-3:
+        body["prosody"] = {"speed": round(speed, 3)}
+    if free_only():
+        _prove_free(model, key)
+    return _post_direct(body, key, model, timeout_s), SAMPLE_RATE
 
 
 def _selfhosted_error(resp):
     """`TransportError` di una risposta non 200 del server Drama 3 (o
     dell'inoltro della console): 503 e 429 si aspettano senza consumare
-    tentativi (pod in avvio o saturo), chiave e campione rifiutati sono
-    fatali, il resto si ritenta."""
+    tentativi (pod in avvio o saturo), 410 (la console non accende piu' un
+    pod), chiave e campione rifiutati sono fatali, il resto si ritenta."""
     status = resp.status_code
     message = (getattr(resp, "text", "") or "")[:200]
     TE = _transport.TransportError
@@ -1013,6 +1078,9 @@ def _selfhosted_error(resp):
         return TE(f"Drama 3 non pronto (HTTP {status}): {message}", kind="rate_limited",
                   http_status=status,
                   retry_after_sec=_retry.parse_retry_after(resp.headers.get("Retry-After")) or 20)
+    if status == 410:
+        # La console non accendera' un pod per questo libro: inutile aspettare.
+        return TE(f"Drama 3 non disponibile: {message}", kind="fatal", http_status=status)
     if status in (401, 403, 404):
         return TE(f"Drama 3 rifiuta token o percorso (HTTP {status}): {message}", kind="fatal",
                   http_status=status)

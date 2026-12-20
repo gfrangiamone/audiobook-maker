@@ -226,7 +226,7 @@ def admin_api_job_copy_qr(job_id):
 _GENERATION_FIELDS = ("status", "voice", "rate", "gen_lang", "gemini_accent", "output_format",
                       "ai_optimized", "failed_chunks", "failed_chunks_ratio", "m4b_failed", "engine_unavailable",
                       "gemini_edge_fallback_chunks", "gemini_model_fallback_chunks",
-                      "gemini_resplit_chunks", "catalog_intro", "gemini_actual", "voxcpm_actual",
+                      "gemini_resplit_chunks", "catalog_intro", "gemini_actual", "voxcpm_actual", "fish_actual",
                       "start_time", "assembly_started_at", "completed_at")
 
 
@@ -286,6 +286,8 @@ def _voice_cost(voice, chs, lang, paren, usd_eur):
         # Drama 3 in proprio: il costo e' il tempo di GPU, lo conta la console.
         out["model_label"] = mod.model_label(voice)
         out["free_channel"] = bool(mod.is_free_channel())
+        # La console del catalogo avvia S3 Pro solo se l'istanza lo garantisce.
+        out["free_only"] = bool(mod.free_only())
         paid = (est.get("chars_total") or 0) / 1e6 * mod.paid_cost_usd_per_mchar() * mod.lang_price_factor(lang)
         out["paid_cost_usd"] = round(paid, 4)
     return out

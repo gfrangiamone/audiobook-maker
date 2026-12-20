@@ -661,6 +661,10 @@ def generate_chunk_pcm_direct(engine, text, voice_id, output_path, emotion=None,
         last_error = e
         _log(max_retries - 1, e, 0)
 
+    if getattr(mod, "no_gaps", bool)():
+        # Catalogo (Fish): un libro con un buco si butta, ci si ferma qui.
+        raise unavailable(f"chunk not read, book stopped: {last_error}") from last_error
+
     print(f"[{engine}] WARNING: synthesis failed, silence "
           f"({len(clean)} chars). Last error: {last_error}")
     _generate_silence_pcm(output_path, duration_sec=1, sample_rate=eng.sample_rate_default)
