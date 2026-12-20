@@ -330,8 +330,8 @@ def _synth_running_gemini_audit_records():
                 sa = job.get(f"{eng.name}_actual") or {}
                 metered = int(sa.get("billable_chars", 0) or 0) or int(sa.get("chars", 0) or 0)
                 try:
-                    price = eng.mod().compute_user_price_eur(metered)
-                    provider_cost_actual = float(price.get("cost_usd", 0.0) or 0.0) * float(
+                    price = eng.mod().compute_user_price_eur(metered, language)
+                    provider_cost_actual = tts_engines.direct_cost_usd(sa, price) * float(
                         speechify_tts.usd_eur_rate())
                     should_have_been = float(price.get("user_price_eur", 0.0) or 0.0)
                 except Exception:
@@ -363,6 +363,8 @@ def _synth_running_gemini_audit_records():
                 "_sub_voucher": _live_sub_voucher(job),
                 **_live_progress(job),
             }
+            if not (is_gem or is_vox):
+                rec.update(generation_engine._direct_usage_fields(sa))
             out.append(rec)
         except Exception:
             continue

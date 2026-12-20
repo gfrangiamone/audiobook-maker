@@ -714,6 +714,18 @@
   // "batch" e' il modello batch servito da VoxCPM (voxcpm:batch:...).
   const MODEL_DISPLAY = {"v2": "Fast", "v1": "Batch", "batch": "Batch VoxCPM"};
   function modelLabel(k){ return MODEL_DISPLAY[k] || k; }
+  // Chi ha letto il libro: il backend principale col dettaglio nel titolo, o
+  // i modelli uno per uno quando il motore ne conta il costo (studio: quello
+  // gratuito e quello a credito).
+  function backendCell(r){
+    if (!r.backend) return "";
+    const tip = Object.entries(r.backends || {}).map(([k, v]) => k + ": " + v + " chunk").join(", ");
+    const used = Object.entries(r.usage_by_model || {});
+    const text = used.length > 1
+      ? used.map(([m, u]) => `${esc(m)}: ${(Number(u.chars) || 0).toLocaleString()} car., ${(Number(u.cost_usd) || 0).toFixed(2)} $`).join("<br>")
+      : esc(r.backend);
+    return `<br><small title="${esc(tip)}">${text}</small>`;
+  }
   function esc(s){
     const d = document.createElement('div');
     d.textContent = (s == null ? "" : String(s));
@@ -884,7 +896,7 @@
       return `<tr class="${rowCls}">
         <td>${ts}</td>
         <td><code>${esc(r.job_id)}</code></td>
-        <td>${esc(modelLabel(r.model_key))}${r.backend ? `<br><small title="${esc(Object.entries(r.backends || {}).map(([k, v]) => k + ": " + v + " chunk").join(", "))}">${esc(r.backend)}</small>` : ""}</td>
+        <td>${esc(modelLabel(r.model_key))}${backendCell(r)}</td>
         <td>${esc(langLabel(r.language))}</td>
         <td>${(Number(r.chars_total) || 0).toLocaleString()}</td>
         <td>${(Number(r.audio_seconds_actual) || 0).toFixed(1)}</td>

@@ -664,6 +664,9 @@ def generate_chunk_pcm_direct(engine, text, voice_id, output_path, emotion=None,
     print(f"[{engine}] WARNING: synthesis failed, silence "
           f"({len(clean)} chars). Last error: {last_error}")
     _generate_silence_pcm(output_path, duration_sec=1, sample_rate=eng.sample_rate_default)
+    if isinstance(failure_info, dict) and getattr(last_error, "usage", None):
+        # Chiamate fatturate con l'audio scartato: il costo resta del libro.
+        failure_info["usage"] = last_error.usage
     return _fail("synthesize_failed", str(last_error) if last_error else "")
 
 

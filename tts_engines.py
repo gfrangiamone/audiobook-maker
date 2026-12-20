@@ -47,6 +47,15 @@ def listino_chars(job, chars):
     return min(chars, plan) if plan > 0 else chars
 
 
+def direct_cost_usd(actual, price):
+    """Costo del fornitore in dollari di un motore a chunk diretto: quello
+    contato chiamata per chiamata (`actual["cost_usd"]`, Fish: modello
+    gratuito e a credito hanno tariffe diverse) se il motore lo misura,
+    altrimenti i caratteri alla tariffa del listino (`price["cost_usd"]`)."""
+    measured = (actual or {}).get("cost_usd")
+    return float((measured if measured is not None else (price or {}).get("cost_usd")) or 0.0)
+
+
 @dataclass(frozen=True)
 class Engine:
     name: str

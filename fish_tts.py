@@ -11,6 +11,14 @@ Due canali (`ABM_FISH_BACKEND`, elenco separato da virgole, `_BACKEND_CALLS`):
   in base64 viene rifiutato. Piu' chiavi (account diversi) separate da
   virgola: ogni chiave e' un canale a se' (`fish`, `fish2`, ...) coi suoi 5
   posti e la sua quota (`_direct_channels`).
+  `ABM_FISH_DIRECT_MODEL` e' un elenco in ordine di preferenza
+  (`direct_models`): in produzione `s3-pro-free,s3-pro`, cioe' il gratuito e,
+  se non risponde o da' errore, lo stesso chunk su quello a credito (15 $ per
+  milione di byte UTF-8). Il costo vero si conta chiamata per chiamata col
+  modello che l'ha servita (`usage` nel risultato di `synthesize`). Il
+  gratuito finisce con `ABM_FISH_FREE_UNTIL` (31/12/2026): oltre, il servizio
+  prenderebbe il nome per uno sconosciuto e leggerebbe con `s3-pro`
+  fatturando, percio' da quel giorno non lo si chiama piu'.
 Con piu' canali ogni chunk prende quello meno carico; un canale a quota
 finita (fino a mezzanotte UTC) o fuori uso (`ABM_FISH_CHANNEL_COOLDOWN_S`)
 passa la mano agli altri senza consumare tentativi. Chunk, prezzi, voci e
@@ -91,6 +99,8 @@ VOICE_CORPUS = "gemini-voice-design"
 OR_MODEL_DEFAULT = "fish-audio/s3-pro:free"
 DIRECT_API_URL = "https://api.fish.audio/v1/tts"
 DIRECT_MODEL_DEFAULT = "s3-pro-free"
+# Ultimo giorno (UTC) del modello gratuito nell'annuncio del 02/12/2026.
+FREE_UNTIL_DEFAULT = "2026-12-31"
 BACKENDS = ("openrouter", "fish")
 # Drama 3 in proprio (solo catalogo, vedi docstring).
 DRAMA3_MODEL_ID = "drama3"
@@ -106,6 +116,14 @@ _DRAMA3_TIMEOUT_S = 600
 _DRAMA3_MAX_CHARS_PER_SEC = 30.0
 _DRAMA3_MIN_CHARS_PER_SEC = 4.0
 _DRAMA3_TOKEN_CAP_S = 72.0
+# Guasti di fila del modello gratuito (5xx, timeout, audio vuoto) prima di
+# metterlo in pausa: uno isolato costa solo il suo chunk su quello a credito.
+_FREE_FAILS_TO_PAUSE = 3
+# Sotto questo tempo residuo l'anteprima non ritenta sull'altro modello.
+_PREVIEW_MIN_LEFT_S = 8
+# Il 429 di troppe chiamate insieme vale per tutto l'account: cambiare modello
+# non serve, si aspetta.
+_DIRECT_BUSY_CODE = "concurrency_exceeded"
 # Messaggi del canale diretto che dicono "per oggi basta", non "aspetta".
 _DIRECT_DAILY_MARKS = ("daily", "per day", "quota", "fair use", "fair-use")
 
@@ -145,8 +163,10 @@ _rpm_hits = []
 _ref_lock = threading.Lock()
 _ref_cache = {}
 _quota_lock = threading.Lock()
-# canale -> (fino a quando e' fuori, "quota" | "down")
+# canale, o "canale/modello" -> (fino a quando e' fuori, "quota" | "down")
 _dead = {}
+# "canale/modello" gratuito -> guasti di fila (`_FREE_FAILS_TO_PAUSE`)
+_free_fails = {}
 
 
 class FishUnavailable(RuntimeError):
@@ -168,8 +188,8 @@ class _FishRetry(Exception):
 
 
 class _FishSwitch(_FishRetry):
-    """Il canale usato e' fuori per oggi o per un po': il chunk si rifa'
-    subito su un altro, senza consumare tentativi."""
+    """Il canale o il modello usato e' fuori per oggi o per un po': il chunk
+    si rifa' subito su un altro, senza consumare tentativi."""
 
 
 class _FishLimited(Exception):
@@ -235,9 +255,39 @@ def or_model():
     return env_str("ABM_FISH_OR_MODEL", OR_MODEL_DEFAULT) or OR_MODEL_DEFAULT
 
 
-def direct_model():
-    """Modello dell'API diretta (`ABM_FISH_DIRECT_MODEL`, header `model`)."""
-    return env_str("ABM_FISH_DIRECT_MODEL", DIRECT_MODEL_DEFAULT) or DIRECT_MODEL_DEFAULT
+def _free_ended(now=None):
+    """True se i modelli `-free` dell'API diretta sono finiti: passato
+    `ABM_FISH_FREE_UNTIL` (AAAA-MM-GG UTC, compreso; `never` = senza fine).
+    Una data illeggibile vale il default: mai un costo contato zero."""
+    raw = env_str("ABM_FISH_FREE_UNTIL", FREE_UNTIL_DEFAULT).lower()
+    if raw == "never":
+        return False
+    try:
+        last = datetime.date.fromisoformat(raw)
+    except ValueError:
+        last = datetime.date.fromisoformat(FREE_UNTIL_DEFAULT)
+    now = time.time() if now is None else now
+    return datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date() > last
+
+
+def direct_models(now=None):
+    """Modelli dell'API diretta in ordine di preferenza (`ABM_FISH_DIRECT_MODEL`,
+    elenco separato da virgole, header `model`), senza quelli gratuiti quando
+    sono finiti; vuoto se non ne resta nessuno."""
+    raw = env_str("ABM_FISH_DIRECT_MODEL", DIRECT_MODEL_DEFAULT)
+    names = list(dict.fromkeys(n.strip() for n in raw.split(",") if n.strip()))
+    if _free_ended(now):
+        names = [n for n in names if not _model_free(n)]
+    return names
+
+
+def _model_free(model):
+    """Modello a costo zero: `:free` su OpenRouter, `-free` sull'API diretta."""
+    return model.endswith((":free", "-free"))
+
+
+def _channel_models(channel, now=None):
+    return [or_model()] if channel == "openrouter" else direct_models(now)
 
 
 def direct_concurrency():
@@ -252,22 +302,27 @@ def channel_cooldown_s():
     return max(60, env_int("ABM_FISH_CHANNEL_COOLDOWN_S", 900))
 
 
+def free_pause_s():
+    """Pausa del modello gratuito che rifiuta o non risponde, quando dietro ce
+    n'e' uno a credito (`ABM_FISH_FREE_PAUSE_S`): corta, perche' intanto si
+    paga; finita, il primo chunk lo riprova."""
+    return max(30, env_int("ABM_FISH_FREE_PAUSE_S", 300))
+
+
 def _channel_free(channel):
-    if channel == "openrouter":
-        return or_model().endswith(":free")
-    return direct_model().endswith("-free")
+    return all(_model_free(m) for m in _channel_models(channel))
 
 
 def is_free_channel():
-    """True se tutti i canali sono gratuiti (slug `:free` su OpenRouter,
-    modello `-free` sull'API diretta): costo zero."""
+    """True se tutti i modelli di tutti i canali sono gratuiti (`:free` su
+    OpenRouter, `-free` sull'API diretta): costo zero."""
     return all(_channel_free(c) for c in backends())
 
 
 def _channel_configured(channel):
     if channel == "openrouter":
         return bool(env_str("ABM_OPENROUTER_API_KEY"))
-    return _direct_index(channel) < len(_direct_keys())
+    return _direct_index(channel) < len(_direct_keys()) and bool(direct_models())
 
 
 def _configured_channels():
@@ -429,17 +484,36 @@ def rate_eur_per_mchar():
 
 
 def cost_usd_per_mchar():
-    """Costo del provider per milione di caratteri: zero sul canale gratuito,
-    15 $ (a byte UTF-8, pesati dal fattore lingua) su quello a pagamento.
-    Alimenta solo audit e margine, mai il prezzo."""
-    default = 0.0 if is_free_channel() else _COST_USD_PER_MCHAR_PAID
-    return max(0.0, env_float("ABM_FISH_COST_USD_PER_MCHAR", default))
+    """Costo del provider per milione di caratteri PREVISTO: zero se ogni
+    modello e' gratuito, altrimenti quello a credito anche quando il primo
+    della fila e' gratuito (il costo massimo del libro). Alimenta stime e
+    margine atteso, mai il prezzo; il costo vero e' `usage_cost_usd`."""
+    return 0.0 if is_free_channel() else paid_cost_usd_per_mchar()
 
 
 def paid_cost_usd_per_mchar():
-    """Costo per milione di caratteri sul canale a pagamento, anche quando si
-    usa quello gratuito: la console del catalogo lo mostra accanto allo 0."""
-    return _COST_USD_PER_MCHAR_PAID
+    """Tariffa del modello a credito (`ABM_FISH_COST_USD_PER_MCHAR`), in
+    dollari per milione di byte UTF-8, anche quando si usa quello gratuito: la
+    console del catalogo la mostra accanto allo 0."""
+    return max(0.0, env_float("ABM_FISH_COST_USD_PER_MCHAR", _COST_USD_PER_MCHAR_PAID))
+
+
+def _note_usage(usage, model, text):
+    """Aggiunge a `usage` ({modello: {calls, chars, bytes, cost_usd}}) una
+    chiamata servita da `model`: si fatturano i byte UTF-8 del testo, anche
+    quando l'audio poi si scarta. Campione e trascrizione non si pagano."""
+    n_bytes = len(text.encode("utf-8"))
+    rate = 0.0 if _model_free(model) or model == DRAMA3_MODEL_ID else paid_cost_usd_per_mchar()
+    row = usage.setdefault(model, {"calls": 0, "chars": 0, "bytes": 0, "cost_usd": 0.0})
+    row["calls"] += 1
+    row["chars"] += len(text)
+    row["bytes"] += n_bytes
+    row["cost_usd"] = round(row["cost_usd"] + n_bytes * rate / 1e6, 9)
+
+
+def usage_cost_usd(usage):
+    """Costo in dollari di un `usage` (risultato di `synthesize`, o somma)."""
+    return sum(float(r.get("cost_usd") or 0.0) for r in (usage or {}).values())
 
 
 def lang_price_factor(language=None):
@@ -679,6 +753,7 @@ def _reset_for_test():
         _ref_cache.clear()
     with _quota_lock:
         _dead.clear()
+        _free_fails.clear()
 
 
 # --- quota e limiti ------------------------------------------------------------
@@ -704,15 +779,59 @@ def _mark_quota_dead(now=None, channel="openrouter"):
 
 
 def _channel_dead(channel, now=None):
+    """True se il canale (o la voce "canale/modello") e' segnato fuori."""
     now = time.time() if now is None else now
     with _quota_lock:
         hit = _dead.get(channel)
         return hit is not None and now < hit[0]
 
 
+def _alive_models(channel, now=None):
+    """Modelli del canale non in pausa, in ordine di preferenza."""
+    return [m for m in _channel_models(channel, now) if not _channel_dead(f"{channel}/{m}", now)]
+
+
 def _alive_channels(now=None):
-    """Canali configurati e non fuori, nell'ordine di `backends()`."""
-    return [c for c in _configured_channels() if not _channel_dead(c, now)]
+    """Canali configurati e non fuori, con almeno un modello utilizzabile,
+    nell'ordine di `backends()`."""
+    return [c for c in _configured_channels()
+            if not _channel_dead(c, now) and _alive_models(c, now)]
+
+
+def _paid_behind(channel, model):
+    """Il modello a credito pronto dietro `model` gratuito, None se non c'e'."""
+    if not _model_free(model):
+        return None
+    return next((m for m in _alive_models(channel) if not _model_free(m)), None)
+
+
+def _note_free_failure(channel, model, pause):
+    """Guasto del modello gratuito con uno a credito dietro: pausa subito se
+    rifiuta (`pause`: limite d'uso, modello ritirato), dopo
+    `_FREE_FAILS_TO_PAUSE` guasti di fila se non risponde."""
+    key = f"{channel}/{model}"
+    with _quota_lock:
+        _free_fails[key] = _free_fails.get(key, 0) + 1
+        pause = pause or _free_fails[key] >= _FREE_FAILS_TO_PAUSE
+        if pause:
+            _free_fails[key] = 0
+    if pause:
+        _mark_dead(key, time.time() + free_pause_s(), "down")
+        print(f"[fish] {model} in pausa per {free_pause_s()} s")
+
+
+def _free_ok(channel, model):
+    with _quota_lock:
+        _free_fails.pop(f"{channel}/{model}", None)
+
+
+def _resume_free(channel):
+    """Il modello a credito e' fuori uso: la pausa di quelli gratuiti non ha
+    piu' senso, meglio aspettare loro che fermare il libro."""
+    with _quota_lock:
+        for m in direct_models():
+            if _model_free(m):
+                _dead.pop(f"{channel}/{m}", None)
 
 
 def _quota_dead(now=None):
@@ -804,7 +923,7 @@ def _timeout_s(text):
     return max(_TIMEOUT_MIN_S, len(text) * _TIMEOUT_S_PER_CHAR)
 
 
-def _call_openrouter(text, ref, speed, timeout_s):
+def _call_openrouter(text, ref, speed, timeout_s, model):
     """(pcm, sample_rate) da OpenRouter; `TransportError` su errore."""
     extra = {
         "input_references": [
@@ -819,7 +938,7 @@ def _call_openrouter(text, ref, speed, timeout_s):
     if abs(speed - 1.0) > 1e-3:
         extra["speed"] = round(speed, 3)
     out = _transport.openrouter_call(
-        final_text=text, voice_name=None, model_key=MODEL_ID, model_id=or_model(),
+        final_text=text, voice_name=None, model_key=MODEL_ID, model_id=model,
         timeout_ms=int(timeout_s * 1000), temperature=None, extra=extra)
     return out["pcm"], out.get("sample_rate") or SAMPLE_RATE
 
@@ -833,10 +952,14 @@ def _direct_error(resp):
     except Exception:
         message = (getattr(resp, "text", "") or "")[:200]
     TE = _transport.TransportError
+    code = str(resp.headers.get("x-fish-error-code") or "").lower()
     if status == 429:
-        if any(m in message.lower() for m in _DIRECT_DAILY_MARKS):
+        if code != _DIRECT_BUSY_CODE and any(m in message.lower() for m in _DIRECT_DAILY_MARKS):
             return TE(f"Fish quota esaurita: {message}", kind="quota_daily", http_status=status)
+        if "concurren" in message.lower():
+            code = _DIRECT_BUSY_CODE
         return TE(f"Fish rate limit: {message}", kind="rate_limited", http_status=status,
+                  provider_code=code or None,
                   retry_after_sec=_retry.parse_retry_after(resp.headers.get("Retry-After")))
     if status == 402:
         return TE(f"Fish rifiuta per credito (HTTP 402): {message}", kind="backend_down",
@@ -849,8 +972,8 @@ def _direct_error(resp):
     return TE(f"Fish HTTP {status}: {message}", kind="retryable", http_status=status)
 
 
-def _call_direct(text, ref, speed, timeout_s, key_index=0):
-    """(pcm, sample_rate) dall'API diretta con la chiave `key_index`;
+def _call_direct(text, ref, speed, timeout_s, model, key_index=0):
+    """(pcm, sample_rate) dall'API diretta con `model` e la chiave `key_index`;
     `TransportError` su errore. La chiave non compare mai in un messaggio."""
     import msgpack  # solo su questo canale
     keys = _direct_keys()
@@ -863,7 +986,7 @@ def _call_direct(text, ref, speed, timeout_s, key_index=0):
                             "text": ref.get("transcript") or ""}]}
     if abs(speed - 1.0) > 1e-3:
         body["prosody"] = {"speed": round(speed, 3)}
-    headers = {"Authorization": f"Bearer {key}", "model": direct_model(),
+    headers = {"Authorization": f"Bearer {key}", "model": model,
                "Content-Type": "application/msgpack"}
     try:
         resp = requests.post(DIRECT_API_URL, data=msgpack.packb(body, use_bin_type=True),
@@ -941,8 +1064,8 @@ def _call_selfhosted(text, ref, speed, timeout_s):
     return _wav_pcm(resp.content)
 
 
-# Un backend: (testo, riferimento, velocita', timeout) -> (pcm, sample_rate),
-# `gemini_transport.TransportError` sugli errori (stessi `kind`).
+# Un backend: (testo, riferimento, velocita', timeout, modello) -> (pcm,
+# sample_rate), `gemini_transport.TransportError` sugli errori (stessi `kind`).
 _BACKEND_CALLS = {"openrouter": _call_openrouter, "fish": _call_direct}
 
 
@@ -953,8 +1076,8 @@ def _backend_call(channel):
     if fn is not None:
         return fn
     idx = _direct_index(channel)
-    return lambda text, ref, speed, timeout_s: _call_direct(text, ref, speed, timeout_s,
-                                                            key_index=idx)
+    return lambda text, ref, speed, timeout_s, model: _call_direct(
+        text, ref, speed, timeout_s, model, key_index=idx)
 
 
 def _check_duration(n_chars, n_bytes, drama=False):
@@ -989,8 +1112,16 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     """Sintetizza `text` con la voce `voice_id` e scrive il PCM in `output_path`.
 
     Ritorna dict success/bytes_written/sample_rate/channels/billable_chars/
-    voice_name/channel. `emotion` e' ignorata; `rate` ("+10%") diventa la velocita'
-    nativa del modello (0,5-2,0).
+    voice_name/channel/model/usage. `emotion` e' ignorata; `rate` ("+10%")
+    diventa la velocita' nativa del modello (0,5-2,0). `usage` conta per
+    modello TUTTE le chiamate servite per il chunk, anche quelle con l'audio
+    scartato (`_note_usage`); sugli errori e' l'attributo `usage`
+    dell'eccezione, se qualcosa e' stato servito.
+
+    Con un modello a credito dietro quello gratuito (`direct_models`), un
+    errore, un timeout o una risposta senza audio del gratuito rifanno il chunk
+    su quello a credito senza consumare tentativi; un audio di durata
+    implausibile lo si rifa' una volta sul gratuito (il modello e' lo stesso).
 
     Limiti separati: `max_attempts` errori del chunk (rete, 5xx, audio
     vuoto o implausibile), `limited_wait_s()` di 429 al minuto, che non
@@ -1005,7 +1136,8 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     if not is_available(voice_id):
         raise FishUnavailable("Fish Drama 3 not available (check ABM_FISH_SELFHOSTED_URL and catalog)"
                               if drama else "Fish S3 not available "
-                              "(check ABM_OPENROUTER_API_KEY / ABM_FISH_API_KEY and catalog)")
+                              "(check ABM_OPENROUTER_API_KEY / ABM_FISH_API_KEY, "
+                              "ABM_FISH_DIRECT_MODEL / ABM_FISH_FREE_UNTIL and catalog)")
     try:
         rec = voice_record(voice_id)
     except ValueError as e:
@@ -1024,7 +1156,21 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     tries = max_attempts or attempts()
     sleep = sleep or time.sleep
     clock = clock or time.monotonic
-    seen = {"errors": 0, "limited_since": None}
+    seen = {"errors": 0, "limited_since": None, "skip_free": False}
+    usage = {}
+    started = clock()
+
+    def _left():
+        """Secondi che restano all'anteprima."""
+        return preview_timeout_sec() - int(clock() - started)
+
+    def _pick_model(ch):
+        """Modello della chiamata: il primo vivo, quello a credito se il chunk
+        viene da un guasto del gratuito."""
+        models = _alive_models(ch) or _channel_models(ch)
+        if not models:
+            raise FishUnavailable("no Fish model available")
+        return (seen["skip_free"] and _paid_behind(ch, models[0])) or models[0]
 
     def _chunk_error(detail):
         seen["errors"] += 1
@@ -1045,7 +1191,7 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     def _call(where):
         if drama:
             # Canale suo: niente quote ne' limite al minuto, i posti del server.
-            where["ch"] = DRAMA3_CHANNEL
+            where["ch"] = where["model"] = DRAMA3_CHANNEL
             if preview:
                 return _call_selfhosted(prepared, ref, speed, preview_timeout_sec())
             with _drama3_gate.slot(what="Drama 3 slot"):
@@ -1058,12 +1204,14 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             where["ch"] = ch = min(alive, key=lambda c: _gate_for(c).active())
             if ch == "openrouter":
                 _rpm_note()
+            where["model"] = model = _pick_model(ch)
             return _backend_call(ch)(prepared, ref, speed,
-                                      min(_timeout_s(prepared), preview_timeout_sec()))
+                                     max(1, min(_timeout_s(prepared), _left())), model)
         with slot():
             where["ch"] = ch = _take_channel(sleep)
             try:
-                return _backend_call(ch)(prepared, ref, speed, _timeout_s(prepared))
+                where["model"] = model = _pick_model(ch)
+                return _backend_call(ch)(prepared, ref, speed, _timeout_s(prepared), model)
             finally:
                 _gate_for(ch).release()
 
@@ -1076,12 +1224,53 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             return _FishSwitch(str(e))
         return exc
 
+    def _to_paid(ch, model, detail, pause=False):
+        """Il gratuito ha fallito e dietro c'e' il modello a credito: conta il
+        guasto e ritorna l'eccezione che ci ripassa il chunk; None se il
+        passaggio non c'e' o all'anteprima non resta tempo."""
+        paid = _paid_behind(ch, model)
+        if paid is None:
+            return None
+        _note_free_failure(ch, model, pause)
+        if preview and _left() < _PREVIEW_MIN_LEFT_S:
+            return None
+        seen["skip_free"] = True
+        print(f"[fish] {model} non ha letto il chunk, passo a {paid}: {detail}")
+        return _FishSwitch(detail)
+
+    def _free_error(e, ch, model):
+        """`_to_paid` per un errore di trasporto. Restano fuori quelli che il
+        modello a credito darebbe uguali: troppe chiamate insieme (l'account e'
+        lo stesso), chiave rifiutata, campione rifiutato."""
+        if e.kind == "content_rejected" or e.http_status in (400, 401) \
+                or e.provider_code == _DIRECT_BUSY_CODE:
+            return None
+        return _to_paid(ch, model, str(e), pause=e.kind != "retryable")
+
+    def _paid_error(e, ch, model):
+        """Modello a credito rifiutato (credito finito, modello assente) con
+        uno gratuito in fila: fuori per un po', il chunk torna al gratuito
+        consumando un tentativo. None se non e' questo il caso."""
+        free = [m for m in _channel_models(ch) if _model_free(m)]
+        if _model_free(model) or not free or e.kind not in ("backend_down", "fatal") \
+                or e.http_status in (400, 401):
+            return None
+        _mark_dead(f"{ch}/{model}", time.time() + channel_cooldown_s(), "down")
+        _resume_free(ch)
+        print(f"[fish] {model} fuori per {channel_cooldown_s()} s, resta {free[0]}: {e}")
+        return _chunk_error(str(e))
+
     def _once(_attempt):
         where = {}
         try:
             pcm, sr = _call(where)
         except _transport.TransportError as e:
             ch = where.get("ch", backend())
+            if not drama:
+                other = _free_error(e, ch, where["model"]) or _paid_error(e, ch, where["model"])
+                seen["skip_free"] = isinstance(other, _FishSwitch)
+                if other is not None:
+                    raise other from e
             if drama:
                 if e.kind == "rate_limited":
                     raise _limited(e) from e
@@ -1102,13 +1291,20 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             if e.kind == "rate_limited":
                 raise _limited(e) from e
             raise _chunk_error(str(e)) from e
+        ch, model = where["ch"], where["model"]
         seen["limited_since"] = None
+        seen["skip_free"] = False
+        _note_usage(usage, model, prepared)
         if not pcm:
-            raise _chunk_error("risposta senza audio")
+            raise _to_paid(ch, model, "risposta senza audio") or _chunk_error("risposta senza audio")
+        _free_ok(ch, model)
         if sr != SAMPLE_RATE:
             pcm = _resample(pcm, sr, output_path)
         problem = _check_duration(len(prepared), len(pcm), drama=drama)
         if problem:
+            # Il modello e' lo stesso: prima si rifa' sul gratuito, dal secondo
+            # audio fuori misura in poi si prova quello a credito.
+            seen["skip_free"] = seen["errors"] >= 1
             raise _chunk_error(problem)
         with open(output_path, "wb") as fh:
             fh.write(pcm)
@@ -1119,7 +1315,9 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             "channels": CHANNELS,
             "billable_chars": len(prepared),
             "voice_name": rec["name"],
-            "channel": where.get("ch"),
+            "channel": ch,
+            "model": model,
+            "usage": usage,
         }
 
     def _wait(_attempt, e):
@@ -1135,10 +1333,18 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         return _retry.retry_call(
             _once, attempts=calls, is_retryable=lambda e: isinstance(e, (_FishRetry, _FishLimited)),
             wait=_wait, sleep=sleep)
-    except _FishLimited as e:
-        raise FishUnavailable(f"Fish rate limited: {e}") from e
-    except _FishRetry as e:
-        raise RuntimeError(f"Fish synthesis failed after {tries} attempts: {e}") from e
+    except Exception as e:
+        if isinstance(e, _FishLimited):
+            exc = FishUnavailable(f"Fish rate limited: {e}")
+        elif isinstance(e, _FishRetry):
+            exc = RuntimeError(f"Fish synthesis failed after {tries} attempts: {e}")
+        else:
+            exc = e
+        if usage:
+            exc.usage = usage
+        if exc is e:
+            raise
+        raise exc from e
 
 
 def preview_error(exc):

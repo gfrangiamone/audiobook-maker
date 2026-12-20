@@ -117,7 +117,9 @@ class StudioFinto:
             raise e
         with open(output_path, "wb") as f:
             f.write(b"\x01\x02" * 100)
-        return {"success": True, "billable_chars": len(text)}
+        return {"success": True, "billable_chars": len(text),
+                "usage": {"s3-pro": {"calls": 1, "chars": len(text), "bytes": len(text),
+                                     "cost_usd": len(text) * 15.0 / 1e6}}}
 
 
 def _voce_dello_studio(tmp_path):
@@ -135,7 +137,6 @@ def test_demo_della_voce_nata_nello_studio_le_genera_lo_studio(tmp_path, monkeyp
     rec = _voce_dello_studio(tmp_path)
     studio = StudioFinto()
     monkeypatch.setattr(vcd.fish_tts, "synthesize", studio)
-    monkeypatch.setattr(vcd.fish_tts, "cost_usd_per_mchar", lambda: 15.0)
     monkeypatch.setattr(voxcpm_tts, "synthesize_chapter",
                         lambda *a, **k: pytest.fail("VoxCPM non deve generare queste demo"))
     rate = []

@@ -101,10 +101,10 @@ def _demo_voxcpm(clone_id, voice_id, text, pcm, wav):
 
 def _demo_fish(clone_id, voice_id, text, pcm, wav):
     """Una demo sullo studio: una richiesta, un solo tentativo (i ritentativi
-    li conta `generate_demos`). Costo zero sul canale gratuito."""
+    li conta `generate_demos`). Costo del modello che l'ha letta: zero sul
+    gratuito."""
     res = fish_tts.synthesize(text, voice_id, pcm, max_attempts=1)
-    chars = int((res or {}).get("billable_chars") or len(text))
-    _registra_costo(clone_id, lambda: {"cost_usd": chars * fish_tts.cost_usd_per_mchar() / 1e6,
+    _registra_costo(clone_id, lambda: {"cost_usd": fish_tts.usage_cost_usd(res.get("usage")),
                                        "gpu_seconds": 0.0, "jobs": 1})
     pcm_to_wav(pcm, wav, fish_tts.SAMPLE_RATE)
 

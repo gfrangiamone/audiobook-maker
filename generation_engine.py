@@ -5719,6 +5719,8 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
             # admin legge `job['<motore>_actual']`, e un libro in coda di
             # lavorazione restava a 0 caratteri e 0 secondi per ore.
             _accumulate_direct_actual(job, engine, blk, res)
+            if not isinstance(res, dict):
+                _accumulate_direct_usage(job.get(f"{engine}_actual"), fi.get("usage"))
             synth += 1
             if synth % carry_every == 0:
                 cost_carry.write(work_dir, engine, job.get(f"{engine}_actual"))
@@ -5776,8 +5778,38 @@ def _accumulate_direct_actual(job, engine, block, result):
     sa["chars"] += chars
     sa["billable_chars"] += billable
     sa["audio_seconds"] += bw / (sr * 2.0)
+    _accumulate_direct_usage(sa, result.get("usage"))
     if not sa.get("model_key"):
         sa["model_key"] = eng.mod().MODEL_ID
+
+
+def _accumulate_direct_usage(sa, usage):
+    """Somma in `sa` le chiamate servite per modello del fornitore (`usage` di
+    `fish_tts.synthesize`): `by_model` {modello: {calls, chars, bytes,
+    cost_usd}} e `cost_usd`, il costo vero di `tts_engines.direct_cost_usd`.
+    Un chunk finito in silenzio porta comunque le chiamate fatturate."""
+    if sa is None or not isinstance(usage, dict):
+        return
+    by_model = sa.setdefault("by_model", {})
+    sa.setdefault("cost_usd", 0.0)
+    for model, row in usage.items():
+        tot = by_model.setdefault(model, {})
+        for k, v in row.items():
+            tot[k] = tot.get(k, 0) + v
+        sa["cost_usd"] += float(row.get("cost_usd") or 0.0)
+
+
+def _direct_usage_fields(actual):
+    """Campi dell'audit di un motore diretto che misura le chiamate per
+    modello: `backend`/`backends` come Gemini (modello principale e chiamate
+    di ciascuno) e `usage_by_model` col costo di ognuno; {} per gli altri."""
+    by_model = (actual or {}).get("by_model") or {}
+    if not by_model:
+        return {}
+    summary = _gemini_backends_summary({"backends": {m: r.get("calls", 0) for m, r in by_model.items()}})
+    return {"backend": summary["main"], "backends": summary["by_backend"],
+            "usage_by_model": {m: {**r, "cost_usd": round(float(r.get("cost_usd") or 0.0), 6)}
+                               for m, r in by_model.items()}}
 
 
 def _audit_voice_clone_id(voice_id, job_id, outcome):
@@ -5807,7 +5839,7 @@ def _write_pocket_audit(job_id, job, voice_id, language, outcome):
 
 
 def _write_fish_audit(job_id, job, voice_id, language, outcome):
-    """Audit di fine job Fish S3 (costo zero sul canale gratuito): `_write_direct_audit`."""
+    """Audit di fine job Fish S3 (costo per modello servito): `_write_direct_audit`."""
     _write_direct_audit("fish", job_id, job, voice_id, language, outcome)
 
 
@@ -5837,8 +5869,9 @@ def _write_direct_audit(engine, job_id, job, voice_id, language, outcome):
         provider_cost_eur = 0.0
         should_have_been = 0.0
         try:
-            price = mod.compute_user_price_eur(_tts_engines.listino_chars(job, metered_chars))
-            provider_cost_eur = float(price.get("cost_usd", 0.0) or 0.0) * float(
+            price = mod.compute_user_price_eur(_tts_engines.listino_chars(job, metered_chars),
+                                               language)
+            provider_cost_eur = _tts_engines.direct_cost_usd(actual, price) * float(
                 pricing_common.usd_eur_rate())
             should_have_been = float(price.get("user_price_eur", 0.0) or 0.0)
         except Exception:
@@ -5889,6 +5922,7 @@ def _write_direct_audit(engine, job_id, job, voice_id, language, outcome):
             "payment_source": pay["payment_source"],
             "acquisition_source": pay["acquisition_source"],
         }
+        rec.update(_direct_usage_fields(actual))
         _common_audit_tail(rec, job)
         # Stessa soglia del listino del motore: la copia locale di Speechify
         # aveva default 0.40 contro 0.50 e divergeva dal prezzo applicato.

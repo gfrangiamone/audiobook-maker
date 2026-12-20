@@ -36,9 +36,11 @@ def fish_env(monkeypatch, tmp_path):
     cartella dati temporanea (tetto delle anteprime)."""
     monkeypatch.setenv("ABM_OPENROUTER_API_KEY", "sk-or-test")
     monkeypatch.setenv("ABM_FISH_RPM", "0")
+    monkeypatch.setenv("ABM_FISH_FREE_UNTIL", "never")       # i test non scadono col gratuito
     monkeypatch.setenv("ABM_DATA_DIR", str(tmp_path / "data"))
     for name in ("ABM_FISH_BACKEND", "ABM_FISH_OR_MODEL", "ABM_FISH_API_KEY",
                  "ABM_FISH_DIRECT_MODEL", "ABM_FISH_DIRECT_CONCURRENCY", "ABM_FISH_RATE_EUR_PER_MCHAR",
+                 "ABM_FISH_FREE_PAUSE_S", "ABM_FISH_CHANNEL_COOLDOWN_S",
                  "ABM_FISH_COST_USD_PER_MCHAR", "ABM_S3PRO_ENABLE", "ABM_FISH_PREVIEW_CAP",
                  "ABM_FISH_PREVIEW_WINDOW_SEC", "ABM_FISH_PREVIEW_CAP_PER_DAY"):
         monkeypatch.delenv(name, raising=False)
@@ -140,8 +142,8 @@ def two_channels(fish_env, monkeypatch):
     monkeypatch.setenv("ABM_FISH_API_KEY", "sk-fish-test")
     direct = _Calls()
 
-    def _direct(text, ref, speed, timeout_s):
-        out = direct(text=text, speed=speed)
+    def _direct(text, ref, speed, timeout_s, model):
+        out = direct(text=text, speed=speed, model=model, timeout_s=timeout_s)
         return out["pcm"], out["sample_rate"]
 
     monkeypatch.setitem(fish_tts._BACKEND_CALLS, "fish", _direct)
@@ -171,15 +173,15 @@ def test_direct_call_sends_msgpack_reference(fish_env, monkeypatch):
 
     monkeypatch.setattr(fish_tts.requests, "post", _post)
     ref = {"data": "QUJD", "format": "flac", "transcript": "Testo del campione."}
-    pcm, sr = fish_tts._call_direct("Ciao.", ref, 1.2, 90)
+    pcm, sr = fish_tts._call_direct("Ciao.", ref, 1.2, 90, "s3-pro-free")
     assert pcm == _pcm(1.0) and sr == SR and seen["url"] == fish_tts.DIRECT_API_URL
     assert seen["headers"]["model"] == "s3-pro-free"
     assert seen["headers"]["Content-Type"] == "application/msgpack"
     body = seen["body"]
     assert body["references"] == [{"audio": b"ABC", "text": "Testo del campione."}]
     assert body["format"] == "pcm" and body["sample_rate"] == SR and body["prosody"] == {"speed": 1.2}
-    fish_tts._call_direct("Ciao.", ref, 1.0, 90)
-    assert "prosody" not in seen["body"]
+    fish_tts._call_direct("Ciao.", ref, 1.0, 90, "s3-pro")
+    assert "prosody" not in seen["body"] and seen["headers"]["model"] == "s3-pro"
 
 
 @pytest.mark.parametrize("status,message,kind", [
@@ -198,7 +200,7 @@ def test_direct_errors_map_to_transport_kinds(status, message, kind):
 
 def test_direct_without_key_is_fatal(fish_env):
     with pytest.raises(TransportError) as ei:
-        fish_tts._call_direct("Ciao.", {"data": "QUJD"}, 1.0, 90)
+        fish_tts._call_direct("Ciao.", {"data": "QUJD"}, 1.0, 90, "s3-pro-free")
     assert ei.value.kind == "fatal"
 
 
@@ -284,9 +286,216 @@ def test_second_direct_channel_uses_the_second_key(fish_env, monkeypatch):
 
     monkeypatch.setattr(fish_tts.requests, "post", _post)
     ref = {"data": "QUJD", "format": "flac"}
-    fish_tts._backend_call("fish")("Ciao.", ref, 1.0, 90)
-    fish_tts._backend_call("fish2")("Ciao.", ref, 1.0, 90)
+    fish_tts._backend_call("fish")("Ciao.", ref, 1.0, 90, "s3-pro-free")
+    fish_tts._backend_call("fish2")("Ciao.", ref, 1.0, 90, "s3-pro-free")
     assert seen == ["Bearer sk-fish-a", "Bearer sk-fish-b"]
+
+
+# --- modello gratuito e, dietro, quello a credito ----------------------------------------
+
+FREE, PAID = "s3-pro-free", "s3-pro"
+
+
+@pytest.fixture
+def chain(two_channels, monkeypatch):
+    """Solo l'API diretta, gratuito e poi a credito (configurazione di produzione)."""
+    monkeypatch.setenv("ABM_FISH_BACKEND", "fish")
+    monkeypatch.setenv("ABM_FISH_DIRECT_MODEL", f"{FREE}, {PAID}")
+    return two_channels
+
+
+def _models(calls):
+    return [kw["model"] for kw in calls.seen]
+
+
+def _read(tmp_path, text="Perché no?", **kw):
+    kw.setdefault("sleep", lambda s: None)
+    return fish_tts.synthesize(text, VOICE, str(tmp_path / "c.pcm"), **kw)
+
+
+def test_free_model_reads_and_costs_nothing(chain, tmp_path):
+    chain.outcomes = [_ok()]
+    res = _read(tmp_path)
+    assert _models(chain) == [FREE] and res["model"] == FREE
+    assert res["usage"] == {FREE: {"calls": 1, "chars": 10, "bytes": 11, "cost_usd": 0.0}}
+
+
+@pytest.mark.parametrize("err", [
+    TransportError("timeout", kind="retryable"),
+    TransportError("busy", kind="retryable", http_status=503),
+    TransportError("fair use", kind="quota_daily", http_status=429),
+    TransportError("slow down", kind="rate_limited", http_status=429, retry_after_sec=60),
+    TransportError("model not found", kind="fatal", http_status=404),
+    {"pcm": b"", "sample_rate": SR},
+])
+def test_free_failure_moves_the_chunk_to_the_paid_model(chain, tmp_path, err):
+    """Non risponde o da' errore: lo stesso chunk su quello a credito, subito e
+    senza consumare tentativi; si pagano i byte UTF-8 del testo."""
+    chain.outcomes = [err, _ok()]
+    slept = []
+    res = _read(tmp_path, max_attempts=1, sleep=slept.append)
+    assert _models(chain) == [FREE, PAID] and not any(slept) and res["model"] == PAID
+    assert res["usage"][PAID] == {"calls": 1, "chars": 10, "bytes": 11,
+                                  "cost_usd": pytest.approx(11 * 15 / 1e6)}
+    assert fish_tts.usage_cost_usd(res["usage"]) == pytest.approx(0.000165)
+
+
+def test_free_model_comes_back_at_the_next_chunk_after_one_failure(chain, tmp_path):
+    chain.outcomes = [TransportError("502", kind="retryable"), _ok(), _ok()]
+    _read(tmp_path)
+    _read(tmp_path)
+    assert _models(chain) == [FREE, PAID, FREE]
+
+
+def test_free_model_pauses_after_three_failures_in_a_row_or_a_refusal(chain, tmp_path):
+    err = TransportError("timeout", kind="retryable")
+    chain.outcomes = [err, _ok(), err, _ok(), err, _ok(), _ok()]
+    for _ in range(4):
+        _read(tmp_path)
+    assert _models(chain) == [FREE, PAID] * 3 + [PAID]             # in pausa: niente attese a vuoto
+    assert fish_tts._alive_models("fish", time.time() + 301) == [FREE, PAID]
+    fish_tts._reset_for_test()
+    chain.seen.clear()
+    chain.outcomes = [TransportError("fair use", kind="quota_daily", http_status=429), _ok(), _ok()]
+    _read(tmp_path)
+    _read(tmp_path)
+    assert _models(chain) == [FREE, PAID, PAID]                    # rifiuto: pausa subito
+
+
+def test_too_many_calls_at_once_is_not_a_reason_to_pay(chain, tmp_path):
+    """Il limite di chiamate insieme e' dell'account, uguale per i due modelli."""
+    busy = fish_tts._direct_error(_DirectResp(429, js={"message": "slow"},
+                                              headers={"x-fish-error-code": "concurrency_exceeded"}))
+    assert busy.kind == "rate_limited" and busy.provider_code == "concurrency_exceeded"
+    also = fish_tts._direct_error(_DirectResp(429, js={"message": "Too many concurrent requests"}))
+    chain.outcomes = [busy, also, _ok()]
+    slept = []
+    res = _read(tmp_path, sleep=slept.append)
+    assert _models(chain) == [FREE] * 3 and slept == [20, 20] and PAID not in res["usage"]
+
+
+@pytest.mark.parametrize("status,message", [(401, "Invalid Token"), (400, "Reference audio too short")])
+def test_rejected_key_or_sample_does_not_try_the_paid_model(chain, tmp_path, status, message):
+    chain.outcomes = [TransportError(message, kind="fatal", http_status=status)]
+    with pytest.raises(fish_tts.FishUnavailable):
+        _read(tmp_path)
+    assert _models(chain) == [FREE]
+
+
+def test_paid_model_without_credit_goes_back_to_the_free_one(chain, tmp_path):
+    no_credit = TransportError("Insufficient API credit", kind="backend_down", http_status=402)
+    chain.outcomes = [TransportError("502", kind="retryable"), no_credit, _ok()]
+    assert _read(tmp_path)["model"] == FREE
+    assert _models(chain) == [FREE, PAID, FREE]
+    # finche' quello a credito e' fuori il gratuito ritenta da solo, come prima
+    chain.seen.clear()
+    chain.outcomes = [TransportError("502", kind="retryable"), _ok()]
+    _read(tmp_path)
+    assert _models(chain) == [FREE, FREE]
+
+
+def test_no_credit_and_free_refused_is_unavailable(chain, tmp_path):
+    chain.outcomes = [TransportError("fair use daily", kind="quota_daily", http_status=429),
+                      TransportError("Insufficient API credit", kind="backend_down", http_status=402),
+                      TransportError("fair use daily", kind="quota_daily", http_status=429)]
+    with pytest.raises(fish_tts.FishQuotaExhausted):
+        _read(tmp_path)
+
+
+def test_discarded_paid_audio_is_still_counted(chain, tmp_path):
+    """L'audio implausibile si rifa' una volta sul gratuito, poi a credito; una
+    chiamata servita si paga anche se l'audio si butta."""
+    text = "Parola " * 100
+    chain.outcomes = [_ok(1.0), _ok(1.0), _ok(1.0), _ok(50.0)]
+    res = _read(tmp_path, text)
+    assert _models(chain) == [FREE, FREE, PAID, PAID]
+    assert res["usage"][PAID]["calls"] == 2 and res["usage"][PAID]["bytes"] == 1400
+    chain.outcomes = [_ok(1.0)] * 3
+    with pytest.raises(RuntimeError) as ei:
+        _read(tmp_path, text, max_attempts=3)
+    assert ei.value.usage[PAID]["calls"] == 1
+
+
+def test_free_model_is_never_called_after_its_last_day(chain, monkeypatch, tmp_path):
+    """Finita la promozione il servizio leggerebbe `s3-pro-free` con `s3-pro`,
+    fatturando: da quel giorno si chiama e si conta solo quello a credito."""
+    ultimo = 1798761599.0                                          # 31/12/2026 23:59:59 UTC
+    monkeypatch.delenv("ABM_FISH_FREE_UNTIL")
+    assert fish_tts.direct_models(ultimo) == [FREE, PAID]
+    assert fish_tts.direct_models(ultimo + 1) == [PAID]
+    monkeypatch.setenv("ABM_FISH_FREE_UNTIL", "31/12/2026")        # illeggibile: vale il default
+    assert fish_tts.direct_models(ultimo + 1) == [PAID]
+    monkeypatch.setenv("ABM_FISH_FREE_UNTIL", "2026-01-31")
+    chain.outcomes = [_ok()]
+    res = _read(tmp_path)
+    assert _models(chain) == [PAID] and fish_tts.usage_cost_usd(res["usage"]) > 0
+    # col solo gratuito il motore si spegne invece di pagare a insaputa
+    monkeypatch.setenv("ABM_FISH_DIRECT_MODEL", FREE)
+    assert fish_tts.direct_models() == [] and not fish_tts.is_available()
+
+
+def test_estimate_uses_the_paid_rate_when_it_is_in_the_chain(chain, monkeypatch):
+    assert not fish_tts.is_free_channel() and fish_tts.cost_usd_per_mchar() == 15.0
+    monkeypatch.setenv("ABM_FISH_COST_USD_PER_MCHAR", "18")
+    assert fish_tts.cost_usd_per_mchar() == fish_tts.paid_cost_usd_per_mchar() == 18.0
+    monkeypatch.setenv("ABM_FISH_DIRECT_MODEL", FREE)
+    assert fish_tts.cost_usd_per_mchar() == 0.0 and fish_tts.paid_cost_usd_per_mchar() == 18.0
+
+
+def test_preview_falls_back_only_if_there_is_time_left(chain, monkeypatch, tmp_path):
+    clock = types.SimpleNamespace(t=0.0)
+    err = TransportError("502", kind="retryable", http_status=502)
+    monkeypatch.setattr(fish_tts, "_gate_for", lambda ch: types.SimpleNamespace(active=lambda: 0))
+    real = fish_tts._BACKEND_CALLS["fish"]
+
+    def _slow(text, ref, speed, timeout_s, model):
+        clock.t += attesa
+        return real(text, ref, speed, timeout_s, model)
+
+    monkeypatch.setitem(fish_tts._BACKEND_CALLS, "fish", _slow)
+    attesa = 20.0
+    chain.outcomes = [err, _ok()]
+    res = _read(tmp_path, preview=True, max_attempts=1, clock=lambda: clock.t)
+    assert res["model"] == PAID and [kw["timeout_s"] for kw in chain.seen] == [45, 25]
+    attesa = 40.0
+    chain.outcomes = [err]
+    with pytest.raises(RuntimeError):
+        _read(tmp_path, preview=True, max_attempts=1, clock=lambda: clock.t)
+
+
+def test_job_cost_counts_free_and_paid_apart(chain, monkeypatch, tmp_path):
+    """Audit e riga viva: caratteri e costo di ciascun modello, e il costo del
+    libro e' solo quello a credito (audio scartato compreso)."""
+    monkeypatch.setenv("ABM_FISH_RATE_EUR_PER_MCHAR", "25")
+    err = TransportError("502", kind="retryable")
+    chain.outcomes = [_ok(), err, _ok(), _ok(), _ok()]
+    job = {"fish_actual": ge._new_direct_actual()}
+    plan = [{"text": t} for t in ("Uno due.", "Perché no?", "Tre.", "Quattro.")]
+    monkeypatch.setenv("ABM_FISH_PER_JOB_CONCURRENCY", "1")
+    ge._direct_presynth(job, "fish", plan, tmp_path, VOICE, emotion=None, rate="+0%",
+                        check_cancelled=lambda: False, start_time=0.0)
+    sa = job["fish_actual"]
+    assert sa["by_model"][FREE]["chars"] == 20 and sa["by_model"][PAID]["bytes"] == 11
+    assert sa["cost_usd"] == pytest.approx(11 * 15 / 1e6)
+    # chunk finito in silenzio: le chiamate fatturate restano sul libro
+    ge._accumulate_direct_usage(sa, {PAID: {"calls": 1, "chars": 1e6, "bytes": 1e6, "cost_usd": 15.0}})
+    recs = []
+    monkeypatch.setattr(ge.gemini_cost_audit, "append_record", recs.append)
+    monkeypatch.setattr(ge.email_service, "admin_notify_margin_anomaly", lambda *a, **k: None)
+    ge._write_fish_audit("J", job, VOICE, "it", "completed")
+    rate = float(ge.pricing_common.usd_eur_rate())
+    assert recs[0]["google_cost_eur_actual"] == pytest.approx(15.000165 * rate, abs=1e-4)
+    assert recs[0]["backend"] == FREE and recs[0]["backends"] == {FREE: 3, PAID: 2}
+    assert recs[0]["usage_by_model"][PAID]["cost_usd"] == pytest.approx(15.000165)
+
+
+def test_failed_chunk_hands_over_what_was_billed(chain, monkeypatch, tmp_path):
+    monkeypatch.setattr(fish_tts.time, "sleep", lambda s: None)
+    chain.outcomes = [_ok(1.0), _ok(1.0)] + [_ok(1.0)] * 3
+    fi = {}
+    assert premium_chunk.generate_chunk_pcm_fish("Parola " * 100, VOICE, str(tmp_path / "c.pcm"),
+                                                 failure_info=fi) is False
+    assert fi["usage"][PAID]["calls"] == 3 and fi["usage"][FREE]["calls"] == 2
 
 
 # --- listino ------------------------------------------------------------------------
