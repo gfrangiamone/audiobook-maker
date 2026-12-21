@@ -195,6 +195,8 @@ def _refund_heartbeat_quota(job_id, rec):
         if n:
             print(f"[recover] {job_id}: quota caratteri restituita: -{n:,} chars "
                   f"(job heartbeat non ripartito)", flush=True)
+            # Letto da `interrupted_by_restart`: la pagina lo dice all'utente.
+            pending_jobs.patch(job_id, {"quota_refunded_chars": n})
         return n
     except Exception as e:  # noqa: BLE001
         print(f"[recover] {job_id}: storno quota caratteri fallito: {e}", flush=True)
@@ -378,6 +380,25 @@ def is_recovering(job_id, client_id):
         print(f"[recover] {job_id}: descrittore illeggibile: {e}")
         return False
     return bool(rec) and rec.get("phase") != "translate" and rec.get("client_id") == client_id
+
+
+def interrupted_by_restart(job_id, client_id):
+    """Job heartbeat di questo client che un riavvio ha fermato e il recovery
+    non ha potuto riprendere (descrittore heartbeat chiuso 'failed'). Ritorna
+    {"quota_restored": bool} per il 404 `job_interrupted` di
+    `/api/progress`, o None: la pagina dice perche' il libro non c'e' piu'
+    invece del generico «pagina scollegata»."""
+    if not client_id:
+        return None
+    try:
+        rec = pending_jobs.get(job_id)
+    except Exception as e:  # noqa: BLE001
+        print(f"[recover] {job_id}: descrittore illeggibile: {e}")
+        return None
+    if (not rec or not rec.get("heartbeat") or rec.get("state") != "failed"
+            or rec.get("client_id") != client_id):
+        return None
+    return {"quota_restored": bool(rec.get("quota_refunded_chars"))}
 
 
 def _reenqueue_orphan(job_id, rec):

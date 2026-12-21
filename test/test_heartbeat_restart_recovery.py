@@ -190,7 +190,7 @@ def test_park_never_blocks_shutdown(env, monkeypatch):
     assert pending_jobs.consume_clean_shutdown() is True
 
 
-def test_heartbeat_job_not_resumable_gets_quota_back(env, monkeypatch, started):
+def test_heartbeat_job_not_resumable_gets_quota_back(env, monkeypatch, started, client):
     job = _hb_job(env)
     _sigterm(monkeypatch)
     _restart()
@@ -206,6 +206,55 @@ def test_heartbeat_job_not_resumable_gets_quota_back(env, monkeypatch, started):
     assert free_tts_quota.used_chars(CID) == 0
     assert pending_jobs.orphans() == []                  # failed: non riprova
     assert job  # il job vecchio non viene toccato
+
+    # La pagina in attesa riceve il motivo, non il generico «job sparito».
+    r = client.get("/api/progress/Jhb", headers=HDR)
+    assert r.status_code == 404
+    d = r.get_json()
+    assert d["error_code"] == "job_interrupted" and d["quota_restored"] is True
+    # Un altro client non scopre nulla del job altrui.
+    r = client.get("/api/progress/Jhb", headers={"X-ABM-Cid": "other-cid-00000001"})
+    assert r.status_code == 404 and r.get_json()["error_code"] == "job_not_found"
+
+
+def test_interrupted_without_quota_says_so(env):
+    pending_jobs.register("Jq", "generate", {"heartbeat": True, "client_id": CID})
+    pending_jobs.mark_failed("Jq")
+    assert recovery.interrupted_by_restart("Jq", CID) == {"quota_restored": False}
+    # Un descrittore email fallito non e' un job heartbeat interrotto.
+    pending_jobs.register("Je", "generate", {"notify_email": "a@x.it", "client_id": CID})
+    pending_jobs.mark_failed("Je")
+    assert recovery.interrupted_by_restart("Je", CID) is None
+    # Ancora attivo (il recovery lo sta per rilanciare): non e' interrotto.
+    pending_jobs.register("Ja", "generate", {"heartbeat": True, "client_id": CID})
+    assert recovery.interrupted_by_restart("Ja", CID) is None
+
+
+def _js(rel):
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, *rel.split("/")), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_spa_shows_restart_message():
+    js = _js("static/js/app.js")
+    state = js[js.index("async function _sseJobState(url)"):]
+    state = state[:state.index("\n}")]
+    # Il corpo del 404 si legge PRIMA dell'abort della fetch.
+    assert state.index("error_code==='job_interrupted'") < state.index("ctl.abort()")
+    assert "'restart_quota':'restart'" in state
+    listen = js[js.index("function listenProgress(){"):]
+    listen = listen[:listen.index("\nfunction ", 10)]
+    assert "_stopProgressJobGone(myJobId,state)" in listen
+    stop = js[js.index("function _stopProgressJobGone(id,why){"):]
+    stop = stop[:stop.index("\n}")]
+    assert "t('gen_job_restart')" in stop and "t('gen_job_restart_quota')" in stop
+    i18n = _js("templates/_fragments/i18n_data.js")
+    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
+        assert f"Object.assign(L.{lang},{{gen_job_restart:" in i18n
+        line = i18n[i18n.index(f"Object.assign(L.{lang},{{gen_job_restart:"):]
+        assert "gen_job_restart_quota:" in line[:line.index("\n")]
 
 
 def test_heartbeat_job_already_delivered_is_not_rerun(env, monkeypatch, started):

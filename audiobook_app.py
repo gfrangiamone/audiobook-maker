@@ -1444,6 +1444,14 @@ def _check_job_owner(job_id, recovering_ok=False):
         if recovering_ok and recovery.is_recovering(job_id, _get_client_id()):
             return None, jsonify({"error": "Job recovering",
                                   "error_code": "job_recovering"}), 503
+        # Job gratuito fermato da un riavvio e non ripreso: resta un 404 (il
+        # job non c'e'), ma la SPA mostra il motivo vero e la quota resa.
+        _intr = (recovery.interrupted_by_restart(job_id, _get_client_id())
+                 if recovering_ok else None)
+        if _intr is not None:
+            return None, jsonify({"error": "Job interrupted by a server restart",
+                                  "error_code": "job_interrupted",
+                                  "quota_restored": _intr["quota_restored"]}), 404
         # error_code: la SPA distingue il job sparito (restart, pulizia) da un
         # errore di pagamento e chiede di ricaricare il file.
         return None, jsonify({"error": "Job not found", "error_code": "job_not_found"}), 404
