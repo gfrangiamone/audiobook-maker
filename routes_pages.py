@@ -321,11 +321,35 @@ def _catalog_lang_redirect():
     return resp
 
 
+_APP_COOKIE = "abm_app"
+_APP_PLATFORMS = ("android", "ios")
+
+
+def _catalog_app_platform():
+    """La piattaforma dell'app quando il catalogo e' aperto nella sua WebView:
+    l'app lo apre con `?app_platform=`, che `_catalog_page` ricorda nel cookie
+    `abm_app` per le pagine seguenti. Serve perche' su iPad la WebView si
+    presenta come un Mac e lo User-Agent non basta. Vuoto fuori dall'app."""
+    for raw in (request.args.get("app_platform"), request.cookies.get(_APP_COOKIE)):
+        plat = (raw or "").strip().lower()
+        if plat in _APP_PLATFORMS:
+            return plat
+    return ""
+
+
 def _catalog_page(page, vary):
-    """Risposta di una pagina del catalogo."""
+    """Risposta di una pagina del catalogo. Aperta dall'app (`?app_platform=`)
+    posa il cookie `abm_app`, limitato al catalogo; quella risposta resta
+    privata, niente cache condivise per un Set-Cookie."""
     if not page:
         return "Not found", 404
-    return current_app.make_response((page, 200, {**_HTML_TYPE, "Vary": vary}))
+    resp = current_app.make_response((page, 200, {**_HTML_TYPE, "Vary": vary}))
+    plat = (request.args.get("app_platform") or "").strip().lower()
+    if plat in _APP_PLATFORMS:
+        resp.set_cookie(_APP_COOKIE, plat, max_age=31536000, path=free_catalog.PATH,
+                        samesite="Lax", secure=request.is_secure, httponly=True)
+        resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @bp.route("/free-audiobooks/")
@@ -380,10 +404,13 @@ def free_catalog_app_index():
 def _app_url_for_device(https_url):
     """Il deep link dell'app per il telefono della request, come nella pagina
     di download (`routes_dl`): `abm://` su iOS, `intent://` con ripiego sulla
-    pagina degli store su Android. Vuoto altrove (computer: si mostra il QR)."""
-    if _ua_is_ios():
+    pagina degli store su Android. Vuoto altrove (computer: si mostra il QR).
+    Dentro l'app conta la sua piattaforma (`_catalog_app_platform`), non lo
+    User-Agent: l'iPad si presenta come un Mac."""
+    plat = _catalog_app_platform()
+    if plat == "ios" or (not plat and _ua_is_ios()):
         return _app_scheme_url(https_url)
-    if _ua_is_android():
+    if plat == "android" or _ua_is_android():
         return _android_intent_url(https_url)
     return ""
 

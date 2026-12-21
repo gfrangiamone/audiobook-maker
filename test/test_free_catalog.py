@@ -260,6 +260,41 @@ def test_the_route_uses_abm_deep_links_per_platform(catalog, client, monkeypatch
     assert "User-Agent" in r.headers.get("Vary", "")
 
 
+_IPAD_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+            "(KHTML, like Gecko)")
+
+
+def test_inside_the_app_on_ipad_the_library_button_shows(catalog, client, monkeypatch):
+    # Su iPad la WebView dell'app si presenta come un Mac: senza il parametro
+    # dell'app la pagina mostrerebbe il QR e solo «Scarica M4B».
+    monkeypatch.setattr(audiobook_app, "BASE_URL", "http://localhost:5601")
+    url = "/free-audiobooks/it/storia-di-una-capinera/"
+    page = client.get(url, headers={"User-Agent": _IPAD_UA}).get_data(as_text=True)
+    assert "abm://" not in page
+    r = client.get(url + "?utm_source=app&app_platform=ios", headers={"User-Agent": _IPAD_UA})
+    assert 'href="abm://localhost:5601/s/fc-it-capinera"' in r.get_data(as_text=True)
+    cookie = r.headers.get("Set-Cookie", "")
+    assert "abm_app=ios" in cookie and "Path=/free-audiobooks" in cookie
+    assert "public" not in r.headers.get("Cache-Control", "")
+
+
+def test_the_app_cookie_keeps_the_button_on_later_pages(catalog, client, monkeypatch):
+    # Le pagine aperte dai link del catalogo non hanno piu' il parametro.
+    monkeypatch.setattr(audiobook_app, "BASE_URL", "http://localhost:5601")
+    client.set_cookie("abm_app", "ios", path="/free-audiobooks")
+    r = client.get("/free-audiobooks/it/storia-di-una-capinera/",
+                   headers={"User-Agent": _IPAD_UA})
+    assert 'href="abm://localhost:5601/s/fc-it-capinera"' in r.get_data(as_text=True)
+    assert "abm_app=" not in " ".join(r.headers.getlist("Set-Cookie"))
+
+
+def test_unknown_app_platform_is_ignored(catalog, client):
+    r = client.get("/free-audiobooks/it/storia-di-una-capinera/?app_platform=web",
+                   headers={"User-Agent": _IPAD_UA})
+    assert "abm://" not in r.get_data(as_text=True)
+    assert "abm_app=" not in " ".join(r.headers.getlist("Set-Cookie"))
+
+
 def test_book_page_without_preview_has_no_audio(catalog, client):
     b = _book()
     b["file"] = {k: v for k, v in b["file"].items() if k not in ("preview_url", "preview_s")}
