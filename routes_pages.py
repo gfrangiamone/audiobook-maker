@@ -19,7 +19,7 @@ import os
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
-from flask import Blueprint, current_app, redirect, request, send_file, send_from_directory
+from flask import Blueprint, current_app, jsonify, redirect, request, send_file, send_from_directory
 
 import free_catalog
 import i18n as _i18n
@@ -363,6 +363,18 @@ def free_catalog_book(lang, slug):
     # La pagina cambia col dispositivo (bottone dell'app al posto del QR) e
     # con la lingua scelta (cookie).
     return _catalog_page(page, "User-Agent, Cookie")
+
+
+@bp.route("/api/free-catalog/books")
+def free_catalog_app_index():
+    """Elenco leggero del catalogo per la ricerca dell'app (tutte le lingue);
+    404 a catalogo spento, come le pagine."""
+    items = free_catalog.app_index()
+    if items is None:
+        return jsonify({"error": "off", "error_code": "off"}), 404
+    resp = jsonify({"books": items})
+    resp.headers["Cache-Control"] = f"public, max-age={free_catalog.APP_INDEX_MAX_AGE}"
+    return resp
 
 
 def _app_url_for_device(https_url):

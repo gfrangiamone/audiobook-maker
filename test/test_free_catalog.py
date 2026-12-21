@@ -896,3 +896,39 @@ def test_senza_crediti_niente_riga(catalog):
     page = free_catalog.book_html("it", "storia-di-una-capinera", "https://abm.test",
                                   lambda text: "data:image/png;base64,QR")
     assert "<dt>Crediti</dt>" not in page
+
+
+# --- elenco per la ricerca dell'app -----------------------------------------
+def test_elenco_per_l_app_solo_pubblicati_in_forma_leggera(catalog, client):
+    resp = client.get("/api/free-catalog/books")
+    assert resp.status_code == 200
+    assert "max-age=" in resp.headers["Cache-Control"]
+    assert resp.get_json() == {"books": [{
+        "book_id": "it-capinera", "lang": "it", "title": "Storia di una capinera",
+        "author": "Giovanni Verga", "duration_s": 12600.0, "bytes": 120_000_000,
+        "cover": "https://files.example/covers/it/capinera-thumb.jpg",
+        "page": "/free-audiobooks/it/storia-di-una-capinera/",
+        "share_token": "fc-it-capinera"}]}
+
+
+def test_elenco_per_l_app_senza_miniatura_usa_la_copertina(catalog, client):
+    catalog([_book(cover={"url": "/free-audiobooks/files/covers/it/capinera.jpg"})])
+    book = client.get("/api/free-catalog/books").get_json()["books"][0]
+    assert book["cover"] == "/free-audiobooks/files/covers/it/capinera.jpg"
+
+
+def test_elenco_per_l_app_con_tutte_le_lingue(catalog, client, tmp_path):
+    en = _book(book_id="en-carol", slug="a-christmas-carol", title="A Christmas Carol",
+               author={"name": "Charles Dickens"})
+    (tmp_path / "en.json").write_text(
+        json.dumps({"schema_version": 1, "lang": "en", "books": [en]}), encoding="utf-8")
+    free_catalog.invalidate_cache()
+    books = client.get("/api/free-catalog/books").get_json()["books"]
+    assert {(b["lang"], b["share_token"]) for b in books} == {
+        ("it", "fc-it-capinera"), ("en", "fc-en-carol")}
+
+
+def test_elenco_per_l_app_a_catalogo_spento_e_404(monkeypatch, client):
+    monkeypatch.delenv("ABM_FREE_CATALOG_SOURCE", raising=False)
+    free_catalog.invalidate_cache()
+    assert client.get("/api/free-catalog/books").status_code == 404

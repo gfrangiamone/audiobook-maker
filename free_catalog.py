@@ -60,6 +60,9 @@ NEW_DAYS = 3
 # Cache del redirect di un file verso R2: meno della durata dell'URL firmato
 # (`ABM_S3_PRESIGN_TTL_SEC`, 6 h di default).
 FILE_REDIRECT_MAX_AGE = 3600
+# Cache dell'elenco per la ricerca dell'app (`app_index`): il catalogo
+# cambia di rado e la cache lato server dura gia' `ABM_FREE_CATALOG_TTL_SEC`.
+APP_INDEX_MAX_AGE = 600
 # Chiavi del bucket servibili su /free-audiobooks/files/ (quelle che scrive
 # catalog_cli): nient'altro si firma.
 _FILE_KEY_RE = re.compile(r"^(m4b/[a-z]{2}/[a-z0-9-]+\.m4b|preview/[a-z]{2}/[a-z0-9-]+\.m4a"
@@ -359,6 +362,24 @@ def file_redirect_url(b):
     url = b["file"]["url"]
     key = url[len(FILES_PATH) + 1:] if url.startswith(FILES_PATH + "/") else ""
     return (key and bucket_file_url(key, download_name=file_name(b))) or url
+
+
+def app_index():
+    """Libri pubblicati di tutte le lingue in forma leggera, per la ricerca
+    dell'app mobile (`/api/free-catalog/books`), o None se il catalogo e'
+    spento. L'app filtra in locale e scarica col link di condivisione
+    `/s/<share_token>`; copertina e scheda restano relative al server, come
+    nelle pagine."""
+    items = all_books()
+    if items is None:
+        return None
+    return [{"book_id": b["book_id"], "lang": lang, "title": b["title"],
+             "author": b["author"]["name"],
+             "duration_s": b["file"]["duration_s"], "bytes": b["file"]["bytes"],
+             "cover": b["cover"]["thumb"] or b["cover"]["url"],
+             "page": f"{PATH}/{lang}/{b['slug']}/",
+             "share_token": share_token(b)}
+            for lang, b in items if b["status"] == "published"]
 
 
 def absolute_url(url, base_url):
