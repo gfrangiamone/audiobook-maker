@@ -1112,3 +1112,16 @@ def test_chiudere_il_modal_ferma_il_riascolto():
     assert "querySelectorAll('audio')" in pausa and ".pause()" in pausa
     assert "vcPauseAudio()" in _estrai_funzione(VC, "vcClose")
     assert "vcPauseAudio()" in _estrai_funzione(VC, "vcShow")
+
+
+def test_email_precompilate_con_quella_dell_account():
+    """Chi ha fatto l'accesso trova le due email gia' scritte con quella
+    dell'account, modificabili; i campi gia' riempiti non si toccano."""
+    pre = _estrai_funzione(VC, "vcPrefillAccountEmail")
+    assert "_acctLoggedIn()" in pre and "_acctMe.email" in pre
+    assert "e1.value = me; e2.value = me;" in pre
+    assert ".trim()) return;" in pre
+    p3 = _estrai_funzione(VC, "vcInitPanel3")
+    assert p3.index("vcPrefillAccountEmail(e1, e2)") < p3.rindex("vcCheckEmailTaken()")
+    assert 'id="vcEmail"' in HTML and 'id="vcEmail2"' in HTML
+    assert "readonly" not in HTML[HTML.index('id="vcEmail"') - 80:HTML.index('id="vcEmail2"') + 80]
