@@ -21,7 +21,7 @@ def test_voce_catalogo():
     m = gemini_tts.GEMINI_MODELS["flash38"]
     assert m["id"] == m["id_vertex"] == "gemini-3.8-flash-tts"
     assert m["id_cloudflare"] is None
-    assert m["label"] == "Gemini 3.8 (PREMIUM+)"
+    assert m["label"] == "Gemini 3.8 TTS [PREMIUM+]"
     assert (m["input_usd_per_mtok"], m["output_usd_per_mtok"]) == (1.00, 18.00)
     assert m["backends_allowed"] == ("apikey", "vertex")
     assert m["fallback_backends"] == ("vertex", "apikey")

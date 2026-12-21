@@ -487,7 +487,7 @@ def _generate_voucher_code():
 # copre tutti. Le voci TTS si distinguono per modello: flash31/flash38 sono il
 # model_key della voce Gemini, "speechify" e "voxcpm" il motore, "pocket" il
 # modello «ABM TTS (batch)» (Pocket o VoxCPM in batch), "fish" il modello
-# «ABM TTS (studio)» (Fish, voci di catalogo e campionate). Un
+# «ABM TTS (studio) [PREMIUM+]» (Fish, voci di catalogo e campionate). Un
 # voucher valido per un modello TTS paga anche l'ottimizzazione AI addebitata
 # insieme alla sintesi: il consumo combinato passa il solo servizio TTS.
 # I servizi di VOUCHER_ALWAYS_SERVICES li paga ogni voucher, qualunque elenco

@@ -1184,9 +1184,9 @@ _VOUCHER_SERVICE_LABELS = {
     "voxcpm": "PREMIUM voices, ABM TTS (fast) model",
     "pocket": "PREMIUM voices, ABM TTS (batch) model",
     "flash31": "PREMIUM voices, Gemini 3.1 TTS model",
-    "flash38": "PREMIUM voices, Gemini 3.8 (PREMIUM+) model",
+    "flash38": "PREMIUM voices, Gemini 3.8 TTS [PREMIUM+] model",
     "speechify": "PREMIUM voices, Speechify.AI Simba 3.5 model",
-    "fish": "PREMIUM voices, ABM TTS (studio) model",
+    "fish": "PREMIUM voices, ABM TTS (studio) [PREMIUM+] model",
     "voice_clone": "Voice cloning (your own sampled voice)",
 }
 _VOUCHER_TTS_SERVICES = ("voxcpm", "pocket", "flash31", "flash38", "speechify", "fish")

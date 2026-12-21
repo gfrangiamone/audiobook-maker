@@ -97,7 +97,7 @@ import requests
 
 MODEL_ID = "s3pro"
 # Nome per l'utente: mai il provider (regola dei testi utente).
-MODEL_LABEL = "ABM TTS (studio)"
+MODEL_LABEL = "ABM TTS (studio) [PREMIUM+]"
 SAMPLE_RATE = 44100
 CHANNELS = 1
 VOICE_CORPUS = "gemini-voice-design"

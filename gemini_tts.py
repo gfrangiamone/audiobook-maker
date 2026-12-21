@@ -231,7 +231,7 @@ GEMINI_MODELS = {
         "or_input_usd_per_mtok": None,
         "or_output_usd_per_mtok": None,
         "location_vertex": "global",
-        "label": "Gemini 3.8 (PREMIUM+)",
+        "label": "Gemini 3.8 TTS [PREMIUM+]",
         "env_prefix": "38FLASH",
         # Listino Google 2027 (non quello promozionale 2026), solo per la
         # contabilita' del costo: il prezzo utente e' fisso e non ne dipende.

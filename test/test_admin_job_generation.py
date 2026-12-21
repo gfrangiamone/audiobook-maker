@@ -59,7 +59,7 @@ def test_stima_del_fornitore_per_la_console(monkeypatch):
                     "list_price_eur": 99.0, "audio_seconds_est": 600, "model_label": "Gemini 3.8"}
         return {"chars_total": chars, "bytes_total": chars * 2, "cost_usd": 0.0,
                 "user_price_eur": 50.0, "list_price_eur": 50.0,
-                "model_label": "ABM TTS (studio)"}
+                "model_label": "ABM TTS (studio) [PREMIUM+]"}
 
     monkeypatch.setattr(tts_engines, "estimate", fake_estimate)
     monkeypatch.setattr(routes_admin_jobs.pricing_common, "usd_eur_rate", lambda: 0.9)
