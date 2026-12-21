@@ -330,6 +330,9 @@ def _detect_repeated_headers_footers(doc: fitz.Document,
     return repeated
 
 
+_OUTLINE_NOTE_MARK_RE = re.compile(r"(?:(?<=\s)|^)\*+(?=\s|$)")
+
+
 def _get_pdf_outline(doc: fitz.Document) -> list:
     """Estrae l'outline (bookmarks/segnalibri) dal PDF.
 
@@ -339,7 +342,9 @@ def _get_pdf_outline(doc: fitz.Document) -> list:
     try:
         toc = doc.get_toc(simple=True)  # [(level, title, page), ...]
         for level, title, page in toc:
-            title = title.strip()
+            # Spazi doppi dagli a-capo del titolo e asterischi di nota
+            # ("Capitolo 1 * L'Odissea") non vanno nel nome del capitolo.
+            title = " ".join(_OUTLINE_NOTE_MARK_RE.sub(" ", title).split())
             if title and page >= 1:
                 outline.append((level, title, page - 1))  # 0-based
     except Exception:
@@ -715,20 +720,15 @@ def _detect_chapters_from_outline(doc: fitz.Document, outline: list,
     if not outline:
         return []
 
-    # Usa solo il primo livello (o i primi due se pochi al primo)
-    min_level = min(lvl for lvl, _, _ in outline)
-    # Filtra: prendi livello min e (se < 5 entry) anche min+1
-    top_entries = [(t, p) for lvl, t, p in outline if lvl == min_level]
-    if len(top_entries) < 3:
-        top_entries = [(t, p) for lvl, t, p in outline if lvl <= min_level + 1]
-
+    top_entries = _outline_chapter_entries(outline)
     if not top_entries:
         return []
 
     chapters = []
     total_pages = len(doc)
+    part_carry = None  # (titolo, testo) della pagina-titolo di una parte
 
-    for i, (title, start_page) in enumerate(top_entries):
+    for i, (title, start_page, is_part) in enumerate(top_entries):
         # Fine capitolo = inizio del prossimo (o fine documento)
         end_page = top_entries[i + 1][1] if i + 1 < len(top_entries) else total_pages
 
@@ -741,10 +741,87 @@ def _detect_chapters_from_outline(doc: fitz.Document, outline: list,
                 chapter_text_parts.append(page_text)
 
         chapter_text = "\n\n".join(chapter_text_parts)
+        if is_part and _is_too_short(chapter_text):
+            # Pagina-titolo della parte ("Parte I / Premesse"): apre il primo
+            # capitolo della parte, che ne eredita il nome nel titolo.
+            part_carry = (title, chapter_text)
+            continue
+        if part_carry:
+            title = f"{part_carry[0]} – {title}"
+            chapter_text = _join_sections(part_carry[1], chapter_text)
+            part_carry = None
         if chapter_text.strip():
             chapters.append((title, chapter_text))
 
     return chapters
+
+
+# Voce dell'outline che raggruppa capitoli: "Parte I", "Part Two", "Libro
+# primo", "Prima parte", "Première partie", "Erster Teil". Ticket 21/12/2026
+# ("Potere e Responsabilita'"): outline Parte > Capitolo > paragrafo, il
+# parser prendeva solo il primo livello e il libro usciva in 3 capitoli.
+_OUTLINE_PART_ORDINALS = (
+    r"prima|seconda|terza|quarta|quinta|sesta|settima|ottava|nona|decima"
+    r"|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth"
+    r"|premi[eè]re|deuxi[eè]me|seconde|troisi[eè]me|quatri[eè]me|cinqui[eè]me"
+    r"|primera|segunda|tercera|cuarta|quinta|primeira|terceira|quarta"
+    r"|erste[rs]?|zweite[rs]?|dritte[rs]?|vierte[rs]?|f[üu]nfte[rs]?"
+)
+_OUTLINE_PART_RE = re.compile(
+    rf"^\s*(?:(?:{_OUTLINE_PART_ORDINALS})\s+)?"
+    r"(?:parte|part|partie|teil|libro|book|livre|buch|livro|tomo|volume)\b",
+    re.IGNORECASE,
+)
+_OUTLINE_MAX_DEPTH = 3  # parti dentro parti (Libro > Parte > Capitolo)
+
+
+def _outline_is_part(title: str) -> bool:
+    return bool(_OUTLINE_PART_RE.match(title or "")) and len(title) <= 120
+
+
+def _outline_chapter_entries(outline: list) -> list:
+    """Voci dell'outline da usare come capitoli: (titolo, pagina, e' parte).
+
+    Di base il livello piu' alto (i primi due se il primo ha meno di 3 voci).
+    Una voce che e' una parte ("Parte I") e ha figli lascia il posto ai figli,
+    fino a `_OUTLINE_MAX_DEPTH` livelli: la parte resta in lista, segnata, per
+    la sua pagina titolo o introduzione. Le voci senza figli (Premessa,
+    Indice) e quelle che non sono parti (i capitoli coi loro paragrafi)
+    restano come sono.
+    """
+    min_level = min(lvl for lvl, _, _ in outline)
+    roots = [i for i, e in enumerate(outline) if e[0] == min_level]
+    if len(roots) < 3:
+        roots = [i for i, e in enumerate(outline) if e[0] <= min_level + 1]
+    root_set = set(roots)
+
+    def children(i):
+        lvl = outline[i][0]
+        j = i + 1
+        desc = []
+        while j < len(outline) and outline[j][0] > lvl:
+            desc.append(j)
+            j += 1
+        if not desc:
+            return []
+        top = min(outline[k][0] for k in desc)
+        return [k for k in desc if outline[k][0] == top]
+
+    entries = []
+
+    def add(i, depth):
+        _lvl, title, page = outline[i]
+        kids = [k for k in children(i) if k not in root_set]
+        if kids and depth < _OUTLINE_MAX_DEPTH and _outline_is_part(title):
+            entries.append((title, page, True))
+            for k in kids:
+                add(k, depth + 1)
+        else:
+            entries.append((title, page, False))
+
+    for i in roots:
+        add(i, 0)
+    return entries
 
 
 def _span_is_bold(span: dict) -> bool:
