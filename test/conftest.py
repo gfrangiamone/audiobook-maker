@@ -181,6 +181,13 @@ def _no_free_intro(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_book_outro(monkeypatch):
+    """Nessuna frase di chiusura: aggiungerebbe blocchi ai piani finti dei
+    test di generazione. test_book_outro.py la riaccende."""
+    monkeypatch.setenv("ABM_BOOK_OUTRO_ENABLE", "0")
+
+
+@pytest.fixture(autouse=True)
 def _no_gemini_silence_check(monkeypatch):
     """I trasporti finti rispondono con PCM di zeri: muto per definizione.
     Lo scarto dell'audio muto e' spento qui e riacceso da chi lo prova

@@ -176,6 +176,7 @@ import push_service
 import metrics_store
 import free_quota
 import free_tts_quota
+import book_outro
 import free_intro
 import abuse_watch
 import output_reuse
@@ -1758,6 +1759,9 @@ def _build_job_descriptor(job, phase):
         # Abbonamento alla richiesta: il recovery non ha la sessione per
         # rileggerlo, e un abbonato non riceve l'inserto gratuito.
         free_intro.SUBSCRIBER_KEY: bool(job.get(free_intro.SUBSCRIBER_KEY)),
+        # Capitoli del libro intero (frase di chiusura): il recovery rilegge
+        # anche .abm che contengono solo i capitoli scelti.
+        **dict(zip((book_outro.TOTAL_KEY, book_outro.LAST_KEY), book_outro.book_shape(job))),
         # Passo VoxCPM congelato al primo avvio (velocita' della voce
         # campionata): il recovery non deve rileggere quella corrente.
         "voxcpm_voice_pace": job.get("voxcpm_voice_pace"),

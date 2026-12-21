@@ -21,6 +21,7 @@ import time
 
 import activity_log
 import email_service
+import book_outro
 import free_intro
 import free_quota
 import free_tts_quota
@@ -401,6 +402,20 @@ def interrupted_by_restart(job_id, client_id):
     return {"quota_restored": bool(rec.get("quota_refunded_chars"))}
 
 
+def _book_shape_for_job(rec, full_info, from_abm):
+    """Chiavi `book_outro.TOTAL_KEY`/`LAST_KEY` del job ricostruito. Dal
+    descrittore; se manca (descrittori prima del v3.239.0), dal file
+    ri-parsato solo se e' quello caricato: un .abm puo' avere i soli capitoli
+    scelti. Altrimenti ignote, cioe' niente frase di chiusura."""
+    if book_outro.TOTAL_KEY in rec:
+        total, last = rec.get(book_outro.TOTAL_KEY), rec.get(book_outro.LAST_KEY)
+    elif from_abm:
+        total, last = 0, None
+    else:
+        total, last = book_outro.book_shape({"info": full_info})
+    return {book_outro.TOTAL_KEY: total, book_outro.LAST_KEY: last}
+
+
 def _reenqueue_orphan(job_id, rec):
     """Ricostruisce il job dal descrittore e rilancia il thread appropriato.
     Riusa l'.abm ottimizzato se presente (salta l'LLM)."""
@@ -461,6 +476,7 @@ def _reenqueue_orphan(job_id, rec):
         else:
             _orphan_reject(job_id, rec, str(e))
         return False
+    _full_info = info
     if _gate is not None:
         info = _gate["info"]
     job = {
@@ -490,6 +506,11 @@ def _reenqueue_orphan(job_id, rec):
         # Senza questa riga un job Speechify recuperato ripartiva in tono neutro.
         "speechify_emotion": rec.get("speechify_emotion", ""),
         free_intro.SUBSCRIBER_KEY: bool(rec.get(free_intro.SUBSCRIBER_KEY)),
+        # `info` qui sotto e' gia' la selezione: la frase di chiusura deve
+        # sapere quanti capitoli ha il libro intero. Dal descrittore; se manca,
+        # dal file ri-parsato solo se e' il caricato (un .abm puo' avere i soli
+        # capitoli scelti); altrimenti 0, cioe' niente frase.
+        **_book_shape_for_job(rec, _full_info, use_abm or bool(adopted_path)),
         "voxcpm_voice_pace": rec.get("voxcpm_voice_pace"),
         # Il batch gia' creato si riprende, non si ripaga; il libro ancora in
         # coda di ammissione ci torna al suo posto.
