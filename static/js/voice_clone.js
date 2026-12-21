@@ -231,7 +231,7 @@
       got = (r10 / 10).toFixed(1);
     }
     var rep = {got: got,
-               min: Math.round(Number(cfg.min_sec) || 18),
+               min: Math.round(Number(cfg.min_sec) || 17),
                max: Math.round(Number(cfg.max_sec) || 26)};
     var msg = keys.map(function (k) { return tt(k, rep); }).join(' ');
     var heard = (d && d.heard || '').trim();

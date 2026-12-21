@@ -40,7 +40,7 @@ def _parlato(seconds=21.0, burst=0.45, pause=0.15, level_db=-20.0,
 def test_parlato_pulito_passa():
     mt = vca.apply_gate(vca.measure(_parlato(), SR), SR)
     assert mt.reasons == [], mt
-    assert 18.0 <= mt.duration <= 26.0
+    assert 17.0 <= mt.duration <= 26.0
     assert mt.snr_db >= 22.0 and mt.clarity >= 36.0
     assert 0.55 <= mt.speech_ratio <= 0.98
     assert mt.bandwidth_hz >= vca.Gate().min_bandwidth_ratio * SR / 2
@@ -50,6 +50,19 @@ def test_parlato_pulito_passa():
 def test_troppo_breve():
     mt = vca.apply_gate(vca.measure(_parlato(seconds=6.0), SR), SR)
     assert mt.reasons[0] == "vc_gate_short"
+
+
+def test_minimo_17_secondi():
+    """Ticket del 21/12/2026: lettura perfetta da 17,6 s di parlato scartata
+    contro il vecchio minimo di 18. Il minimo di default e' 17."""
+    from types import SimpleNamespace
+    ok = dict(snr_db=40.0, clarity=40.0, speech_ratio=0.8, longest_gap=0.5,
+              bandwidth_hz=10000.0, clip_runs=0)
+    assert vca.Gate().min_sec == 17.0 and vca.gate_from_env().min_sec == 17.0
+    mt = vca.apply_gate(SimpleNamespace(duration=17.6, **ok), SR, vca.Gate())
+    assert mt.reasons == []
+    mt = vca.apply_gate(SimpleNamespace(duration=16.9, **ok), SR, vca.Gate())
+    assert mt.reasons == ["vc_gate_short"]
 
 
 def test_troppo_lunga():

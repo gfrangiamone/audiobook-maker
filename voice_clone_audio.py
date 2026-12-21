@@ -232,7 +232,7 @@ class Gate:
     la vecchia finestra 12-20 s ogni lettura a voce distesa veniva scartata
     come «troppo lunga». Cambiando le frasi va ricontrollata anche questa.
     """
-    min_sec: float = 18.0
+    min_sec: float = 17.0
     max_sec: float = 26.0
     min_snr_db: float = 22.0
     min_clarity: float = 36.0
@@ -260,7 +260,7 @@ class Gate:
 
 
 def gate_from_env():
-    return Gate(min_sec=_env_float("ABM_VOICE_CLONE_MIN_SEC", 18.0),
+    return Gate(min_sec=_env_float("ABM_VOICE_CLONE_MIN_SEC", 17.0),
                 max_sec=_env_float("ABM_VOICE_CLONE_MAX_SEC", 26.0),
                 min_bandwidth_ratio=_env_float("ABM_VOICE_CLONE_MIN_BAND_RATIO", 0.60),
                 max_gap=_env_float("ABM_VOICE_CLONE_MAX_GAP", 1.8))
