@@ -18,10 +18,18 @@ def test_sezione_voci_campionate_it_en():
     assert "Sampled voices" in en and "sampled voice" in en.lower()
     for h in (it, en):
         assert "voice_code" not in h
-    for kw in ("15", "email", "codice"):
+    for kw in ("20", "email", "codice"):
         assert kw in it
-    for kw in ("15", "email", "code"):
+    for kw in ("20", "email", "code"):
         assert kw in en
+
+
+def test_studio_e_voci_campionate_in_informativa():
+    """Con il modello studio il campione parte verso il fornitore a ogni
+    sintesi (ABM_FISH_CLONES): l'informativa lo dice e il fornitore e' in §5."""
+    assert "Fish Audio" in _html("it") and "Fish Audio" in _html("en")
+    assert "con il modello studio il campione viene trasmesso" in _html("it")
+    assert "with the studio model the sample is transmitted" in _html("en")
 
 
 def test_tabella_fornitori_cita_runpod():
@@ -41,8 +49,8 @@ def test_numerazione_sezioni_coerente():
 
 def test_data_aggiornata():
     assert privacy_content._LAST_UPDATED["it"].endswith("2026")
-    assert "settembre" in privacy_content._LAST_UPDATED["it"]
-    assert "September" in privacy_content._LAST_UPDATED["en"]
+    assert "dicembre" in privacy_content._LAST_UPDATED["it"]
+    assert "December" in privacy_content._LAST_UPDATED["en"]
 
 
 def test_riassunto_seo_in_tutte_le_lingue():
