@@ -441,6 +441,28 @@ def _job_id_for(job):
     return None
 
 
+def _refund_quota_unclaimed_recovery(job_id, job):
+    """Job heartbeat ripreso dal recovery dopo un riavvio e annullato prima che
+    la sua pagina si ricollegasse (marker `pending_jobs.HB_AWAIT_CLIENT`
+    ancora su): non sappiamo se l'utente se n'era andato o se il riavvio gli
+    ha fatto perdere il filo, quindi la quota caratteri torna al client.
+    Ritorna i caratteri stornati."""
+    if not job.pop(pending_jobs.HB_AWAIT_CLIENT, None):
+        return 0
+    ref = job.pop("_free_tts_quota_ref", None)
+    if not ref:
+        return 0
+    try:
+        n = free_tts_quota.refund(ref[0], ref[1], email=ref[2] if len(ref) > 2 else "")
+        if n:
+            print(f"[{job_id}] free TTS quota refunded: -{n:,} chars "
+                  f"(recovered after restart, page never came back)", flush=True)
+        return n
+    except Exception as e:  # noqa: BLE001
+        print(f"[{job_id}] free_tts_quota refund failed (non-fatal): {e}", flush=True)
+        return 0
+
+
 def _set_job_status(job, status):
     """Thread-safe job status update.
 
@@ -8849,6 +8871,7 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
                 job, "error" if job.get("server_interrupted") else "cancelled")
             _cancel_cleanup_workdir(job, job_id, work_dir, partial_audio_delivered)
 
+        _refund_quota_unclaimed_recovery(job_id, job)
         print(f"[{job_id}] Generation cancelled, resources freed"
               f"{' (stale)' if not still_current else ''}.")
         _log_activity(job_id, job.get("original_filename", ""), "CANCEL",

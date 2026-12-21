@@ -1460,6 +1460,9 @@ def _check_job_owner(job_id, recovering_ok=False):
             if _admin_auth_ok(_admin_auth_from_request()):
                 return job, None, 0
             return None, jsonify({"error": "Forbidden"}), 403
+        # Il proprietario e' tornato dopo il riavvio che ha ripreso il job
+        # heartbeat: da qui un heartbeat perso e' di nuovo affar suo.
+        job.pop(recovery.HB_AWAIT_CLIENT, None)
     else:
         # Legacy job senza client_id (creato prima dell'enforcement). Lascia
         # passare per compat ma logga warning: l'admin puo' monitorare e
@@ -9218,6 +9221,9 @@ if __name__ == "__main__":
     print(f"  Debug mode: {DEBUG} "
           f"({'env ABM_DEBUG' if 'ABM_DEBUG' in os.environ else 'default off'})")
     print(f"{'='*50}\n")
-    # Deploy e reboot (SIGTERM) non contano come tentativi del recovery.
-    pending_jobs.install_clean_shutdown_hook()
+    # Deploy e reboot (SIGTERM) non contano come tentativi del recovery; i
+    # job gratuiti seguiti da una pagina (heartbeat) vengono parcheggiati per
+    # ripartire al boot invece di morire col processo (21/12/2026).
+    pending_jobs.install_clean_shutdown_hook(
+        before=lambda: recovery.park_heartbeat_jobs(_build_job_descriptor))
     app.run(host="127.0.0.1", port=PORT, debug=DEBUG)
