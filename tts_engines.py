@@ -14,6 +14,7 @@ visti anche da qui, e un motore senza credenziali non blocca l'import.
 Edge non e' nel registro: `engine_for_voice` risponde "edge" e i chiamanti
 tengono i loro default (MP3, 2000 caratteri, 24 kHz).
 """
+import contextlib
 import importlib
 from dataclasses import dataclass
 
@@ -91,12 +92,16 @@ class Engine:
     # l'eccezione "non disponibile" invece di fermare il libro a meta'.
     preflight: bool = False
     # Modulo di ripiego dei blocchi di un libro (Fish: `fish_emergency`), con
-    # `covers(voice)` e `synthesize`. Mai per le anteprime.
+    # `covers(voice)`, `book(voice)` e `synthesize`. Mai per le anteprime.
     rescue: str = ""
 
     def rescue_covers(self, voice):
         """True se un ripiego puo' leggere la voce adesso."""
         return bool(self.rescue) and importlib.import_module(self.rescue).covers(voice)
+
+    def rescue_book(self, voice):
+        """Contesto della pre-sintesi di un libro, per il ripiego del motore."""
+        return importlib.import_module(self.rescue).book(voice) if self.rescue else contextlib.nullcontext()
 
     def book_synthesize(self, *a, **kw):
         """`synthesize` dei blocchi di un libro: del ripiego se il motore ne ha

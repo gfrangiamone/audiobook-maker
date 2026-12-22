@@ -9,34 +9,40 @@ Si accende con `drama3` in `ABM_FISH_DIRECT_MODEL` (produzione:
   poi resta com'e' oggi (un secondo di silenzio in `failed_chunks`).
 Dichiarato il guasto, per `HOLD_S` i blocchi vanno dritti al pod; poi il primo
 riprova i canali Fish. I blocchi gia' letti restano.
+Con `drama3` da solo nella variabile (collaudo) i canali Fish non si provano:
+ogni blocco va dritto al pod (`fish_tts.emergency_only`).
 
 Un blocco (fino a 3000 caratteri) si divide in pezzi da 700 fra una frase e
 l'altra e si ricompone. Se non ce la fa nemmeno Drama 3, FishUnavailable: il
 libro fallisce col rimborso, mai un buco.
 
 Le anteprime non passano mai da qui: chiamano `fish_tts.synthesize`, coi modelli
-di `ABM_FISH_PREVIEW_MODEL`. Le voci campionate degli utenti sono escluse.
+di `ABM_FISH_PREVIEW_MODEL`. Le voci campionate degli utenti sono escluse, a
+meno di `ABM_FISH_EMERGENCY_CLONES`: il loro campione resta sul disco del pod
+finche' il pod non si elimina.
 
 Licenza: quella di Drama 3 (III(c)) vieta il servizio TTS per terzi, senza
 eccezioni per l'emergenza. L'uso e' una scelta dell'utente del 22/12/2026, a
 suo rischio; per questo e' spento finche' non lo si scrive nella catena.
 """
 import concurrent.futures
+import contextlib
 import os
 import threading
 import time
 
 import drama3_pod
 import fish_tts
+import retry_util
 from tts_split import split_text_into_chunks
 from voice_utils import is_cloned_voice, is_fish_voice, rate_speed_factor
 
 FAILS_TO_DECLARE = 3
 HOLD_S = 1800
-# Costo per milione di caratteri a GPU piena (misura del 18/12/2026), per
-# l'audit del libro. Avvio e attesa del pod stanno nell'audit dei pod.
-COST_USD_PER_MCHAR = 1.24
 _PIECES_AT_ONCE = 8
+# Campione di una voce campionata non raggiungibile su R2: prove e attesa.
+_SAMPLE_TRIES = 4
+_SAMPLE_WAIT_S = 15
 
 _lock = threading.Lock()
 _state = {"until": 0.0, "fails": 0}
@@ -44,9 +50,17 @@ _state = {"until": 0.0, "fails": 0}
 
 def covers(voice_id):
     """True se adesso il ripiego puo' leggere la voce: acceso, configurato,
-    dentro il tetto di spesa, voce del catalogo S3 Pro."""
-    return (fish_tts.emergency_enabled() and is_fish_voice(voice_id) and not is_cloned_voice(voice_id)
+    dentro il tetto di spesa, voce del catalogo S3 Pro o, con
+    `ABM_FISH_EMERGENCY_CLONES`, voce campionata."""
+    return (fish_tts.emergency_enabled() and is_fish_voice(voice_id)
+            and (not is_cloned_voice(voice_id) or fish_tts.emergency_clones_enabled())
             and not fish_tts.is_drama3_voice(voice_id) and not drama3_pod.MANAGER.refusal())
+
+
+def book(voice_id):
+    """Contesto di un libro in lettura: se il ripiego puo' servirgli, il pod
+    sa che qualcuno lo sta usando (`PodManager.book`)."""
+    return drama3_pod.MANAGER.book() if covers(voice_id) else contextlib.nullcontext()
 
 
 def preview_failure(voice_id, exc):
@@ -63,6 +77,8 @@ def start(notify=None):
         problem = drama3_pod.config_problem()
         if problem:
             print(f"[fish-emergency] drama3 nella catena ma non utilizzabile: {problem}", flush=True)
+        elif fish_tts.emergency_only():
+            print("[fish-emergency] solo drama3 nella catena: ogni libro dello studio va sul pod", flush=True)
         drama3_pod.MANAGER.start()
 
 
@@ -111,7 +127,7 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", cancelled=
         return fish_tts.synthesize(text, voice_id, output_path, emotion=emotion, rate=rate)
     spent = {}
     for last in (False, True):
-        if _down():
+        if fish_tts.emergency_only() or _down():
             break
         try:
             res = fish_tts.synthesize(text, voice_id, output_path, emotion=emotion, rate=rate, bail=_down)
@@ -132,10 +148,26 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", cancelled=
     return _read_on_pod(text, voice_id, output_path, rate, cancelled, spent)
 
 
-def _pieces(text, rate):
+def _voice_speed(voice_id, sleep):
+    """Velocita' propria della voce (quella campionata ha la sua). Il campione
+    fuori portata su R2 si riprova; se non torna, o la voce non c'e' piu',
+    FishUnavailable: il libro si ferma, mai un buco."""
+    try:
+        rec = retry_util.retry_call(lambda _a: fish_tts.voice_record(voice_id), attempts=_SAMPLE_TRIES,
+                                    wait=_SAMPLE_WAIT_S, sleep=sleep,
+                                    is_retryable=lambda e: not isinstance(e, (ValueError, fish_tts.FishUnavailable)))
+    except fish_tts.FishUnavailable:
+        raise
+    except Exception as e:
+        raise fish_tts.FishVoiceUnavailable(f"voice sample not available: {e}") from e
+    return float(rec.get("speed") or 1.0)
+
+
+def _pieces(text, rate, voice_speed=1.0):
     """Pezzi entro il tetto d'audio del server: 700 byte, non caratteri (un
-    ideogramma dura circa tre lettere), meno se la lettura e' rallentata."""
-    cap = int(fish_tts.DRAMA3_CHUNK_CHARS * min(1.0, rate_speed_factor(rate)))
+    ideogramma dura circa tre lettere), meno se la lettura e' rallentata dal
+    libro o dal proprietario della voce."""
+    cap = int(fish_tts.DRAMA3_CHUNK_CHARS * min(1.0, max(0.5, rate_speed_factor(rate) * voice_speed)))
     return [p for p in split_text_into_chunks(fish_tts.prepare_text(text), max_chars=cap, max_bytes=cap)
             if p.strip()]
 
@@ -151,8 +183,9 @@ def _read_on_pod(text, voice_id, output_path, rate, cancelled, spent):
         return fish_tts.synthesize(piece, voice_id, f"{output_path}.d{i}", rate=rate, sleep=_sleep,
                                    drama_post=drama3_pod.MANAGER.post)
 
-    pieces = _pieces(text, rate)
+    pieces = []
     try:
+        pieces = _pieces(text, rate, _voice_speed(voice_id, _sleep))
         with concurrent.futures.ThreadPoolExecutor(max_workers=_PIECES_AT_ONCE) as ex:
             results = list(ex.map(_one, enumerate(pieces)))
         written = 0
@@ -177,6 +210,6 @@ def _read_on_pod(text, voice_id, output_path, rate, cancelled, spent):
         _add_usage(spent, r["usage"])
     row = spent.get(fish_tts.DRAMA3_MODEL_ID)
     if row:
-        row["cost_usd"] = round(row["chars"] * COST_USD_PER_MCHAR / 1e6, 9)
+        row["cost_usd"] = round(row["chars"] * fish_tts.DRAMA3_COST_USD_PER_MCHAR / 1e6, 9)
     return {**results[0], "bytes_written": written, "billable_chars": len(fish_tts.prepare_text(text)),
             "usage": spent}

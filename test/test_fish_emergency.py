@@ -1,6 +1,7 @@
 """Ripiego d'emergenza dello studio: catena dei modelli di libri e anteprime,
 quando i blocchi passano al pod Drama 3, e vita del pod (`drama3_pod`)."""
 import base64
+import contextlib
 import io
 import pathlib
 import types
@@ -58,7 +59,7 @@ def boot_dir(tmp_path):
 def env(monkeypatch, tmp_path, boot_dir):
     """Produzione finta: API diretta coi due modelli e drama3 dietro."""
     for name in ("ABM_FISH_FREE_ONLY", "ABM_FISH_NO_GAPS", "ABM_FISH_SELFHOSTED_URL", "ABM_FISH_PREVIEW_MODEL",
-                 "ABM_FISH_EMERGENCY_MAX_USD_DAY", "ABM_FISH_PREVIEW_TIMEOUT_S", "ABM_FISH_ATTEMPTS"):
+                 "ABM_FISH_EMERGENCY_MAX_USD_DAY", "ABM_FISH_EMERGENCY_IDLE_S", "ABM_FISH_PREVIEW_TIMEOUT_S", "ABM_FISH_ATTEMPTS"):
         monkeypatch.delenv(name, raising=False)
     for name, value in {"ABM_FISH_BACKEND": "fish", "ABM_FISH_API_KEY": "sk-fish", "ABM_FISH_DIRECT_MODEL": CHAIN,
                         "ABM_FISH_FREE_UNTIL": "never", "ABM_S3PRO_ENABLE": "1",
@@ -76,9 +77,22 @@ def env(monkeypatch, tmp_path, boot_dir):
 
     def _post(body, timeout):
         manager.bodies.append(body)
+        manager.open_books.append(manager.books)
         return manager.answer(body)
 
     manager.post = _post
+    manager.open_books = []                                      # libri aperti durante ogni lettura
+    manager.books = 0
+
+    @contextlib.contextmanager
+    def _book():
+        manager.books += 1
+        try:
+            yield
+        finally:
+            manager.books -= 1
+
+    manager.book = _book
     monkeypatch.setattr(drama3_pod, "MANAGER", manager)
     fish_tts._reset_for_test()
     fish_emergency._reset_for_test()
@@ -224,6 +238,7 @@ def test_book_starts_even_with_every_channel_down(env, fish_api, tmp_path):
     job, out = _presynth(tmp_path)
     assert [r["model"] for r in out.values()] == ["drama3", "drama3"] and not fish_api.models
     assert set(job["fish_actual"]["by_model"]) == {"drama3"}
+    assert set(env.open_books) == {1} and env.books == 0         # il pod sa quando il libro e' finito
 
 
 def test_cancel_stops_the_wait_for_the_pod(env, fish_api, tmp_path):
@@ -231,6 +246,127 @@ def test_cancel_stops_the_wait_for_the_pod(env, fish_api, tmp_path):
     env.answer = lambda body: _Resp(503, text="pod in avvio")
     with pytest.raises(ge._CancelledError):
         _presynth(tmp_path, cancelled=lambda: bool(env.bodies))
+    assert env.books == 0
+
+
+@pytest.fixture
+def only(env, monkeypatch):
+    """Collaudo: libri solo sul pod, anteprime sulla chiave Fish vera."""
+    monkeypatch.setenv("ABM_FISH_DIRECT_MODEL", "drama3")
+    monkeypatch.setenv("ABM_FISH_PREVIEW_MODEL", "s3-pro-free,s3-pro")
+    return env
+
+
+def test_drama3_alone_sends_books_to_the_pod_at_once(only, fish_api, tmp_path):
+    fish_api.answer = lambda m: None                             # Fish funziona: non si usa lo stesso
+    assert fish_tts.is_offered() and fish_tts.get_voices()
+    job, out = _presynth(tmp_path)
+    assert [r["model"] for r in out.values()] == ["drama3", "drama3"]
+    assert not fish_api.models and not fish_emergency._down()
+    assert not fish_tts.is_free_channel() and fish_tts.cost_usd_per_mchar() == 1.24
+
+
+def test_drama3_alone_keeps_the_previews_on_fish(only, fish_api, tmp_path, monkeypatch):
+    fish_api.answer = lambda m: _err() if m == "s3-pro-free" else None
+    assert _preview(tmp_path)["model"] == "s3-pro"
+    assert fish_api.models == ["s3-pro-free", "s3-pro"] and not only.bodies
+    monkeypatch.delenv("ABM_FISH_PREVIEW_MODEL")                 # senza modelli suoi non c'e' anteprima
+    with pytest.raises(fish_tts.FishUnavailable) as ei:
+        _preview(tmp_path)
+    assert fish_emergency.preview_failure(VOICE, ei.value)[0]["code"] == "preview_unavailable"
+    assert not only.bodies
+
+
+def test_drama3_alone_ignores_openrouter_for_books(only, fish_api, tmp_path, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_BACKEND", "openrouter,fish")
+    monkeypatch.setenv("ABM_OPENROUTER_API_KEY", "k")
+    assert _chunk(tmp_path)[0]["model"] == "drama3" and not fish_api.models
+
+
+def test_drama3_alone_hides_what_the_pod_cannot_read(only, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_CLONES", "1")
+    assert not fish_tts.is_available("fish:mine:abc") and not fish_tts.clones_offered()
+    only.why = "tetto di spesa del giorno raggiunto"
+    assert not fish_tts.is_offered() and not fish_tts.get_voices()
+    only.why = ""
+    monkeypatch.setenv("ABM_FISH_FREE_ONLY", "1")                # catalogo: il pod non c'entra
+    assert not fish_tts.emergency_only() and not fish_tts.is_offered()
+
+
+# --- voci campionate -----------------------------------------------------------------
+
+MINE = "fish:mine:" + "a" * 32
+
+
+@pytest.fixture
+def clones(env, monkeypatch, tmp_path):
+    """Voce campionata lenta (0,5), con l'interruttore del pod acceso."""
+    monkeypatch.setenv("ABM_FISH_CLONES", "1")
+    monkeypatch.setenv("ABM_FISH_EMERGENCY_CLONES", "1")
+    env.record = lambda: {"id": MINE, "name": "user-voice", "lang": "it", "locale": "it-IT", "clone": True,
+                          "wav_path": str(tmp_path / "s.wav"), "transcript": "Frase guidata.", "speed": 0.5}
+    monkeypatch.setattr(fish_tts, "_clone_record", lambda v: env.record())
+    # A meta' velocita' l'audio dura il doppio.
+    env.answer = lambda body: _Resp(200, _wav(len(body["input"]) / 14 / body["speed"]))
+    return env
+
+
+def _clone_chunk(tmp_path, text="Una frase."):
+    return premium_chunk.generate_chunk_pcm_fish(text, MINE, str(tmp_path / "m.pcm"))
+
+
+def test_clones_need_both_switches(env, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_EMERGENCY_CLONES", "1")
+    assert not fish_emergency.covers(MINE)
+    monkeypatch.setenv("ABM_FISH_CLONES", "1")
+    assert fish_emergency.covers(MINE)
+    monkeypatch.setenv("ABM_FISH_DIRECT_MODEL", "drama3")
+    assert fish_tts.is_available(MINE) and fish_tts.clones_offered()
+    monkeypatch.delenv("ABM_FISH_EMERGENCY_CLONES")              # default: esclusa, le altre voci no
+    assert not fish_emergency.covers(MINE) and fish_emergency.covers(VOICE)
+    assert not fish_tts.is_available(MINE) and not fish_tts.clones_offered()
+
+
+def test_excluded_clone_never_leaves_for_the_pod(clones, fish_api, tmp_path, monkeypatch):
+    monkeypatch.delenv("ABM_FISH_EMERGENCY_CLONES")
+    fish_api.answer = lambda m: _err(402, "backend_down")
+    with pytest.raises(fish_tts.FishUnavailable):
+        _clone_chunk(tmp_path)
+    assert not clones.bodies
+
+
+def test_clone_is_read_on_the_pod_with_its_sample_and_speed(clones, fish_api, tmp_path):
+    fish_api.answer = lambda m: _err(402, "backend_down")
+    res = _clone_chunk(tmp_path, "Una frase breve. " * 100)
+    assert res["model"] == "drama3" and res["voice_name"] == "user-voice"
+    assert all(b["speed"] == 0.5 and b["references"][0]["text"] == "Frase guidata." for b in clones.bodies)
+    assert max(len(b["input"]) for b in clones.bodies) <= 350    # voce lenta: pezzi piu' corti
+    assert "a" * 32 not in str(clones.bodies)                    # il token resta qui
+
+
+def test_unreachable_clone_sample_is_retried_then_stops_the_book(clones, fish_api, tmp_path, monkeypatch):
+    import voice_clone
+    monkeypatch.setenv("ABM_FISH_DIRECT_MODEL", "drama3")
+    good, tries = clones.record, []
+
+    def _flaky():
+        tries.append(1)
+        if len(tries) < 3:
+            raise voice_clone.SampleUnavailable("R2")
+        return good()
+
+    clones.record = _flaky
+    assert _clone_chunk(tmp_path)["model"] == "drama3"
+
+    def _gone():
+        tries.append(1)
+        raise voice_clone.SampleUnavailable("R2")
+
+    clones.record = _gone
+    tries.clear()
+    with pytest.raises(fish_tts.FishUnavailable):
+        _clone_chunk(tmp_path)
+    assert len(tries) == 4
 
 
 # --- anteprima -----------------------------------------------------------------------
@@ -374,13 +510,40 @@ def test_pod_lifecycle_read_idle_close_and_cost(pods):
     url, sent, headers = pods.http.posts[0]
     assert url.endswith("/v1/audio/speech") and sent["references"][0]["audio_path"].startswith("/refs/")
     assert headers["Authorization"] == f"Bearer {pods.pod['token']}"
-    pods.go(299)
+    pods.go(59)
     assert pods.pod
-    pods.go(2)
+    pods.go(1)
     assert pods.pod is None and not pods.api.pods
     event, data = pods.events[-1]
     assert event == "closed" and data["calls"] == 3
-    assert data["cost_usd"] == pytest.approx(541 / 3600 * 3.6, abs=0.01) == pytest.approx(pods.spent_usd(), abs=0.01)
+    assert data["cost_usd"] == pytest.approx(300 / 3600 * 3.6, abs=0.01) == pytest.approx(pods.spent_usd(), abs=0.01)
+
+
+def test_open_book_keeps_the_pod_through_its_pauses(pods):
+    _ready(pods)
+    with pods.book(), pods.book():
+        pods.go(299)
+        assert pods.pod                                            # attese fra un tentativo e l'altro
+    pods.go(1)
+    assert pods.pod is None                                        # finiti i libri vale il minuto
+    _ready(pods)
+    with pytest.raises(RuntimeError), pods.book():
+        raise RuntimeError("libro fallito")
+    assert pods.books == 0
+    with pods.book():
+        pods.go(300)
+    assert pods.pod is None                                        # libro bloccato: limite di 5 minuti
+
+
+def test_idle_time_is_configurable(pods, monkeypatch):
+    monkeypatch.setenv("ABM_FISH_EMERGENCY_IDLE_S", "600")
+    _ready(pods)
+    pods.go(599)
+    assert pods.pod
+    pods.go(1)
+    assert pods.pod is None
+    monkeypatch.setenv("ABM_FISH_EMERGENCY_IDLE_S", "0")
+    assert drama3_pod.idle_close_s() == 10
 
 
 def test_boot_payload_has_linux_line_endings(boot_dir):

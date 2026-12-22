@@ -1,7 +1,9 @@
 """drama3_pod — pod RunPod di Drama 3 per il ripiego d'emergenza dello studio.
 
 Un pod alla volta, acceso quando `fish_emergency` chiede una lettura e spento
-dopo 5 minuti senza letture. Il container e' quello del catalogo (repo
+un minuto dopo l'ultima (`ABM_FISH_EMERGENCY_IDLE_S`) se nessun libro e' in
+lettura (`book()`), dopo 5 minuti altrimenti: dentro un libro le attese fra un
+tentativo e l'altro arrivano a un minuto, e riaccendere costa 4-5 minuti. Il container e' quello del catalogo (repo
 abm-drama3-worker: gate a token sulla 8080, SGLang-Omni dietro); il nome del
 pod ha un prefisso suo, cosi' la console del catalogo e questo processo non si
 eliminano i pod a vicenda.
@@ -27,6 +29,7 @@ Foglia: stdlib, `requests` e altre foglie. Chiave e token non compaiono mai in
 un messaggio.
 """
 import base64
+import contextlib
 import datetime
 import hashlib
 import io
@@ -40,7 +43,7 @@ from collections import namedtuple
 
 import requests
 
-from env_utils import env_float, env_str
+from env_utils import env_float, env_int, env_str
 import fileio
 import jsonl_audit
 from monthly_ledger import JsonDoc
@@ -54,7 +57,7 @@ USD_H_DEFAULT = 2.69            # se la risposta di RunPod non porta il prezzo
 
 TICK_S = 10
 ASKED_FRESH_S = 2 * 60          # chi aspetta ripropone il 503 ogni 20 s
-IDLE_CLOSE_S = 5 * 60
+IDLE_CLOSE_S = 5 * 60           # con un libro ancora in lettura
 FIRST_STOP_S = 30 * 60          # alla creazione: avvio compreso
 STOP_AHEAD_S = 20 * 60
 BEAT_EVERY_S = 5 * 60
@@ -102,6 +105,13 @@ def _boot_dir():
 def max_usd_day():
     """Tetto di spesa del giorno (UTC) in dollari: raggiunto, il pod si spegne."""
     return max(0.0, env_float("ABM_FISH_EMERGENCY_MAX_USD_DAY", 5.0))
+
+
+def idle_close_s():
+    """Secondi senza letture prima di spegnere, quando nessun libro e' in
+    lettura (`ABM_FISH_EMERGENCY_IDLE_S`): da alzare se durante un guasto i
+    libri arrivano di continuo. Fra 10 secondi e un'ora."""
+    return min(3600, max(10, env_int("ABM_FISH_EMERGENCY_IDLE_S", 60)))
 
 
 def config_problem():
@@ -223,6 +233,7 @@ class PodManager:
         self.dying = {}                 # pod da eliminare finche' RunPod conferma
         self.refs = set()
         self.asked_at = 0.0
+        self.books = 0                  # libri in lettura (`book`)
         self.failures = 0
         self.blocked = (0.0, "")        # (fino a quando, perche')
         self.next_create_at = 0.0
@@ -253,6 +264,18 @@ class PodManager:
         return f"tetto di spesa del giorno raggiunto ({spent:.2f} $ su {cap:.2f} $)" if spent >= cap else ""
 
     # --- letture ------------------------------------------------------------
+
+    @contextlib.contextmanager
+    def book(self):
+        """Un libro in lettura: finche' e' aperto il pod non si spegne al
+        minuto d'inattivita'."""
+        with self._use_lock:
+            self.books += 1
+        try:
+            yield
+        finally:
+            with self._use_lock:
+                self.books -= 1
 
     def post(self, body, timeout):
         """Risposta alla lettura `body` (corpo di `/v1/audio/speech`)."""
@@ -361,8 +384,10 @@ class PodManager:
         if not p["ready_at"]:
             if now - self.asked_at > ASKED_FRESH_S:
                 return self._close("nessun libro lo aspetta piu'")
-        elif not p["inflight"] and now - p["used_at"] >= IDLE_CLOSE_S:
-            return self._close(f"nessuna lettura da {IDLE_CLOSE_S // 60} minuti")
+        elif not p["inflight"]:
+            idle = max(IDLE_CLOSE_S, idle_close_s()) if self.books else idle_close_s()
+            if now - p["used_at"] >= idle:
+                return self._close(f"nessuna lettura da {idle} secondi")
         if now - p["beat_at"] >= BEAT_EVERY_S:
             self.api.set_stop_at(p["id"], now + STOP_AHEAD_S)
             p.update(beat_at=now, stop_at=now + STOP_AHEAD_S)

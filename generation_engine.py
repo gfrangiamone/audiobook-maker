@@ -5794,7 +5794,7 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
 
     out = {}
     try:
-        with _cf.ThreadPoolExecutor(max_workers=workers) as ex:
+        with eng.rescue_book(voice), _cf.ThreadPoolExecutor(max_workers=workers) as ex:
             for idx, res in ex.map(_pre_one, todo):
                 out[idx] = res
                 _note_direct_sample_rate(job, engine, res)

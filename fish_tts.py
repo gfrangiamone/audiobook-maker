@@ -82,6 +82,7 @@ import subprocess
 import threading
 import time
 
+import drama3_pod
 from env_utils import env_bool, env_float, env_int, env_str
 import ffmpeg_tools
 import fileio
@@ -117,6 +118,9 @@ DRAMA3_MODEL_LABEL = "ABM TTS (drama)"
 MODELS = (MODEL_ID, DRAMA3_MODEL_ID)
 DRAMA3_CHANNEL = "drama3"
 DRAMA3_CHUNK_CHARS = 700
+# Costo per milione di caratteri a GPU piena (misura del 18/12/2026). Avvio e
+# attesa del pod stanno nell'audit dei pod.
+DRAMA3_COST_USD_PER_MCHAR = 1.24
 _DRAMA3_CHUNK_MIN = 300
 # Con 64 richieste sul server una da 700 caratteri dura ~75 s.
 _DRAMA3_TIMEOUT_S = 600
@@ -342,6 +346,13 @@ def emergency_enabled():
     return DRAMA3_MODEL_ID in _model_chain() and not free_only()
 
 
+def emergency_only():
+    """`ABM_FISH_DIRECT_MODEL=drama3`, da solo: i libri vanno subito al pod
+    senza provare i canali Fish (collaudo del ripiego), le anteprime restano
+    sui modelli di `ABM_FISH_PREVIEW_MODEL`."""
+    return emergency_enabled() and _model_chain() == [DRAMA3_MODEL_ID]
+
+
 def direct_models(now=None, preview=False):
     """Modelli dell'API diretta in ordine di preferenza (`_model_chain`, header
     `model`), senza quelli gratuiti quando sono finiti; vuoto se non ne resta
@@ -390,17 +401,21 @@ def _channel_free(channel):
 def is_free_channel():
     """True se tutti i modelli di tutti i canali sono gratuiti (`:free` su
     OpenRouter, `-free` sull'API diretta): costo zero."""
-    return all(_channel_free(c) for c in backends())
+    return not emergency_only() and all(_channel_free(c) for c in backends())
 
 
-def _channel_configured(channel):
+def _channel_configured(channel, preview=False):
+    """Canale con chiave e modelli per i libri, o per le anteprime (`preview`).
+    Con `emergency_only()` i libri non ne hanno nessuno."""
+    if emergency_only() and not preview:
+        return False
     if channel == "openrouter":
         return bool(env_str("ABM_OPENROUTER_API_KEY"))
-    return _direct_index(channel) < len(_direct_keys()) and bool(direct_models())
+    return _direct_index(channel) < len(_direct_keys()) and bool(direct_models(preview=preview))
 
 
-def _configured_channels():
-    return [c for c in backends() if _channel_configured(c)]
+def _configured_channels(preview=False):
+    return [c for c in backends() if _channel_configured(c, preview)]
 
 
 def _backend_configured():
@@ -414,9 +429,15 @@ def voices():
 
 def is_available(voice=None):
     """True se il backend ha la chiave e il catalogo ha almeno una voce; per
-    una voce Drama 3, se il server in proprio e' configurato."""
+    una voce Drama 3, se il server in proprio e' configurato. Con
+    `emergency_only()`, se il pod puo' leggere (le voci campionate solo con
+    `emergency_clones_enabled()`)."""
     if is_drama3_voice(voice):
         return drama3_available()
+    if emergency_only():
+        if is_cloned_voice(voice) and not emergency_clones_enabled():
+            return False
+        return not drama3_pod.MANAGER.refusal() and bool(voices())
     return _backend_configured() and bool(voices())
 
 
@@ -474,9 +495,20 @@ def clones_enabled():
     return env_bool("ABM_FISH_CLONES", False)
 
 
+def emergency_clones_enabled():
+    """Il pod d'emergenza legge anche le voci campionate
+    (`ABM_FISH_EMERGENCY_CLONES`, default spento, e solo con
+    `clones_enabled()`): il campione dell'utente finisce su un server a
+    noleggio, che informativa e consenso devono coprire."""
+    return env_bool("ABM_FISH_EMERGENCY_CLONES", False) and clones_enabled()
+
+
 def clones_offered():
     """True se lo studio offre le voci campionate: modello offerto,
-    interruttore acceso, feature delle voci campionate attiva."""
+    interruttore acceso, feature delle voci campionate attiva. Con
+    `emergency_only()` solo se le legge il pod."""
+    if emergency_only() and not emergency_clones_enabled():
+        return False
     if not (clones_enabled() and is_offered()):
         return False
     import voice_clone      # import qui: lo store serve solo per queste voci
@@ -562,6 +594,8 @@ def cost_usd_per_mchar():
     modello e' gratuito, altrimenti quello a credito anche quando il primo
     della fila e' gratuito (il costo massimo del libro). Alimenta stime e
     margine atteso, mai il prezzo; il costo vero e' `usage_cost_usd`."""
+    if emergency_only():
+        return DRAMA3_COST_USD_PER_MCHAR
     return 0.0 if is_free_channel() else paid_cost_usd_per_mchar()
 
 
@@ -881,7 +915,7 @@ def _alive_models(channel, now=None, preview=False):
 def _alive_channels(now=None, preview=False):
     """Canali configurati e non fuori, con almeno un modello utilizzabile,
     nell'ordine di `backends()`."""
-    return [c for c in _configured_channels()
+    return [c for c in _configured_channels(preview)
             if not _channel_dead(c, now) and _alive_models(c, now, preview)]
 
 
@@ -923,7 +957,7 @@ def _resume_free(channel):
 
 def _quota_dead(now=None, preview=False):
     """True se nessun canale configurato e' utilizzabile."""
-    return bool(_configured_channels()) and not _alive_channels(now, preview)
+    return bool(_configured_channels(preview)) and not _alive_channels(now, preview)
 
 
 def _all_dead_error():
@@ -1264,7 +1298,9 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     (contenuto rifiutato), RuntimeError a tentativi esauriti.
     """
     drama = is_drama3_voice(voice_id) or drama_post is not None
-    if drama_post is None and not is_available(voice_id):
+    # Coi libri solo sul pod l'anteprima ha comunque i suoi canali.
+    ready = _configured_channels(True) and voices() if preview and not drama else is_available(voice_id)
+    if drama_post is None and not ready:
         raise FishUnavailable("Fish Drama 3 not available (check ABM_FISH_SELFHOSTED_URL and catalog)"
                               if drama else "Fish S3 not available "
                               "(check ABM_OPENROUTER_API_KEY / ABM_FISH_API_KEY, "
