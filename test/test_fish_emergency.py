@@ -535,6 +535,27 @@ def test_open_book_keeps_the_pod_through_its_pauses(pods):
     assert pods.pod is None                                        # libro bloccato: limite di 5 minuti
 
 
+@pytest.mark.parametrize("closed_outside", [False, True])
+def test_closed_pod_is_not_replaced_when_nobody_waits(pods, closed_outside):
+    """22/12/2026: letto il libro e chiuso il pod, l'ultima lettura contava
+    ancora come attesa e se ne accendeva un altro a vuoto."""
+    _ready(pods)
+    pods.go(20)
+    assert pods.post(BODY, 600).status_code == 200
+    if closed_outside:
+        pods.api.pods.clear()
+        pods.http.health = _Resp(404)
+        pods.go(31)
+    else:
+        pods.go(60)
+    assert pods.pod is None
+    for _ in range(4):
+        pods.go(10)
+    assert len(pods.api.created) == 1 and not pods.api.pods
+    pods.go(asking=True)                                           # un libro vero lo riaccende
+    assert len(pods.api.created) == 2
+
+
 def test_idle_time_is_configurable(pods, monkeypatch):
     monkeypatch.setenv("ABM_FISH_EMERGENCY_IDLE_S", "600")
     _ready(pods)

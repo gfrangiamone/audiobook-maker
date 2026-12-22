@@ -232,7 +232,7 @@ class PodManager:
         self.pod = None
         self.dying = {}                 # pod da eliminare finche' RunPod conferma
         self.refs = set()
-        self.asked_at = 0.0
+        self.asked_at = 0.0             # ultima richiesta rimasta ad aspettare un pod
         self.books = 0                  # libri in lettura (`book`)
         self.failures = 0
         self.blocked = (0.0, "")        # (fino a quando, perche')
@@ -280,11 +280,13 @@ class PodManager:
     def post(self, body, timeout):
         """Risposta alla lettura `body` (corpo di `/v1/audio/speech`)."""
         with self._use_lock:
-            self.asked_at = self.clock()
+            now = self.clock()
             pod = self.pod if self.pod and self.pod["ready_at"] else None
-            if pod:
+            if pod is None:
+                self.asked_at = now
+            else:
                 if not pod["inflight"]:
-                    pod["answered_at"] = self.asked_at      # riparte il conto delle letture ferme
+                    pod["answered_at"] = now      # riparte il conto delle letture ferme
                 pod["inflight"] += 1
         if pod is None:
             why = "" if self.pod else self.refusal()
@@ -469,7 +471,11 @@ class PodManager:
             if ok:
                 p["ok_at"] = now
                 if not p["ready_at"]:
-                    p.update(used_at=now, answered_at=now, ready_at=now)
+                    with self._use_lock:
+                        # Da qui chi aspettava legge: un pod chiuso dopo non
+                        # va sostituito finche' qualcuno non chiede di nuovo.
+                        p.update(used_at=now, answered_at=now, ready_at=now)
+                        self.asked_at = 0.0
             else:
                 gone = self._gone(p, now)
                 if gone:
