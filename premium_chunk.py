@@ -645,8 +645,8 @@ def generate_chunk_pcm_direct(engine, text, voice_id, output_path, emotion=None,
         # `synthesize` del motore: qui un solo giro (D2 passo 5, prima 3 x 3
         # = 9 chiamate HTTP per chunk). `max_retries` resta per i test.
         return _retry.retry_call(
-            lambda _a: mod.synthesize(clean, voice_id, output_path,
-                                      emotion=emotion, rate=rate, **(extra or {})),
+            lambda _a: eng.book_synthesize(clean, voice_id, output_path,
+                                           emotion=emotion, rate=rate, **(extra or {})),
             attempts=max_retries, wait=1.0, on_retry=_log,
             is_retryable=lambda e: not isinstance(e, (unavailable, fatal)))
     except unavailable:
@@ -682,10 +682,12 @@ def generate_chunk_pcm_speechify(text, voice_id, output_path, emotion=None,
 
 
 def generate_chunk_pcm_fish(text, voice_id, output_path, emotion=None,
-                            rate="+0%", max_retries=1, failure_info=None):
-    """Chunk Fish Audio S3 (`generate_chunk_pcm_direct`)."""
+                            rate="+0%", max_retries=1, failure_info=None, cancelled=None):
+    """Chunk Fish Audio S3 (`generate_chunk_pcm_direct`), col ripiego di
+    `fish_emergency` se e' nella catena; `cancelled` ne interrompe l'attesa."""
     return generate_chunk_pcm_direct("fish", text, voice_id, output_path, emotion=emotion,
-                                     rate=rate, max_retries=max_retries, failure_info=failure_info)
+                                     rate=rate, max_retries=max_retries, failure_info=failure_info,
+                                     extra={"cancelled": cancelled} if cancelled is not None else None)
 
 
 def generate_chunk_pcm_pocket(text, voice_id, output_path, emotion=None,

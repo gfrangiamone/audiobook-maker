@@ -3521,6 +3521,10 @@ async function previewRead(){
         const c=data && data.code;
         if(c==='quota_exhausted'){
           alert((data && data.error)||t('gemini_quota_exhausted')||'Il modello voci PREMIUM ha raggiunto il limite giornaliero. Riprova piu` tardi o seleziona un modello differente.');
+        }else if(c==='preview_unavailable'){
+          // Studio: nessun modello delle anteprime risponde. can_generate: il
+          // libro ha ancora un ripiego, quindi si puo' provare a generarlo.
+          alert(t(data.can_generate?'preview_unavailable_can_generate':'preview_unavailable'));
         }else if(c==='budget_exceeded'){
           alert((data && data.error)||t('gemini_budget_exceeded')||'Le voci PREMIUM hanno raggiunto il budget giornaliero. Riprova piu` tardi o seleziona una voce Standard.');
         }else{

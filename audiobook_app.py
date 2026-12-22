@@ -177,6 +177,7 @@ import metrics_store
 import free_quota
 import free_tts_quota
 import book_outro
+import fish_emergency
 import free_intro
 import abuse_watch
 import output_reuse
@@ -4571,7 +4572,10 @@ def api_preview_audio(job_id):
         # Niente `with` sull'executor: lo shutdown(wait=True) dell'uscita
         # aspettava la fine di _generate e il 504 arrivava solo allora (M4).
         retry_util.run_with_timeout(_generate, _wrapper_timeout)
-    except TimeoutError:
+    except TimeoutError as e:
+        if use_fish_preview:
+            _body, _status = fish_emergency.preview_failure(voice, e)
+            return jsonify(_body), _status
         return jsonify({"error": f"Timeout: il servizio TTS non ha risposto in {_wrapper_timeout} secondi."}), 504
     except edge_engine.EdgePreviewFailed:
         return jsonify({
@@ -4581,8 +4585,7 @@ def api_preview_audio(job_id):
         }), 502
     except Exception as e:
         if use_fish_preview:
-            print(f"[preview] fish failed: {type(e).__name__}: {e}")
-            _body, _status = tts_engines.ENGINES["fish"].mod().preview_error(e)
+            _body, _status = fish_emergency.preview_failure(voice, e)
             return jsonify(_body), _status
         # EMPTY-RESPONSE: Gemini ha risposto senza audio (finish_reason=OTHER
         # o simili). Tipicamente combo voce/rate/lingua poco stabile su un
@@ -9086,6 +9089,8 @@ def _ensure_background_threads():
     # Inserti dei libri gratuiti superati (testo o modello cambiati): rifatti
     # subito, non al primo libro della lingua.
     free_intro.start_refresh()
+    # Ripiego d'emergenza dello studio: avvisi e pod rimasti da prima del riavvio.
+    fish_emergency.start(email_service.admin_notify_tts_emergency)
     # Voci edge fuori elenco: provate ogni ABM_EDGE_UNLISTED_PROBE_HOURS, una
     # voce spenta esce da /api/voices (e una tornata rientra).
     edge_engine.start_unlisted_probe(_invalidate_voices_cache)

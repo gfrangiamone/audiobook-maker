@@ -90,6 +90,18 @@ class Engine:
     # rimaste sul canale gratuito): `mod.preflight(n_chunk)` solleva
     # l'eccezione "non disponibile" invece di fermare il libro a meta'.
     preflight: bool = False
+    # Modulo di ripiego dei blocchi di un libro (Fish: `fish_emergency`), con
+    # `covers(voice)` e `synthesize`. Mai per le anteprime.
+    rescue: str = ""
+
+    def rescue_covers(self, voice):
+        """True se un ripiego puo' leggere la voce adesso."""
+        return bool(self.rescue) and importlib.import_module(self.rescue).covers(voice)
+
+    def book_synthesize(self, *a, **kw):
+        """`synthesize` dei blocchi di un libro: del ripiego se il motore ne ha
+        uno (decide lui quando intervenire), altrimenti del modulo."""
+        return importlib.import_module(self.rescue or self.module).synthesize(*a, **kw)
 
     def mod(self):
         return importlib.import_module(self.module)
@@ -235,7 +247,7 @@ ENGINES = {
     "fish": Engine("fish", "fish_tts", is_fish_voice, "fish_estimate", "_write_fish_audit",
                    "FishUnavailable", chunk_fallback=3000, sample_rate_default=44100,
                    chunk_by_language=True, direct=True, chunk_fn="generate_chunk_pcm_fish", fatal_exc="FishFatalError",
-                   preflight=True, admin_label="Fish Audio S3"),
+                   preflight=True, admin_label="Fish Audio S3", rescue="fish_emergency"),
 }
 PREMIUM = tuple(ENGINES)
 DIRECT = tuple(name for name, eng in ENGINES.items() if eng.direct)

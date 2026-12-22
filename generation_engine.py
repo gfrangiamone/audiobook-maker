@@ -5732,7 +5732,12 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
         # Fish sul canale gratuito: le richieste del giorno devono bastare per
         # il libro. Meglio fallire adesso (rimborso, nessun chunk sprecato)
         # che a meta' con la quota finita.
-        mod.preflight(len(todo), voice=voice)
+        try:
+            mod.preflight(len(todo), voice=voice)
+        except eng.unavailable() as e:
+            if not eng.rescue_covers(voice):
+                raise
+            print(f"[{engine}] {job_id}: canali fuori uso, legge il ripiego: {e}", flush=True)
     total = len(plan)
     if mod.free_slots() <= 0:
         job["progress_message"] = "In attesa di uno slot disponibile..."
@@ -5747,6 +5752,9 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
     synth = 0
     ticket = _open_book_ticket(job, engine, job_id, voice, todo, check_cancelled)
     chunk_kw = {"book": ticket} if ticket is not None else {}
+    if eng.rescue_covers(voice):
+        # Il ripiego puo' aspettare minuti: un annullamento lo deve fermare.
+        chunk_kw["cancelled"] = check_cancelled
 
     def _pre_one(ib):
         nonlocal done, synth
@@ -5759,8 +5767,14 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
             raise _CancelledError("Job cancelled")
         pp = str(chunk_reuse.chunk_path(work_dir, idx, "pcm"))
         fi = {}
-        res = chunk_fn(blk["text"], voice, pp, emotion=emotion, rate=rate, failure_info=fi,
-                       **chunk_kw)
+        try:
+            res = chunk_fn(blk["text"], voice, pp, emotion=emotion, rate=rate, failure_info=fi,
+                           **chunk_kw)
+        except eng.unavailable():
+            # Un libro annullato mentre il motore mancava e' un annullamento.
+            if check_cancelled():
+                raise _CancelledError("Job cancelled")
+            raise
         with done_lock:
             done += 1
             d = done

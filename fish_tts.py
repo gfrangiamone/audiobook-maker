@@ -56,9 +56,13 @@ Fish Audio Drama 3 in proprio (modello `drama3`, voci `fish:drama3:<ll-CC>/<Nome
 stessi campioni di `s3pro`): solo per il catalogo gratuito, spec della console
 §6 e §10. Un server SGLang-Omni (`POST <url>/v1/audio/speech`, campione inline
 in base64 con `media_type` e trascrizione, risposta WAV) dietro l'inoltro della
-console, che aggiunge il token del pod. Senza `ABM_FISH_SELFHOSTED_URL` il
-modello e' invisibile e rifiutato: la licenza vieta di usarlo per il servizio,
-e l'unita' di produzione non la imposta mai. Chunk da 700 caratteri (il server
+console, che aggiunge il token del pod. Senza `ABM_FISH_SELFHOSTED_URL` le
+voci `fish:drama3:` sono invisibili e rifiutate: la licenza vieta di usare il
+modello per il servizio, e l'unita' di produzione non la imposta mai. L'unica
+eccezione, decisa dall'utente il 22/12/2026 a suo rischio, e' il ripiego
+d'emergenza dei libri (`drama3` in `ABM_FISH_DIRECT_MODEL`): sta in
+`fish_emergency`, che passa qui `drama_post`. Le anteprime chiamano
+`synthesize` senza, quindi non lo raggiungono mai. Chunk da 700 caratteri (il server
 genera al piu' ~74 s di audio a richiesta), 64 richieste insieme
 (`ABM_FISH_DRAMA3_CONCURRENCY`), un canale suo fuori da quelli di S3 Pro:
 niente quota del giorno, niente limite al minuto; un 503 (pod non pronto) si
@@ -124,6 +128,9 @@ _DRAMA3_TOKEN_CAP_S = 72.0
 # Guasti di fila del modello gratuito (5xx, timeout, audio vuoto) prima di
 # metterlo in pausa: uno isolato costa solo il suo chunk su quello a credito.
 _FREE_FAILS_TO_PAUSE = 3
+# Quota del tempo dell'anteprima tenuta da parte per il modello a credito: senza,
+# un gratuito che non risponde la consumerebbe tutta.
+_PREVIEW_PAID_SHARE = 3
 # Sotto questo tempo residuo l'anteprima non ritenta sull'altro modello.
 _PREVIEW_MIN_LEFT_S = 8
 # Il 429 di troppe chiamate insieme vale per tutto l'account: cambiare modello
@@ -188,7 +195,19 @@ _proofs = {}
 class FishUnavailable(RuntimeError):
     """Motore non utilizzabile: chiave assente, modello o voce spariti, quota
     del giorno finita, limite al minuto che non si sblocca. Il job fallisce
-    col rimborso invece di consegnare chunk muti."""
+    col rimborso invece di consegnare chunk muti.
+
+    `outage`: il servizio e' fuori per tutti (non per questa voce o questo
+    testo). Lo portano anche i `RuntimeError` di `synthesize` nati da un errore
+    di trasporto; lo leggono `fish_emergency` e `preview_error`."""
+
+    outage = True
+
+
+class FishVoiceUnavailable(FishUnavailable):
+    """Manca la voce, o il suo campione e' rifiutato: il servizio c'e'."""
+
+    outage = False
 
 
 class FishQuotaExhausted(FishUnavailable):
@@ -307,12 +326,28 @@ def _free_ended(now=None):
     return _today(now) > last
 
 
-def direct_models(now=None):
-    """Modelli dell'API diretta in ordine di preferenza (`ABM_FISH_DIRECT_MODEL`,
-    elenco separato da virgole, header `model`), senza quelli gratuiti quando
-    sono finiti; vuoto se non ne resta nessuno."""
+def _model_chain(preview=False):
+    """I nomi di `ABM_FISH_DIRECT_MODEL` (libri) o di `ABM_FISH_PREVIEW_MODEL`
+    (anteprime; assente = la catena dei libri), senza doppioni."""
     raw = env_str("ABM_FISH_DIRECT_MODEL", DIRECT_MODEL_DEFAULT)
-    names = list(dict.fromkeys(n.strip() for n in raw.split(",") if n.strip()))
+    if preview:
+        raw = env_str("ABM_FISH_PREVIEW_MODEL") or raw
+    return list(dict.fromkeys(n.strip() for n in raw.split(",") if n.strip()))
+
+
+def emergency_enabled():
+    """`drama3` nella catena dei libri: a canali Fish fuori uso i blocchi li
+    legge il pod in proprio (`fish_emergency`), sempre per ultimo ovunque sia
+    scritto. Mai con `free_only()`: il catalogo ha il suo ripiego."""
+    return DRAMA3_MODEL_ID in _model_chain() and not free_only()
+
+
+def direct_models(now=None, preview=False):
+    """Modelli dell'API diretta in ordine di preferenza (`_model_chain`, header
+    `model`), senza quelli gratuiti quando sono finiti; vuoto se non ne resta
+    nessuno. `drama3` non e' un modello dell'API: Fish fattura come `s3-pro` i
+    nomi che non riconosce, quindi si toglie sempre."""
+    names = [n for n in _model_chain(preview) if n != DRAMA3_MODEL_ID]
     if free_only():
         names = [n for n in names if _model_free(n)]
     if _free_ended(now):
@@ -325,8 +360,8 @@ def _model_free(model):
     return model.endswith((":free", "-free"))
 
 
-def _channel_models(channel, now=None):
-    return [or_model()] if channel == "openrouter" else direct_models(now)
+def _channel_models(channel, now=None, preview=False):
+    return [or_model()] if channel == "openrouter" else direct_models(now, preview)
 
 
 def direct_concurrency():
@@ -838,23 +873,23 @@ def _channel_dead(channel, now=None):
         return hit is not None and now < hit[0]
 
 
-def _alive_models(channel, now=None):
+def _alive_models(channel, now=None, preview=False):
     """Modelli del canale non in pausa, in ordine di preferenza."""
-    return [m for m in _channel_models(channel, now) if not _channel_dead(f"{channel}/{m}", now)]
+    return [m for m in _channel_models(channel, now, preview) if not _channel_dead(f"{channel}/{m}", now)]
 
 
-def _alive_channels(now=None):
+def _alive_channels(now=None, preview=False):
     """Canali configurati e non fuori, con almeno un modello utilizzabile,
     nell'ordine di `backends()`."""
     return [c for c in _configured_channels()
-            if not _channel_dead(c, now) and _alive_models(c, now)]
+            if not _channel_dead(c, now) and _alive_models(c, now, preview)]
 
 
-def _paid_behind(channel, model):
+def _paid_behind(channel, model, preview=False):
     """Il modello a credito pronto dietro `model` gratuito, None se non c'e'."""
     if not _model_free(model):
         return None
-    return next((m for m in _alive_models(channel) if not _model_free(m)), None)
+    return next((m for m in _alive_models(channel, preview=preview) if not _model_free(m)), None)
 
 
 def _note_free_failure(channel, model, pause):
@@ -886,9 +921,9 @@ def _resume_free(channel):
                 _dead.pop(f"{channel}/{m}", None)
 
 
-def _quota_dead(now=None):
+def _quota_dead(now=None, preview=False):
     """True se nessun canale configurato e' utilizzabile."""
-    return bool(_configured_channels()) and not _alive_channels(now)
+    return bool(_configured_channels()) and not _alive_channels(now, preview)
 
 
 def _all_dead_error():
@@ -1124,11 +1159,13 @@ def _wav_pcm(content):
                                         kind="retryable") from e
 
 
-def _call_selfhosted(text, ref, speed, timeout_s):
+def _call_selfhosted(text, ref, speed, timeout_s, post=None):
     """(pcm, sample_rate) dal server Drama 3 in proprio; `TransportError` su
-    errore. Il token, se c'e', non compare mai in un messaggio."""
+    errore. `post(corpo, timeout)` sostituisce la chiamata HTTP all'URL
+    configurato (pod d'emergenza). Il token, se c'e', non compare mai in un
+    messaggio."""
     url = selfhosted_url()
-    if not url:
+    if not url and post is None:
         raise _transport.TransportError("canale Drama 3 non configurato "
                                         "(ABM_FISH_SELFHOSTED_URL assente)", kind="fatal")
     body = {"input": text, "response_format": "wav",
@@ -1141,7 +1178,8 @@ def _call_selfhosted(text, ref, speed, timeout_s):
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
-        resp = requests.post(f"{url}/v1/audio/speech", json=body, headers=headers, timeout=timeout_s)
+        resp = (post(body, timeout_s) if post is not None else
+                requests.post(f"{url}/v1/audio/speech", json=body, headers=headers, timeout=timeout_s))
     except requests.Timeout as e:
         raise _transport.TransportError("timeout verso Drama 3", kind="retryable") from e
     except requests.RequestException as e:
@@ -1196,7 +1234,7 @@ def _resample(pcm, rate, output_path):
 
 
 def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attempts=None,
-               sleep=None, clock=None, preview=False):
+               sleep=None, clock=None, preview=False, drama_post=None, bail=None):
     """Sintetizza `text` con la voce `voice_id` e scrive il PCM in `output_path`.
 
     Ritorna dict success/bytes_written/sample_rate/channels/billable_chars/
@@ -1215,13 +1253,18 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     vuoto o implausibile), `limited_wait_s()` di 429 al minuto, che non
     consuma tentativi. `preview=True` (anteprima contestuale): niente fila
     sui posti dei libri ne' sul limite al minuto, timeout di
-    `preview_timeout_sec()`, un 429 e' un fallimento immediato. Raises
+    `preview_timeout_sec()`, modelli di `ABM_FISH_PREVIEW_MODEL`, un 429 e' un
+    fallimento immediato.
+
+    Solo per `fish_emergency`: `drama_post` legge il testo (al piu'
+    `DRAMA3_CHUNK_CHARS`) su Drama 3 con la voce di S3 Pro; `bail()` vero prima
+    di un tentativo ferma il chunk con FishUnavailable. Raises
     FishUnavailable (chiave, modello o voce
     assenti, quota del giorno, limite che non si sblocca), FishFatalError
     (contenuto rifiutato), RuntimeError a tentativi esauriti.
     """
-    drama = is_drama3_voice(voice_id)
-    if not is_available(voice_id):
+    drama = is_drama3_voice(voice_id) or drama_post is not None
+    if drama_post is None and not is_available(voice_id):
         raise FishUnavailable("Fish Drama 3 not available (check ABM_FISH_SELFHOSTED_URL and catalog)"
                               if drama else "Fish S3 not available "
                               "(check ABM_OPENROUTER_API_KEY / ABM_FISH_API_KEY, "
@@ -1229,14 +1272,14 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     try:
         rec = voice_record(voice_id)
     except ValueError as e:
-        raise FishUnavailable(f"Fish voice not available: {e}") from e
-    if not drama and _quota_dead():
+        raise FishVoiceUnavailable(f"Fish voice not available: {e}") from e
+    if not drama and _quota_dead(preview=preview):
         raise _all_dead_error()
     try:
         ref = reference_for(rec, "wav") if drama else reference_for(rec)
     except (OSError, ValueError) as e:
         # Campione sparito o fuori dal catalogo: ogni chunk fallirebbe uguale.
-        raise FishUnavailable(f"Fish voice sample not available: {e}") from e
+        raise FishVoiceUnavailable(f"Fish voice sample not available: {e}") from e
     prepared = prepare_text(text)
     # La velocita' scelta dal proprietario della voce campionata si somma a
     # quella del libro, come in VoxCPM (`voxcpm_tts.passo_di_voce`).
@@ -1255,10 +1298,10 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     def _pick_model(ch):
         """Modello della chiamata: il primo vivo, quello a credito se il chunk
         viene da un guasto del gratuito."""
-        models = _alive_models(ch) or _channel_models(ch)
+        models = _alive_models(ch, preview=preview) or _channel_models(ch, preview=preview)
         if not models:
             raise FishUnavailable("no Fish model available")
-        return (seen["skip_free"] and _paid_behind(ch, models[0])) or models[0]
+        return (seen["skip_free"] and _paid_behind(ch, models[0], preview)) or models[0]
 
     def _chunk_error(detail):
         seen["errors"] += 1
@@ -1266,9 +1309,20 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             return RuntimeError(f"Fish synthesis failed after {tries} attempts: {detail}")
         return _FishRetry(detail)
 
+    def _transport_error(e, detail=""):
+        """`_chunk_error` di un errore di trasporto: a tentativi esauriti dice
+        che e' il servizio a mancare, non il testo a essere rifiutato."""
+        exc = _chunk_error(detail or str(e))
+        exc.outage = e.http_status != 400
+        return exc
+
+    def _unavailable(e):
+        """Rifiuto permanente: un 400 riguarda il campione, il resto tutti."""
+        return (FishVoiceUnavailable if e.http_status == 400 else FishUnavailable)(str(e))
+
     def _limited(e):
         if preview:
-            return _chunk_error(f"rate limited: {e}")
+            return _transport_error(e, f"rate limited: {e}")
         if seen["limited_since"] is None:
             seen["limited_since"] = clock()
         elapsed = clock() - seen["limited_since"]
@@ -1283,18 +1337,20 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             if preview:
                 return _call_selfhosted(prepared, ref, speed, preview_timeout_sec())
             with _drama3_gate.slot(what="Drama 3 slot"):
-                return _call_selfhosted(prepared, ref, speed, _DRAMA3_TIMEOUT_S)
+                return _call_selfhosted(prepared, ref, speed, _DRAMA3_TIMEOUT_S, drama_post)
         if preview:
             # Niente fila: il canale vivo meno carico, contato nel limite al minuto.
-            alive = _alive_channels()
+            alive = _alive_channels(preview=True)
             if not alive:
                 raise _all_dead_error()
             where["ch"] = ch = min(alive, key=lambda c: _gate_for(c).active())
             if ch == "openrouter":
                 _rpm_note()
             where["model"] = model = _pick_model(ch)
-            return _backend_call(ch)(prepared, ref, speed,
-                                     max(1, min(_timeout_s(prepared), _left())), model)
+            left = _left()
+            if _paid_behind(ch, model, preview):
+                left -= left // _PREVIEW_PAID_SHARE
+            return _backend_call(ch)(prepared, ref, speed, max(1, min(_timeout_s(prepared), left)), model)
         with slot():
             where["ch"] = ch = _take_channel(sleep)
             try:
@@ -1303,11 +1359,15 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             finally:
                 _gate_for(ch).release()
 
-    def _switch_or(e, exc, until, reason, ch):
+    def _switch_or(e, exc, until, reason, ch, model):
         """Il canale `ch` e' fuori fino a `until`: un altro vivo rifa' il
-        chunk subito (`_FishSwitch`), altrimenti `exc`."""
-        _mark_dead(ch, until, reason)
-        if _alive_channels():
+        chunk subito (`_FishSwitch`), altrimenti `exc`. L'anteprima mette in
+        pausa solo il suo modello: la catena dei libri puo' averne altri."""
+        if preview:
+            _mark_dead(f"{ch}/{model}", time.time() + free_pause_s(), "down")
+        else:
+            _mark_dead(ch, until, reason)
+        if _alive_channels(preview=preview):
             print(f"[fish] canale {ch} fuori ({reason}), passo a un altro: {e}")
             return _FishSwitch(str(e))
         return exc
@@ -1316,7 +1376,7 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         """Il gratuito ha fallito e dietro c'e' il modello a credito: conta il
         guasto e ritorna l'eccezione che ci ripassa il chunk; None se il
         passaggio non c'e' o all'anteprima non resta tempo."""
-        paid = _paid_behind(ch, model)
+        paid = _paid_behind(ch, model, preview)
         if paid is None:
             return None
         _note_free_failure(ch, model, pause)
@@ -1339,17 +1399,19 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         """Modello a credito rifiutato (credito finito, modello assente) con
         uno gratuito in fila: fuori per un po', il chunk torna al gratuito
         consumando un tentativo. None se non e' questo il caso."""
-        free = [m for m in _channel_models(ch) if _model_free(m)]
+        free = [m for m in _channel_models(ch, preview=preview) if _model_free(m)]
         if _model_free(model) or not free or e.kind not in ("backend_down", "fatal") \
                 or e.http_status in (400, 401):
             return None
         _mark_dead(f"{ch}/{model}", time.time() + channel_cooldown_s(), "down")
         _resume_free(ch)
         print(f"[fish] {model} fuori per {channel_cooldown_s()} s, resta {free[0]}: {e}")
-        return _chunk_error(str(e))
+        return _transport_error(e)
 
     def _once(_attempt):
         where = {}
+        if bail is not None and bail():
+            raise FishUnavailable("studio channels declared down")
         try:
             pcm, sr = _call(where)
         except _transport.TransportError as e:
@@ -1363,22 +1425,22 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
                 if e.kind == "rate_limited":
                     raise _limited(e) from e
                 if e.kind in ("backend_down", "fatal"):
-                    raise FishUnavailable(str(e)) from e
-                raise _chunk_error(str(e)) from e
+                    raise _unavailable(e) from e
+                raise _transport_error(e) from e
             if e.kind == "quota_daily":
                 raise _switch_or(e, FishQuotaExhausted(str(e)), _next_utc_midnight(time.time()),
-                                 "quota", ch) from e
+                                 "quota", ch, where["model"]) from e
             if e.kind in ("backend_down", "fatal"):
-                others = [c for c in _alive_channels() if c != ch]
+                others = [c for c in _alive_channels(preview=preview) if c != ch]
                 if not others:
-                    raise FishUnavailable(str(e)) from e
-                raise _switch_or(e, FishUnavailable(str(e)), time.time() + channel_cooldown_s(),
-                                 "down", ch) from e
+                    raise _unavailable(e) from e
+                raise _switch_or(e, _unavailable(e), time.time() + channel_cooldown_s(),
+                                 "down", ch, where["model"]) from e
             if e.kind == "content_rejected":
                 raise FishFatalError(str(e)) from e
             if e.kind == "rate_limited":
                 raise _limited(e) from e
-            raise _chunk_error(str(e)) from e
+            raise _transport_error(e) from e
         ch, model = where["ch"], where["model"]
         seen["limited_since"] = None
         seen["skip_free"] = False
@@ -1435,13 +1497,16 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         raise exc from e
 
 
-def preview_error(exc):
+def preview_error(exc, can_generate=False):
     """(payload, status HTTP) di un'anteprima fallita. Testi senza provider,
-    con i `code` che il client gia' distingue per le altre voci PREMIUM."""
-    if isinstance(exc, FishQuotaExhausted):
-        return {"error": ("Il modello voci PREMIUM ha raggiunto il limite giornaliero. "
-                          "Riprova piu` tardi o seleziona un modello differente."),
-                "code": "quota_exhausted"}, 503
+    con i `code` che il client gia' distingue per le altre voci PREMIUM.
+    `preview_unavailable`: nessun modello delle anteprime risponde;
+    `can_generate` dice se la generazione del libro ha ancora un ripiego."""
+    if isinstance(exc, TimeoutError) or getattr(exc, "outage", False):
+        return {"error": ("Il servizio di anteprima non e` disponibile in questo momento. "
+                          + ("Puoi comunque provare ad avviare la generazione." if can_generate
+                             else "Riprova piu` tardi o seleziona un modello differente.")),
+                "code": "preview_unavailable", "can_generate": bool(can_generate)}, 503
     if isinstance(exc, FishUnavailable):
         return {"error": ("Il modello voci PREMIUM non e` disponibile in questo momento. "
                           "Riprova piu` tardi o seleziona un modello differente."),

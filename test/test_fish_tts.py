@@ -456,7 +456,7 @@ def test_preview_falls_back_only_if_there_is_time_left(chain, monkeypatch, tmp_p
     attesa = 20.0
     chain.outcomes = [err, _ok()]
     res = _read(tmp_path, preview=True, max_attempts=1, clock=lambda: clock.t)
-    assert res["model"] == PAID and [kw["timeout_s"] for kw in chain.seen] == [45, 25]
+    assert res["model"] == PAID and [kw["timeout_s"] for kw in chain.seen] == [30, 25]     # un terzo e' del modello a credito
     attesa = 40.0
     chain.outcomes = [err]
     with pytest.raises(RuntimeError):
@@ -853,8 +853,8 @@ def test_preview_rate_limit_fails_at_once(fish_env, monkeypatch, tmp_path):
 
 def test_preview_error_codes():
     body, status = fish_tts.preview_error(fish_tts.FishQuotaExhausted("q"))
-    assert status == 503 and body["code"] == "quota_exhausted"
-    body, status = fish_tts.preview_error(fish_tts.FishUnavailable("u"))
+    assert status == 503 and body["code"] == "preview_unavailable"
+    body, status = fish_tts.preview_error(fish_tts.FishVoiceUnavailable("u"))
     assert status == 503 and body["code"] == "unavailable"
     body, status = fish_tts.preview_error(RuntimeError("x"))
     assert status == 502 and body["code"] == "tts_failed"
@@ -980,7 +980,7 @@ def test_preview_route_maps_the_daily_quota(preview_job, monkeypatch):
     monkeypatch.setattr(fish_tts, "synthesize", _dead)
     monkeypatch.setattr(app_mod, "_preview_ffmpeg_ok", lambda: True)
     r = app_mod.app.test_client().get(f"/api/preview_audio/{job_id}", query_string={"voice": VOICE})
-    assert r.status_code == 503 and r.get_json()["code"] == "quota_exhausted"
+    assert r.status_code == 503 and r.get_json()["code"] == "preview_unavailable"
 
 
 def test_voices_expose_the_preview_timeout(preview_job):
