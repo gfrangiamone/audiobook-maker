@@ -1,6 +1,7 @@
 """La sezione privacy sulle voci campionate (spec §11): presente in IT ed EN,
 numerazione delle sezioni coerente, data aggiornata, riga di riassunto SEO
 in tutte le lingue."""
+import pathlib
 import re
 
 import privacy_content
@@ -38,6 +39,20 @@ def test_tabella_fornitori_cita_runpod():
     ASR resta sui nostri server e non ha una riga propria (spec §5.4)."""
     for lang in ("it", "en"):
         assert "RunPod" in _html(lang), lang
+
+
+def test_ripiego_del_modello_studio_in_informativa_e_consenso():
+    """Col ripiego d'emergenza (ABM_FISH_EMERGENCY_CLONES) campione e testo
+    possono finire su un server temporaneo presso RunPod: lo dicono
+    l'informativa e, senza nomi di fornitori, il consenso in ogni lingua."""
+    assert "server temporaneo che gestiamo noi presso RunPod" in _html("it")
+    assert "temporary server that we operate at RunPod" in _html("en")
+    js = pathlib.Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
+    consensi = re.findall(r'vc_p1_t2:"([^"]*)"', js)
+    riserva = ("riserva", "backup", "secours", "reserva", "Ersatzserver", "备用", "बैकअप")
+    assert len(consensi) == 7
+    assert all(any(k in t for k in riserva) for t in consensi)
+    assert not any(n in t.lower() for t in consensi for n in ("fish", "runpod", "drama"))
 
 
 def test_numerazione_sezioni_coerente():
