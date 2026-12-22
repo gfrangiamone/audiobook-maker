@@ -30,6 +30,54 @@ def test_testo_italiano():
         "maker punto com. Visita il nostro sito per generare i tuoi audiolibri preferiti.")
 
 
+def test_grafie_per_motore_presenti_nei_modelli():
+    for lang, e in i18n.load("book_outro").items():
+        for motore, grafie in (e.get("spoken") or {}).items():
+            for scritto in grafie:
+                assert scritto in e["with_author"] and scritto in e["no_author"], (lang, motore)
+
+
+def test_edge_italiano_grafia_e_pausa_senza_toccare_il_titolo():
+    titolo = "audiobook maker punto com. Guida"
+    t = book_outro.text("it", titolo, "X", "edge")
+    assert t.startswith(f"Hai ascoltato {titolo} di X, generato con òdio buk mèiker punto com.. Visita")
+    for motore in ("gemini", "voxcpm", "fish", "speechify", "pocket", ""):
+        assert "òdio" not in book_outro.text("it", "Emma", "X", motore)
+    assert "audiobook maker dot com.. Visit" in book_outro.text("en", "Emma", "X", "edge")
+    assert "audiobook maker dot com. Visit" in book_outro.text("en", "Emma", "X", "gemini")
+
+
+# In queste lingue la frase prosegue dopo «com»: la pausa c'e' gia' a fine frase.
+_SENZA_PUNTO_DOPO_COM = {"zh", "ja", "ko", "hi", "tr", "fi", "hu"}
+
+
+def test_pausa_edge_dopo_com_in_tutte_le_lingue():
+    for lang in i18n.load("book_outro"):
+        normale, edge = (book_outro.text(lang, "Emma", "X", m) for m in ("", "edge"))
+        assert ".." not in normale, lang
+        assert (".. " in edge or " — เ" in edge) is (lang not in _SENZA_PUNTO_DOPO_COM), lang
+
+
+@pytest.mark.parametrize("voce,atteso", [
+    ("it-IT-ElsaNeural", "òdio buk mèiker punto com.. Visita"),
+    ("it-IT-GiuseppeMultilingualNeural", "òdio buk mèiker punto com.. Visita"),
+    ("gemini:flash38:Orus", "audiobook maker punto com. Visita"),
+    ("en-US-JennyNeural", "audiobook maker dot com.. Visit"),
+    ("fr-FR-DeniseNeural", "odio bouk mékeur point com.. Visitez"),
+    ("es-MX-DaliaNeural", "ódiobuk méiker punto com.. Visita"),
+    ("th-TH-PremwadeeNeural", "ดอทคอม — เยี่ยมชม"),
+])
+def test_la_preparazione_del_testo_conserva_grafia_e_pausa(acceso, voce, atteso):
+    info = BookInfo(title="Emma", author="Jane Austen",
+                    language="it" if ":" in voce else voce[:2],
+                    chapters=[Chapter(1, "Uno", "a")])
+    blocks = generation_engine._outro_blocks(
+        "j", {}, info, voce, max_chars=2000,
+        pre_split=generation_engine._pick_pre_split(voce),
+        sentence_slack=generation_engine._pick_sentence_slack(voce))
+    assert atteso in " ".join(b["text"] for b in blocks)
+
+
 @pytest.mark.parametrize("autore", ["", "  ", "Sconosciuto", "Unknown", None])
 def test_senza_autore(autore):
     assert book_outro.text("en", "Emma", autore).startswith("You have listened to Emma, generated")

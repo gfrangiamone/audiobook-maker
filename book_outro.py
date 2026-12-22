@@ -56,23 +56,32 @@ def _field(value):
     return s
 
 
-def text(lang, title, author):
-    """La frase nella lingua `lang`, o "" (lingua senza testo, titolo mancante)."""
+def text(lang, title, author, engine=""):
+    """La frase nella lingua `lang`, o "" (lingua senza testo, titolo mancante).
+
+    `spoken.<motore>` della lingua sostituisce pezzi del testo con la grafia
+    che quel motore pronuncia bene: solo nel modello, mai nel titolo o
+    nell'autore. Edge in italiano, spagnolo e francese storpia
+    «audiobook maker», e in molte lingue non fa pausa dopo «com.»: serve un
+    secondo punto (in thailandese, senza punto, una lineetta). Prove del 22/12/2026."""
     entry = i18n.load("book_outro").get(i18n.norm_lang(lang))
     title, author = _field(title), _field(author)
     if not isinstance(entry, dict) or not title:
         return ""
     tpl = entry.get("with_author" if author else "no_author") or ""
+    for scritto, letto in ((entry.get("spoken") or {}).get(engine) or {}).items():
+        tpl = tpl.replace(scritto, letto)
     return tpl.format(title=title, author=author) if tpl else ""
 
 
-def chapter(info, langs):
+def chapter(info, langs, engine=""):
     """Il capitolo della frase da mettere dopo l'ultimo di `info`, nella
-    prima lingua di `langs` che ha un testo; None se non va messo."""
+    prima lingua di `langs` che ha un testo, con le grafie del motore
+    `engine`; None se non va messo."""
     if not enabled() or not getattr(info, "chapters", None):
         return None
     for lang in langs:
-        t = text(lang, getattr(info, "title", ""), getattr(info, "author", ""))
+        t = text(lang, getattr(info, "title", ""), getattr(info, "author", ""), engine)
         if t:
             return Chapter(index=max(c.index for c in info.chapters) + 1,
                            title=CHAPTER_TITLE, text=t, synthetic_title=True)

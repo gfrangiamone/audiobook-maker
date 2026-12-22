@@ -5045,7 +5045,7 @@ def _outro_blocks(job_id, job, info, voice, **plan_kw):
     quella di lettura (`_audit_language`), poi quella della voce."""
     langs = [lang for lang in (_audit_language(job, info), _norm_lang(voice)) if lang]
     try:
-        ch = book_outro.chapter(info, langs)
+        ch = book_outro.chapter(info, langs, _engine_for_voice(voice))
         if ch is None:
             if book_outro.enabled():
                 print(f"[{job_id}] Frase di chiusura: nessun testo per {langs} "
