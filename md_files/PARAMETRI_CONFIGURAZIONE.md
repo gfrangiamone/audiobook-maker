@@ -1171,7 +1171,8 @@ Dal 05/11/2026 (v3.175.0). In produzione il catalogo sta nel bucket R2 **privato
 |---|---|---|---|---|
 | `ABM_FREE_CATALOG_BUCKET` | *(vuoto, spento)* | Bucket R2 privato del catalogo (`catalogo-abm`). Vale solo con R2 attivo (`storage_backend.is_enabled`). | `free_catalog.py` | 81 |
 | `ABM_FREE_CATALOG_SOURCE` | *(vuoto)* | Solo sviluppo, vince sul bucket: sorgente di `catalog/<lang>.json`, URL http(s) o percorso locale con il segnaposto `{lang}`. Lingua senza file = nessun libro; file illeggibile o non valido = resta l'ultimo letto (vale anche per il bucket). | `free_catalog.py` | 86 |
-| `ABM_FREE_CATALOG_TTL_SEC` | `600` | Durata della cache di un catalogo per lingua, in secondi. | `free_catalog.py` | 235 |
+| `ABM_FREE_CATALOG_TTL_SEC` | `600` | Durata della cache di un catalogo per lingua, in secondi. | `free_catalog.py` | 269 |
+| `MISS_RELOAD_SEC` | `30` | Eta' oltre la quale la copia in memoria si rilegge subito quando una scheda chiesta non c'e': un libro appena pubblicato si apre senza aspettare il TTL. I 404 delle pagine del catalogo escono `no-store`. | `free_catalog.py` | 69 |
 | `ABM_FREE_CATALOG_FILES_DIR` | *(vuoto)* | Solo sviluppo: cartella servita su `/free-audiobooks/files/` al posto del bucket. | `free_catalog.py` | 317 |
 | `FILE_REDIRECT_MAX_AGE` | `3600` | `Cache-Control` del 302 di un file verso R2, sotto la durata dell'URL firmato (`ABM_S3_PRESIGN_TTL_SEC`, 6 h). Si firmano solo le chiavi `m4b/`, `preview/`, `covers/` scritte da catalog_cli (`_FILE_KEY_RE`). | `free_catalog.py` | 58 |
 | `APP_INDEX_MAX_AGE` | `600` | `Cache-Control` (`public, max-age`) di `GET /api/free-catalog/books`, l'elenco leggero per la ricerca dell'app (v3.242.0). L'elenco si ricostruisce dalla stessa cache per lingua (`ABM_FREE_CATALOG_TTL_SEC`): un libro pubblicato sul bucket arriva all'app al massimo dopo TTL + questa durata (l'app tiene l'elenco 10 minuti e lo rilegge col pull-to-refresh). | `free_catalog.py` | 66 |

@@ -340,9 +340,10 @@ def _catalog_app_platform():
 def _catalog_page(page, vary):
     """Risposta di una pagina del catalogo. Aperta dall'app (`?app_platform=`)
     posa il cookie `abm_app`, limitato al catalogo; quella risposta resta
-    privata, niente cache condivise per un Set-Cookie."""
+    privata, niente cache condivise per un Set-Cookie. Un 404 non resta in
+    cache: il libro puo' uscire fra un minuto."""
     if not page:
-        return "Not found", 404
+        return "Not found", 404, {"Cache-Control": "no-store"}
     resp = current_app.make_response((page, 200, {**_HTML_TYPE, "Vary": vary}))
     plat = (request.args.get("app_platform") or "").strip().lower()
     if plat in _APP_PLATFORMS:

@@ -323,6 +323,28 @@ def test_coming_and_unknown_books_are_404(catalog, client):
     assert client.get("/free-audiobooks/it/nessuno/").status_code == 404
 
 
+def test_libro_appena_pubblicato_si_apre_senza_aspettare_il_ttl(catalog, client, monkeypatch, tmp_path):
+    monkeypatch.setenv("ABM_FREE_CATALOG_TTL_SEC", "600")
+    letture, adesso, fetch = [], [1000.0], free_catalog._fetch
+    monkeypatch.setattr(free_catalog, "_fetch", lambda src: letture.extend([src] * src.endswith("it.json")) or fetch(src))
+    monkeypatch.setattr(free_catalog.time, "monotonic", lambda: adesso[0])
+    assert client.get("/free-audiobooks/it/").status_code == 200 and len(letture) == 1
+    nuovo = _book(book_id="it-via-paal", slug="i-ragazzi-di-via-paal", title="I ragazzi di via Paal")
+    (tmp_path / "it.json").write_text(json.dumps({"schema_version": 1, "lang": "it", "books": [_book(), nuovo]}),
+                                      encoding="utf-8")
+    url = "/free-audiobooks/it/i-ragazzi-di-via-paal/"
+    adesso[0] += free_catalog.MISS_RELOAD_SEC - 1       # copia fresca: niente rilettura a ogni indirizzo a caso
+    r = client.get(url)
+    assert r.status_code == 404 and r.headers["Cache-Control"] == "no-store" and len(letture) == 1
+    adesso[0] += 2
+    assert client.get(url).status_code == 200 and len(letture) == 2
+    # la rilettura vale anche per l'indice; un libro noto e uno slug impossibile non ne chiedono altre
+    adesso[0] += free_catalog.MISS_RELOAD_SEC + 1
+    assert "i-ragazzi-di-via-paal" in client.get("/free-audiobooks/it/").get_data(as_text=True)
+    assert client.get(url).status_code == 200
+    assert client.get("/free-audiobooks/it/Non_Uno_Slug/").status_code == 404 and len(letture) == 2
+
+
 def test_list_shows_covers_and_hm_durations_not_death_dates(catalog, client):
     catalog([_book(published_at="2026-01-10"), dict(_COMING)])
     page = client.get("/free-audiobooks/it/").get_data(as_text=True)

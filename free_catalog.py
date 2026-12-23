@@ -63,6 +63,10 @@ FILE_REDIRECT_MAX_AGE = 3600
 # Cache dell'elenco per la ricerca dell'app (`app_index`): il catalogo
 # cambia di rado e la cache lato server dura gia' `ABM_FREE_CATALOG_TTL_SEC`.
 APP_INDEX_MAX_AGE = 600
+# Una scheda che la copia in memoria non conosce puo' essere appena pubblicata:
+# se la copia ha piu' di questi secondi si rilegge subito, senza aspettare il
+# TTL. Il minimo tiene a bada i bot che provano indirizzi a caso.
+MISS_RELOAD_SEC = 30
 # Chiavi del bucket servibili su /free-audiobooks/files/ (quelle che scrive
 # catalog_cli): nient'altro si firma.
 _FILE_KEY_RE = re.compile(r"^(m4b/[a-z]{2}/[a-z0-9-]+\.m4b|preview/[a-z]{2}/[a-z0-9-]+\.m4a"
@@ -252,16 +256,19 @@ def invalidate_cache():
         _cache.clear()
 
 
-def books(lang):
+def books(lang, max_age=None):
     """Libri del catalogo di `lang` (pubblicati e in arrivo), o None se il
     catalogo e' spento o non ancora leggibile. Un errore di lettura tiene
-    l'ultima copia valida fino al prossimo tentativo (`ABM_FREE_CATALOG_TTL_SEC`)."""
+    l'ultima copia valida fino al prossimo tentativo (`ABM_FREE_CATALOG_TTL_SEC`).
+    `max_age` accetta solo una copia piu' giovane di cosi', in secondi."""
     if lang not in LANGS:
         return None
     src = _source(lang)
     if not src:
         return None
     ttl = env_int("ABM_FREE_CATALOG_TTL_SEC", 600, floor=0)
+    if max_age is not None:
+        ttl = min(ttl, max_age)
     now = time.monotonic()
     with _lock:
         hit = _cache.get(lang)
@@ -285,8 +292,8 @@ def books(lang):
     return loaded
 
 
-def _published(lang):
-    return [b for b in books(lang) or [] if b["status"] == "published"]
+def _published(lang, max_age=None):
+    return [b for b in books(lang, max_age) or [] if b["status"] == "published"]
 
 
 def all_books():
@@ -313,8 +320,14 @@ def preset_lang(candidates):
 
 
 def book(lang, slug):
-    """Libro pubblicato di `lang` con quello slug, o None."""
-    return next((b for b in _published(lang) if b["slug"] == slug), None)
+    """Libro pubblicato di `lang` con quello slug, o None. Uno slug sconosciuto
+    fa rileggere il catalogo (`MISS_RELOAD_SEC`): «I ragazzi di via Paal»,
+    aperto due minuti dopo la pubblicazione, dava 404 (23/12/2026)."""
+    for max_age in (None, MISS_RELOAD_SEC):
+        found = next((b for b in _published(lang, max_age) if b["slug"] == slug), None)
+        if found or not _SLUG_RE.match(slug):
+            return found
+    return None
 
 
 def share_token(b):
