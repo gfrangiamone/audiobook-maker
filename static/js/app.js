@@ -272,6 +272,7 @@ function applyI18n(){
   // data-t) perche' portano l'email dell'utente. _acctRender() e' no-op se
   // #acctBtn non c'e' e ri-deriva tutte le stringhe nella lingua corrente.
   if(typeof _acctRender==='function')_acctRender();
+  _panel5DescFill(); // le ore non stanno nel testo di data-t
   _renderParenState();
 }
 // Riepilogo in sola lettura delle scelte sulle parentesi, nel titolo del box
@@ -4117,13 +4118,27 @@ async function submitEmailLateTr(){
   }catch(e){alert('Error: '+e.message)}
 }
 
-function _setPanel5Desc(key,fallback){
+// Ore di disponibilita' mostrate nel pannello 5: le manda il server a fine
+// job, perche' dipendono dalla voce (48 per le PREMIUM, 24 per le standard).
+let _panel5Vars={h:24};
+function _panel5DescFill(){
+  const el=document.getElementById('panel5Desc');
+  if(el)el.textContent=t(el.getAttribute('data-t'),_panel5Vars);
+}
+// L'audiolibro appena finito puo' entrare nella libreria cloud dell'account.
+function _panel5LibraryOn(d){
+  return d.status==='done'&&_acctLoggedIn()&&!!_acctMe.archive
+    &&_acctMe.archive.state==='active'&&(_acctMe.archive.fill_pct||0)<100;
+}
+
+function _setPanel5Desc(key,vars){
   // Il pannello 5 e' condiviso audio/traduzione: cambia anche la chiave data-t
   // cosi' un cambio lingua successivo non rimette il testo dell'altro flusso.
   const el=document.getElementById('panel5Desc');
   if(!el)return;
   el.setAttribute('data-t',key);
-  el.textContent=t(key)||fallback;
+  if(vars)_panel5Vars=vars;
+  _panel5DescFill();
 }
 
 function _showTranslationDone(d){
@@ -4147,7 +4162,7 @@ function _showTranslationDone(d){
   if(btnAdopt){btnAdopt.style.display='';btnAdopt.onclick=adoptTranslation;}
   const h=document.getElementById('panel5Heading');
   if(h)h.textContent=t('tr_done')||'Translation complete!';
-  _setPanel5Desc('tr_done_desc','Your translation is ready. The file remains available for 24 hours.');
+  _setPanel5Desc('tr_done_desc');
   goToStep(5);
 }
 
@@ -5660,7 +5675,8 @@ function listenProgress(){
         // rimetti titolo e testo del flusso audio.
         const _h5=document.getElementById('panel5Heading');
         if(_h5)_h5.textContent=t('p5_title')||'Audiobook Ready';
-        _setPanel5Desc('p5_desc','Your audiobook is ready. Files remain available for 24 hours.');
+        _setPanel5Desc('p5_desc',{h:d.retention_hours||24});
+        if(_panel5LibraryOn(d))_setPanel5Desc('p5_desc_library');
         if(btnD)btnD.style.display='none';
         if(btnM)btnM.style.display='none';
         if(btnA)btnA.style.display='none';

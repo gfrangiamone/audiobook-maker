@@ -6101,6 +6101,8 @@ def api_progress(job_id):
             payload["failed_chunks"] = job.get("failed_chunks", 0)
             payload["failed_chunks_ratio"] = job.get("failed_chunks_ratio", 0.0)
             payload["m4b_failed"] = bool(job.get("m4b_failed", False))
+            # Ore di disponibilita' dei file, le stesse promesse in email.
+            payload["retention_hours"] = _retention_for_job(job) // 3600
             # Kit ZIP di ripiego (MP3 + capitoli + script) quando l'M4B è fallito.
             _kit_zip = job.get("output_m4b_fallback_zip")
             payload["m4b_fallback_zip"] = bool(_kit_zip and os.path.exists(_kit_zip))
