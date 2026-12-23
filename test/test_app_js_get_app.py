@@ -101,9 +101,9 @@ def test_transfer_button_moves_beside_cancel_when_email_confirmed():
     assert "appendChild" in body
     # Lo slot e' fratello di #cnA: sopravvive agli innerHTML fatti su #cnA.
     assert 'id="transferCancelSlot"' in HTML_HEAD
-    assert 'class="cancel-transfer-row"' in HTML_HEAD
+    assert '<div class="gen-bar">' in HTML_HEAD
     assert HTML_HEAD.index('id="cnA"') < HTML_HEAD.index('id="transferCancelSlot"')
-    assert ".cancel-transfer-row{display:flex" in CSS
+    assert ".panel-footer,.gen-bar{display:flex" in CSS
 
 
 def test_email_confirm_triggers_transfer_button_replacement():

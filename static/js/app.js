@@ -626,12 +626,15 @@ function goToStep(n){
   if(n===4&&wizMode==='audio')_updateSummary();
   var dc=document.getElementById('donateCard');
   if(dc)dc.style.display=n===1?'':'none';
-  // Il focus va sul TITOLO del pannello, non sul primo controllo: quello puo'
-  // stare fuori schermo e trascinarsi dietro la pagina. preventScroll e il
-  // bypass della guardia sul focusin lasciano la posizione a _alignWizard().
+  _settlePanel(target);
+}
+// Il focus va sul TITOLO del pannello, non sul primo controllo: quello puo'
+// stare fuori schermo e trascinarsi dietro la pagina. preventScroll e il
+// bypass della guardia sul focusin lasciano la posizione a _alignWizard().
+function _settlePanel(panel){
   window._bypassScrollGuard(function(){
     _alignWizard();
-    const title=target&&target.querySelector('h2,h3');
+    const title=panel&&panel.querySelector('h2,h3');
     if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
   });
 }
@@ -679,8 +682,26 @@ function _applyWizModeLabels(){
 }
 function _unlockStep(n){if(n>_wizMaxStep)_wizMaxStep=n;updateWizardSteps(_wizStep)}
 
+// Passo 4, due viste: impostazioni con la barra dei pulsanti, oppure avanzamento
+// con la barra di annullo. Decide solo la classe .gen-view (vedi style.css). Ogni
+// uscita da un job passa da unlockUI(), che riporta le impostazioni con «Genera»
+// pronto e riprende l'heartbeat del libro analizzato, fermo durante il job.
+function _genView(on){
+  const p=document.getElementById('panel4');if(!p)return;
+  const was=p.classList.contains('gen-view');
+  p.classList.toggle('gen-view',on);
+  if(was!==on)_settlePanel(p);
+  if(on)return;
+  _genBtnBusy(false);
+  if(was&&jobId&&!jobDone)_startAnalyzedHeartbeat();
+}
+function _genBtnBusy(on){
+  const b=document.getElementById('btnGenerate');if(!b)return;
+  b.disabled=on;b.classList.toggle('busy',on);
+}
 function lockUI(){
   generating=true;
+  if(wizMode!=='translate')_genView(true);
   document.getElementById('fi').disabled=true;
   const btnExp=document.getElementById('btnExport');if(btnExp)btnExp.disabled=true;
   const card=document.getElementById('mainCard');if(card)card.classList.add('locked');
@@ -696,6 +717,7 @@ function lockUI(){
 }
 function unlockUI(){
   generating=false;
+  _genView(false);
   document.getElementById('fi').disabled=false;
   const btnExp=document.getElementById('btnExport');if(btnExp)btnExp.disabled=!bookData;
   const card=document.getElementById('mainCard');if(card)card.classList.remove('locked');
@@ -718,7 +740,6 @@ function handleFile(file){
   document.getElementById('ufn').textContent='✓ '+file.name;
   document.getElementById('ufn').style.display='block';
   const s1sum=document.getElementById('s1sum');if(s1sum)s1sum.textContent='✓ '+file.name;
-  document.getElementById('utx').textContent=t('upload_ok');
   document.getElementById('aerr').innerHTML='';
   // Show upload progress
   showUploadProgress(file);
@@ -4453,10 +4474,7 @@ async function startCombinedGeneration(combinedPaymentToken){
   document.getElementById('s3err').innerHTML='';
 
   // Generate button → loading state
-  const btnGen=document.getElementById('btnGenerate');
-  const genBtns=document.getElementById('genButtons');
-  if(btnGen)btnGen.disabled=true;
-  if(btnGen)btnGen.innerHTML='<div class="sp"></div><span>'+t('btn_gen')+'...</span>';
+  _genBtnBusy(true);
 
   if(aiOptEnabled&&!_allSelectedOptimized()){
     // ── AI optimization flow ──
@@ -4473,15 +4491,15 @@ async function startCombinedGeneration(combinedPaymentToken){
         selectedChapters.forEach(idx=>url.searchParams.append('selected_chapters',idx));
       }
       var est=await fetch(url.toString()).then(r=>r.json());
-      if(est.error){showS3Err(est.error);if(btnGen){btnGen.disabled=false;btnGen.innerHTML='<span data-t="btn_gen">'+t('btn_gen')+'</span>'}return}
+      if(est.error){showS3Err(est.error);_genBtnBusy(false);return}
       if(est.requires_payment&&!paymentToken){
         // Pagamento al Generate: config PayPal aggiornata, poi modal condiviso
         // Buono/PayPal (stesso strumento delle voci premium).
         await _loadLlmPaymentConfig();
         paymentToken=await _showPaymentModal(est.cost_eur,est.chars);
-        if(!paymentToken){if(btnGen){btnGen.disabled=false;btnGen.innerHTML='<span data-t="btn_gen">'+t('btn_gen')+'</span>'}return}
+        if(!paymentToken){_genBtnBusy(false);return}
       }
-    }catch(e){showS3Err('Estimate error: '+e.message);if(btnGen){btnGen.disabled=false;btnGen.innerHTML='<span data-t="btn_gen">'+t('btn_gen')+'</span>'}return}
+    }catch(e){showS3Err('Estimate error: '+e.message);_genBtnBusy(false);return}
 
     _showWizProgress();
     _setCancelButtonMode('opt');
@@ -4509,20 +4527,19 @@ async function startCombinedGeneration(combinedPaymentToken){
       var d=await r.json();
       console.log('[startCombinedGeneration] /api/optimize body', d);
       if(d.error){
+        // Prima la vista, poi il messaggio: nell'ordine inverso l'errore faceva
+        // scorrere la pagina sull'avanzamento che stava per sparire.
+        unlockUI();
         if(d.error_code==='selection_too_large'){
-          const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-          const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
-          _showSelTooLargeModal(d.chars_selected,d.chars_limit);unlockUI();return;
+          _showSelTooLargeModal(d.chars_selected,d.chars_limit);return;
         }
         if(d.error_code==='free_quota_exhausted'||d.error_code==='payment_required'){
           _handlePremiumPaymentRequired(d);return;
         }
         if(d.error_code==='llm_concurrent_limit'||d.error_code==='concurrent_optimize_limit'){
-          const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-          const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
           showErr('s3err',t('llm_concurrent_limit')||d.error);
         }else{showPErr(d.error)}
-        unlockUI();return;
+        return;
       }
       // Da loggati /api/optimize vincola gia' la consegna all'account
       // (_apply_account_to_job): allinea il flag e ricalcola lo stato forzato,
@@ -4540,10 +4557,8 @@ async function startCombinedGeneration(combinedPaymentToken){
       _showTransferQr(jobId, 'transferStartImg', 'transferStartArea');
     }catch(e){
       console.error('[startCombinedGeneration] exception during /api/optimize', e);
-      showPErr('Error: '+e.message);
-      const pMsgEl=document.getElementById('pMsg');
-      if(pMsgEl){pMsgEl.textContent='Errore: '+e.message;pMsgEl.style.color='var(--err)';}
       unlockUI();
+      showPErr('Error: '+e.message);
     }
   }else{
     // ── Direct TTS generation ──
@@ -4565,54 +4580,44 @@ async function startCombinedGeneration(combinedPaymentToken){
       // dell'utente rimanda la STESSA richiesta, cosi' il payment_token del
       // percorso combinato non si perde per strada.
       if(gd.error_code==='language_mismatch'){
-        if(!(await _confirmLangMismatch(gd))){_abortGenUi();return}
+        if(!(await _confirmLangMismatch(gd))){unlockUI();return}
         genPayload.confirm_language=true;
         gr=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(genPayload)});
         gd=await gr.json();
       }
       if(gd.error){
+        unlockUI();
         if(gd.error_code==='selection_too_large'){
-          const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-          const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
-          _showSelTooLargeModal(gd.chars_selected,gd.chars_limit);unlockUI();return;
+          _showSelTooLargeModal(gd.chars_selected,gd.chars_limit);return;
         }
         if(gd.error_code==='job_terminated'){
-          const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-          const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
           showErr('s3err',_jobTerminatedMsg(gd));
-          unlockUI();generating=false;return;
+          return;
         }
         if(gd.error_code==='free_tts_cap_reached'){_handleTtsCapReached(gd);return;}
         if(gd.error_code==='free_tts_quota_exhausted'){_handleTtsQuotaGate(gd);return;}
         if(gd.error_code==='server_busy'){
-          const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-          const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
           showErr('s3err',t('server_busy')||gd.error);
-          unlockUI();return;
+          return;
         }
         if(gd.error_code==='concurrent_limit'){
-          const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-          const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
           showErr('s3err',t('concurrent_limit')||gd.error);
-          unlockUI();return;
+          return;
         }
         if(gd.error_code==='free_quota_exhausted'||gd.error_code==='payment_required'){
           _handlePremiumPaymentRequired(gd);return;
         }
         if(_handleVcGenerateError(gd)){
-          const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-          const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
-          unlockUI();generating=false;return;
+          return;
         }
         if(gd.error_code==='gemini_overload'){
           // Pre-flight block sincrono: nessun job avviato, nessun payment consumato.
-          unlockUI();generating=false;
           document.getElementById('cnA').style.display='none';
           try{console.log('[abm] gemini_overload (sync /api/generate):', gd);}catch(e){}
           _showGeminiOverloadModal(gd);
           return;
         }
-        showPErr(gd.error);unlockUI();return;
+        showPErr(gd.error);return;
       }
       // Consegna gia' armata lato server (account della sessione o email
       // registrata prima): niente box manuale ne' banner ATTENZIONE.
@@ -4626,7 +4631,7 @@ async function startCombinedGeneration(combinedPaymentToken){
       if(typeof _acctApplyForcedEmail==='function')_acctApplyForcedEmail();
       _showTransferQr(jobId, 'transferStartImg', 'transferStartArea');
       listenProgress();
-    }catch(e){showPErr('Error: '+e.message);unlockUI()}
+    }catch(e){unlockUI();showPErr('Error: '+e.message)}
   }
 }
 
@@ -4758,7 +4763,7 @@ function _showGeminiOverloadModal(d){
         '<ul style="margin:0 0 6px;padding-left:22px;color:#1f2937"><li>'+optA+'</li><li>'+optB+'</li></ul>'+
         refundLine+retryLine+
         '<div style="margin-top:18px;text-align:right">'+
-          '<button id="geminiOverloadBtn" class="btn btn-primary" style="padding:8px 16px;border-radius:8px;background:var(--ac,#4f46e5);color:#fff;border:none;font-weight:600;cursor:pointer">'+btnLabel+'</button>'+
+          '<button id="geminiOverloadBtn" class="btn btn-primary" style="padding:8px 16px;border-radius:8px;background:var(--btn-bg);color:var(--btn-tx);border:none;font-weight:600;cursor:pointer">'+btnLabel+'</button>'+
         '</div>'+
       '</div>'+
     '</div>';
@@ -4776,10 +4781,7 @@ function _showGeminiOverloadModal(d){
     // (che richiede jobId) e la "STIMA COSTO CAPITOLI SELEZIONATI" non si
     // ricalcola piu' al cambio modello.
     try{
-      jobDone=false;generating=false;
-      var gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-      var p4f=document.getElementById('panel4Footer');if(p4f)p4f.style.display='';
-      var gan=document.getElementById('generationActiveNotice');if(gan)gan.style.display='none';
+      jobDone=false;unlockUI();
     }catch(e){}
     // Ricalcola la stima per il modello/voce attualmente selezionato.
     try{if(typeof requestCombinedEstimate==='function')requestCombinedEstimate();}catch(e){}
@@ -4792,11 +4794,7 @@ function _showGeminiOverloadModal(d){
 function _showWizProgress(){
   _stopAnalyzedHeartbeat();
   _clearPErr();
-  const genProgress=document.getElementById('generationProgress');if(genProgress)genProgress.style.display='';
-  const panel4Footer=document.getElementById('panel4Footer');if(panel4Footer)panel4Footer.style.display='none';
-  const genActiveNotice=document.getElementById('generationActiveNotice');if(genActiveNotice)genActiveNotice.style.display='flex';
-  const aiOptCard=document.getElementById('aiOptCard');if(aiOptCard)aiOptCard.style.display='none';
-  const summaryBox=document.getElementById('summaryBox');if(summaryBox)summaryBox.style.display='none';
+  _genView(true);
   const emailLateArea=document.getElementById('emailLateArea');if(emailLateArea)emailLateArea.classList.add('visible');
   try{ _syncTransferBtnPlacement(); }catch(_e){}
   const pBar=document.getElementById('pBar');if(pBar)pBar.style.width='0%';
@@ -4831,9 +4829,11 @@ function _listenOptProgressWiz(){
       finished=true;es.close();_hideJobRunningModal(true,myJobId);_setCancelButtonMode('gen');showPErr(d.error||'Optimization error');unlockUI();return;
     }
     if(d.status==='cancelled'){
-      finished=true;es.close();_hideJobRunningModal(true,myJobId);_setCancelButtonMode('gen');
-      _legacyTxt('pMsg',t('opt_cancelled')||'Optimization cancelled');
-      unlockUI();return;
+      var external=generating;   // annullato da qui: _resetAfterOptCancel() ha gia' sbloccato
+      finished=true;es.close();_hideJobRunningModal(false,myJobId);_setCancelButtonMode('gen');
+      unlockUI();
+      if(external)showPErr(t('opt_cancelled')||'Optimization cancelled');
+      return;
     }
     if(d.status==='optimized'){
       finished=true;es.close();
@@ -4866,7 +4866,7 @@ function _listenOptProgressWiz(){
           a.click();URL.revokeObjectURL(a.href);
         }).catch(function(e){alert('Error: '+e.message)});
       };
-      unlockUI();return;
+      unlockUI();_genView(true);return;
     }
     if(d.auto_generate_started){
       finished=true;es.close();
@@ -4993,14 +4993,6 @@ async function _confirmLangMismatch(d){
   return ok;
 }
 
-/* Riporta il pannello allo stato "pronto a generare" dopo un blocco
-   sincrono: nessun job e' partito, nessun pagamento e' stato consumato. */
-function _abortGenUi(){
-  const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-  const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
-  unlockUI();generating=false;
-}
-
 // ═══════════════════ DONATE MODAL ═══════════════════
 let _donateModalResolve=null;
 
@@ -5080,22 +5072,19 @@ async function startGen(){
     let r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     let d=await r.json();
     if(d.error_code==='language_mismatch'){
-      if(!(await _confirmLangMismatch(d))){_abortGenUi();return}
+      if(!(await _confirmLangMismatch(d))){unlockUI();return}
       payload.confirm_language=true;
       r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       d=await r.json();
     }
     if(d.error){
+      unlockUI();
       if(d.error_code==='selection_too_large'){
-        const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-        const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
-        showErr('s3err',d.error);unlockUI();return;
+        showErr('s3err',d.error);return;
       }
       if(d.error_code==='job_terminated'){
-        const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-        const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
         showErr('s3err',_jobTerminatedMsg(d));
-        unlockUI();generating=false;return;
+        return;
       }
       if(d.error_code==='free_tts_cap_reached'){_handleTtsCapReached(d);return;}
       if(d.error_code==='free_tts_quota_exhausted'){_handleTtsQuotaGate(d);return;}
@@ -5106,30 +5095,23 @@ async function startGen(){
         _handlePremiumPaymentRequired(d);return;
       }
       if(_handleVcGenerateError(d)){
-        const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-        const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
-        unlockUI();generating=false;return;
+        return;
       }
       if(d.error_code==='server_busy'){
-        const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-        const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
         showErr('s3err',t('server_busy')||d.error);
-        unlockUI();return
+        return;
       }
       if(d.error_code==='concurrent_limit'){
-        const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-        const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
         showErr('s3err',t('concurrent_limit')||d.error);
-        unlockUI();return
+        return;
       }
       if(d.error_code==='gemini_overload'){
-        unlockUI();generating=false;
         document.getElementById('cnA').style.display='none';
         try{console.log('[abm] gemini_overload (sync /api/generate):', d);}catch(e){}
         _showGeminiOverloadModal(d);
         return;
       }
-      showPErr(d.error);unlockUI();return
+      showPErr(d.error);return
     }
     if(d.email_registered){emailRegistered=true;_updateGenNoticeWarning();}
     if(d.auto_batch_email){
@@ -5147,7 +5129,7 @@ async function startGen(){
     if(typeof _acctApplyForcedEmail==='function')_acctApplyForcedEmail();
     _showTransferQr(jobId, 'transferStartImg', 'transferStartArea');
     listenProgress();
-  }catch(e){showPErr('Error: '+e.message);unlockUI()}
+  }catch(e){unlockUI();showPErr('Error: '+e.message)}
 }
 
 function _showAutoBatchNotice(maskedEmail){
@@ -5173,8 +5155,7 @@ function _showAutoBatchNotice(maskedEmail){
     n.className='al al-ok';
     n.style.marginTop='10px';
     const host=document.getElementById('generationProgress')||document.getElementById('cnA');
-    if(host&&host.parentNode){host.parentNode.insertBefore(n,host);}
-    else if(host){host.appendChild(n);}
+    if(host)host.prepend(n);
   }
   // Utente con account: la notifica e' forzata sull'email dell'account, non
   // e' un effetto del pagamento. Wording dedicato, email in chiaro.
@@ -5509,12 +5490,17 @@ function listenProgress(){
         return;
       }
       if(d.status==='cancelled'){
-        es.close();_hideJobRunningModal(true,myJobId);
-        // Kill della moderazione anti-abuso: motivo e data, mai il meccanismo.
-        const _cmsg=d.error_code==='job_terminated'?_jobTerminatedMsg(d):t('cancelled_msg');
-        _legacyTxt('pMsg',_cmsg,'var(--err)');
-        document.getElementById('cnA').style.display='none';unlockUI();generating=false;
-        if(d.error_code!=='job_terminated')_renderGeminiCancelSummary(d);
+        es.close();
+        // Il server ha gia' rimesso il libro in stato "analyzed": si resta al
+        // passo 4, pronti a ripartire. Si torna al passo 1 solo se il job e'
+        // stato chiuso dalla moderazione anti-abuso (motivo e data, mai il
+        // meccanismo).
+        const terminated=d.error_code==='job_terminated';
+        const external=generating;   // annullato da qui: _completeCancelUI() ha gia' sbloccato
+        _hideJobRunningModal(terminated,myJobId);
+        document.getElementById('cnA').style.display='none';unlockUI();
+        if(terminated||external)showPErr(terminated?_jobTerminatedMsg(d):t('cancelled_msg'));
+        if(!terminated)_renderGeminiCancelSummary(d);
         return
       }
 
@@ -5909,9 +5895,6 @@ async function _restoreActiveJob(){
 // raccoglie l'indirizzo, lo registra su /api/register_email (stesso payload
 // del box "avvisami via email") e rilancia la generazione con quota_ack.
 function _handleTtsQuotaGate(d){
-  const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-  const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
-  unlockUI();generating=false;
   const fmt=(n)=>{n=Number(n)||0;try{return n.toLocaleString()}catch(e){return String(n)}};
   const body=document.getElementById('ttsQuotaBody');
   if(body){
@@ -5936,14 +5919,11 @@ function _handleTtsQuotaGate(d){
 // Tetto mensile delle voci standard: nessuna email lo supera, quindi qui non
 // si apre il modale del gate ma si mostra l'errore con il residuo azzerato.
 function _handleTtsCapReached(d){
-  const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-  const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
   const fmt=(n)=>{n=Number(n)||0;try{return n.toLocaleString()}catch(e){return String(n)}};
   const cap=fmt(d&&d.quota_cap_chars),used=fmt(d&&d.quota_used_chars);
   let txt=t('tts_cap_msg',{used:used,cap:cap});
   if(!txt||txt==='tts_cap_msg')txt='You have reached this month\'s ceiling for the standard voices ('+used+' of '+cap+' characters). The counter resets at the start of next month; the premium voices stay available now.';
   showErr('s3err',txt);
-  unlockUI();generating=false;
 }
 function closeTtsQuotaModal(){const m=document.getElementById('ttsQuotaModal');if(m)m.classList.remove('open')}
 async function _submitTtsQuotaGate(){
@@ -6065,18 +6045,8 @@ function _showOptCancelRefundModal(paid, method){
 }
 
 function _resetAfterOptCancel(){
-  _legacyTxt('pMsg',t('opt_cancelled')||'Optimisation cancelled');
   _setCancelButtonMode('gen');
-  unlockUI();
-  const genProgress=document.getElementById('generationProgress');if(genProgress)genProgress.style.display='none';
-  const panel4Footer=document.getElementById('panel4Footer');if(panel4Footer)panel4Footer.style.display='';
-  const genActiveNotice=document.getElementById('generationActiveNotice');if(genActiveNotice)genActiveNotice.style.display='none';
-  const emailLateArea=document.getElementById('emailLateArea');if(emailLateArea)emailLateArea.classList.remove('visible');
-  try{ _syncTransferBtnPlacement(); }catch(_e){}
-  const aiOptCard=document.getElementById('aiOptCard');if(aiOptCard)aiOptCard.style.display='';
-  const summaryBox=document.getElementById('summaryBox');if(summaryBox)summaryBox.style.display='';
-  const btnGen=document.getElementById('btnGenerate');if(btnGen){btnGen.disabled=false;btnGen.innerHTML='<span data-t="btn_gen">'+t('btn_gen')+'</span>'}
-  const cnA=document.getElementById('cnA');if(cnA)cnA.style.display='none';
+  _completeCancelUI();
 }
 
 // Helper: crea un modal-overlay neutro (titolo + body container + footer).
@@ -6144,7 +6114,7 @@ function _cancelModalChoice(m, noText, yesText){
 function _cancelModalOk(m, text){
   var btnOk=document.createElement('button');
   btnOk.className='btn btn-primary';
-  btnOk.style.cssText='padding:8px 16px;border-radius:8px;background:var(--ac,#4f46e5);color:#fff;border:none;font-weight:600;cursor:pointer';
+  btnOk.style.cssText='padding:8px 16px;border-radius:8px;background:var(--btn-bg);color:var(--btn-tx);border:none;font-weight:600;cursor:pointer';
   btnOk.textContent=text;
   btnOk.addEventListener('click', function(){ m.close(); });
   m.footer.appendChild(btnOk);
@@ -6203,7 +6173,7 @@ function _showCancelLockedModal(lockPct){
 function _renderGeminiCancelSummary(d){
   if(!d || (!d.cancel_meta && !d.partial_download_url)) return;
   function _tf(k, fb){var v=t(k); return (v===k||!v)?fb:v;}
-  var host=document.getElementById('pra');
+  var host=document.getElementById('progressErr');
   if(!host) return;
   var existing=document.getElementById('geminiCancelSummary');
   if(existing) existing.remove();
@@ -6262,22 +6232,17 @@ function _updateGeminiCancelLockUI(pct){
 }
 
 function _completeCancelUI(){
-  generating=false;
   unlockUI();
-  const genProgress=document.getElementById('generationProgress');if(genProgress)genProgress.style.display='none';
-  const panel4Footer=document.getElementById('panel4Footer');if(panel4Footer)panel4Footer.style.display='';
-  const genActiveNotice=document.getElementById('generationActiveNotice');if(genActiveNotice)genActiveNotice.style.display='none';
-  const emailLateArea=document.getElementById('emailLateArea');if(emailLateArea)emailLateArea.classList.remove('visible');
-  try{ _syncTransferBtnPlacement(); }catch(_e){}
-  const aiOptCard2=document.getElementById('aiOptCard');if(aiOptCard2)aiOptCard2.style.display='';
-  const summaryBox2=document.getElementById('summaryBox');if(summaryBox2)summaryBox2.style.display='';
+  // La consegna via email e il QR valevano per il job annullato.
+  emailRegistered=false;
+  const qr=document.getElementById('transferStartArea');if(qr)qr.hidden=true;
+  _resetEmailLateArea();
   _legacyW('pBar','0%');_legacyTxt('pPct','0%');
   const progressFill=document.getElementById('progressFill');if(progressFill)progressFill.style.width='0%';
   const progressPct=document.getElementById('progressPct');if(progressPct)progressPct.textContent='0%';
   ['xBlk','xCh','xEl','xEta','xSz','xSpd'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='—'});
   _legacyTxt('pMsg','','');
   document.querySelectorAll('#pra .ps').forEach(el=>{el.style.display=''});
-  const btnGen=document.getElementById('btnGenerate');if(btnGen){btnGen.disabled=false;const sp=document.createElement('span');sp.setAttribute('data-t','btn_gen');sp.textContent=t('btn_gen');btnGen.replaceChildren(sp);}
   const cnA=document.getElementById('cnA');if(cnA)cnA.style.display='none';
   updateSelection();
 }
@@ -6662,10 +6627,7 @@ async function goBackToChapters(){
   const btnP=document.getElementById('btnP');if(btnP)btnP.style.display='none';
   const dlLastNotice=document.getElementById('dlLastNotice');if(dlLastNotice)dlLastNotice.style.display='none';
   const btnBackCh=document.getElementById('btnBackCh');if(btnBackCh)btnBackCh.style.display='none';
-  const genProgress=document.getElementById('generationProgress');if(genProgress)genProgress.style.display='none';
-  const panel4Footer=document.getElementById('panel4Footer');if(panel4Footer)panel4Footer.style.display='';
   _resetEmailLateArea();
-  const btnGenGoBack=document.getElementById('btnGenerate');if(btnGenGoBack){btnGenGoBack.disabled=false;btnGenGoBack.innerHTML='<span data-t="btn_gen">'+t('btn_gen')+'</span>'}
   _legacyColor('pMsg','');
   ['xBlk','xCh','xEl','xEta','xSz','xSpd'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='—'});
   _legacyW('pBar','0%');_legacyTxt('pPct','0%');
@@ -6675,9 +6637,6 @@ async function goBackToChapters(){
   const progressPhase=document.getElementById('progressPhase');if(progressPhase)progressPhase.textContent='—';
   _clearPErr();
   const cnA=document.getElementById('cnA');if(cnA)cnA.style.display='none';
-  const genActiveNotice=document.getElementById('generationActiveNotice');if(genActiveNotice)genActiveNotice.style.display='none';
-  const aiOptCard=document.getElementById('aiOptCard');if(aiOptCard)aiOptCard.style.display='';
-  const summaryBox=document.getElementById('summaryBox');if(summaryBox)summaryBox.style.display='';
   const expiryRow=document.getElementById('expiryRow');if(expiryRow)expiryRow.style.display='none';
   unlockUI();
   updateSelection();_updatePreviewBtn();_updateSummary();
@@ -6692,7 +6651,6 @@ function _stopAnalyzedHeartbeat(){
   if(_analyzedHbInterval){clearInterval(_analyzedHbInterval);_analyzedHbInterval=null}
 }
 function resetAll(){
-  _stopAnalyzedHeartbeat();
   // L'avviso di ripresa parla di un lavoro che da qui in poi non e' piu' quello
   // in pagina: va via insieme al resto dello stato.
   _jobRestored=false;_restoredVoice='';
@@ -6702,6 +6660,7 @@ function resetAll(){
   generating=false;jobDone=false;
   wizMode='audio';trPaymentToken=null;trEstimate=null;trEmailRegistered=false;
   unlockUI();
+  _stopAnalyzedHeartbeat();
   _wizStep=1;_wizMaxStep=1;
   updateWizardSteps(1);
   const panels=document.querySelectorAll('.panel');
@@ -6725,9 +6684,6 @@ function resetAll(){
   ['bkCover','s4bkCover'].forEach(id=>{var el=document.getElementById(id);if(el){el.style.display='none';el.src=''}});
   const coverPlaceholder=document.getElementById('coverPlaceholder');if(coverPlaceholder)coverPlaceholder.style.display='';
   // Reset wizard generation UI
-  const genProgress=document.getElementById('generationProgress');if(genProgress)genProgress.style.display='none';
-  const panel4Footer=document.getElementById('panel4Footer');if(panel4Footer)panel4Footer.style.display='';
-  const genActiveNotice=document.getElementById('generationActiveNotice');if(genActiveNotice)genActiveNotice.style.display='none';
   _resetEmailLateArea();
   // Reset translate (panel T3/T4) UI
   const trOutName=document.getElementById('trOutName');if(trOutName)trOutName.value='';
@@ -6745,7 +6701,6 @@ function resetAll(){
   const notifyEmailLateTr=document.getElementById('notifyEmailLateTr');if(notifyEmailLateTr)notifyEmailLateTr.value='';
   const btnTrAdopt=document.getElementById('btnTrAdopt');if(btnTrAdopt)btnTrAdopt.style.display='none';
   const cnA=document.getElementById('cnA');if(cnA)cnA.style.display='none';
-  const btnGen=document.getElementById('btnGenerate');if(btnGen){btnGen.disabled=false;btnGen.innerHTML='<span data-t="btn_gen">'+t('btn_gen')+'</span>'}
   const dlA=document.getElementById('dlA');if(dlA)dlA.style.display='none';
   // Ripristina la chiave del testo pannello 5 (una traduzione precedente l'ha
   // cambiata in tr_done_desc): applyI18n() in coda a resetAll la rilegge.
@@ -6763,8 +6718,7 @@ function resetAll(){
   // Reset AI toggle
   const aiToggle=document.getElementById('aiToggle');if(aiToggle){aiToggle.checked=false;aiToggle.disabled=false}
   aiOptEnabled=false;optimizedChapters=[];_aiOptPreselectReset();
-  const aiOptCard3=document.getElementById('aiOptCard');if(aiOptCard3){aiOptCard3.classList.remove('enabled');aiOptCard3.style.display='';}
-  const summaryBox3=document.getElementById('summaryBox');if(summaryBox3)summaryBox3.style.display='';
+  const aiOptCard3=document.getElementById('aiOptCard');if(aiOptCard3)aiOptCard3.classList.remove('enabled');
   const aiOptInfo=document.getElementById('aiOptInfo');if(aiOptInfo)aiOptInfo.style.display='none';
   const aiAlreadyOpt=document.getElementById('aiAlreadyOpt');if(aiAlreadyOpt)aiAlreadyOpt.style.display='none';
   const costEstimate=document.getElementById('costEstimate');if(costEstimate)costEstimate.classList.remove('visible');
@@ -6807,8 +6761,6 @@ function confirmReset(){
 function _ensureEmailAreaVisible(){
   // Safety net: garantisce che l'area email sia visibile anche se
   // _showWizProgress() non ha potuto eseguire (es. DOM mancante).
-  const genProgress=document.getElementById('generationProgress');
-  if(genProgress&&genProgress.style.display==='none')genProgress.style.display='';
   const emailArea=document.getElementById('emailLateArea');
   // Non riesumare un box che _acctApplyForcedEmail ha nascosto di proposito
   // (email gia' vincolata all'account): altrimenti ogni tick di progress lo
@@ -6955,6 +6907,9 @@ function esc(s){const d=document.createElement('div');d.textContent=s;return d.i
 // voice_model_unavailable): il server manda il codice nudo in `error`, qui
 // diventa un messaggio localizzato invece del codice grezzo.
 const _VOICE_MODEL_ERR={
+  // Fallimento a job avviato: /api/progress e /api/optimize_progress.
+  generation_failed:['err_job_failed','The conversion stopped because of a server error. Upload the file again to retry.'],
+  optimization_failed:['err_job_failed','The conversion stopped because of a server error. Upload the file again to retry.'],
   voice_model_unavailable:['err_voice_model_unavailable','This voice model is temporarily unavailable. Please choose another voice or try again later.'],
   voice_model_disabled:['err_voice_model_disabled','This voice model is no longer available. Please choose another voice.'],
   // Job sparito dal server (restart, pulizia) con la scheda ancora aperta:
@@ -6996,7 +6951,7 @@ function showPErr(m){
   const html='<div class="al al-e fi">'+esc(m)+'</div>';
   const praSlot=_praErrSlot();if(praSlot)praSlot.innerHTML=html;
   let target=null;
-  const ids=['progressErr','panel5Err','s3err'];
+  const ids=['progressErr','panel5Err','s3err','aerr'];
   for(let i=0;i<ids.length;i++){const el=document.getElementById(ids[i]);if(_elVisible(el)){target=el;break}}
   if(!target)target=document.getElementById('s3err');
   if(!target)return;
@@ -7117,8 +7072,6 @@ function closeSelTooLargeModal(){const m=document.getElementById('selTooLargeMod
 // (job fermo a 0% — incidente "402 Speechify"). Qui spieghiamo il motivo e
 // riapriamo il flusso di pagamento con l'importo deciso dal backend.
 function _handlePremiumPaymentRequired(d){
-  const gp=document.getElementById('generationProgress');if(gp)gp.style.display='none';
-  const pf=document.getElementById('panel4Footer');if(pf)pf.style.display='';
   // `free_cap_exceeded` e' il libro sopra il cap della gratuita': il credito
   // mensile puo' essere intatto, quindi il messaggio della quota sarebbe falso.
   let msg=d.free_cap_exceeded?_freeCapNote()
@@ -7131,8 +7084,6 @@ function _handlePremiumPaymentRequired(d){
     if(_st)msg+=' '+_st;
   }
   showErr('s3err',msg);
-  unlockUI();
-  generating=false;
   // Il 402 espone il totale dovuto (gia' post-quota) e, sul ramo combinato,
   // anche la quota AI: la riga "Voci PREMIUM" e' il resto.
   const total=Number(d.total_eur)||0;

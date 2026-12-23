@@ -36,7 +36,7 @@ const _unlockStep=()=>{},_applyCatalogVoice=()=>{},_updateSummary=()=>{},_applyW
 
 def _run(tmp_path, top, body):
     fns = "\n".join(_extract_fn(n) for n in
-                    ("goToStep", "_alignWizard", "toggleFootMore", "updateWizardSteps"))
+                    ("goToStep", "_settlePanel", "_alignWizard", "toggleFootMore", "updateWizardSteps"))
     script = tmp_path / "check.js"
     script.write_text(DOM.replace("TOP", str(top)) + fns + body, encoding="utf-8")
     res = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8")
@@ -72,7 +72,7 @@ toggleFootMore();goToStep(3);o.push(s());console.log(JSON.stringify(o));""")
 
 def test_indicatore_e_barra_restano_fissi():
     steps = CSS[CSS.index("\n.wizard-steps{"):]
-    foot = CSS[CSS.index("\n.panel-footer{"):]
+    foot = CSS[CSS.index("\n.panel-footer,.gen-bar{"):]
     assert "position:sticky;top:0" in steps[:steps.index("}")]
     assert "position:sticky;bottom:0" in foot[:foot.index("}")]
     wiz = HEAD[HEAD.index('id="wizard"'):HEAD.index('id="liveStats"')]

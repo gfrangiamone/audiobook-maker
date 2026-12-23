@@ -3,8 +3,11 @@
   --bg:#f5f3ef;--srf:#ffffff;--srf2:#f0ede8;--srf3:#e6e2dc;--brd:#d5d0c8;--brdh:#bfb8ae;
   --tx:#2c2a26;--txd:#6b6760;--txm:#767676;
   --ac:#c47a2a;--acs:rgba(196,122,42,.10);--ach:#d4903e;
+  /* Sfondo arancione CON testo sopra: --ac col bianco si ferma a 3,4:1 (2,1 nel
+     tema scuro). Questi stanno sopra 4,5:1. */
+  --btn-bg:#a3611b;--btn-bgh:#8f5414;--btn-tx:#fff;
   --ok:#3a9e5c;--oks:rgba(58,158,92,.10);
-  --err:#c44040;--errs:rgba(196,64,64,.08);
+  --err:#c44040;--errs:rgba(196,64,64,.08);--warn-tx:#b91c1c;
   --r:12px;--rs:8px;
   --shadow:0 2px 12px rgba(0,0,0,.06);
   --deco-opacity:.045;
@@ -15,15 +18,16 @@
   --bg:#0e0e11;--srf:#18181d;--srf2:#222228;--srf3:#2c2c34;--brd:#333340;--brdh:#4a4a5a;
   --tx:#e8e8ed;--txd:#9090a0;--txm:#8c8c9c;
   --ac:#f0a050;--acs:rgba(240,160,80,.12);--ach:#f5b570;
+  --btn-bg:#f0a050;--btn-bgh:#f5b570;--btn-tx:#1c1204;
   --ok:#50c878;--oks:rgba(80,200,120,.12);
-  --err:#e05555;--errs:rgba(224,85,85,.12);
+  --err:#e05555;--errs:rgba(224,85,85,.12);--warn-tx:#f49a9a;
   --shadow:0 4px 24px rgba(0,0,0,.3);
   --deco-opacity:.04;
   --sel-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath fill='%239090a0' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
 }
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'DM Sans','PingFang SC','Microsoft YaHei','Hiragino Sans GB','Noto Sans SC',-apple-system,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;line-height:1.6;transition:background .4s,color .3s;position:relative;overflow-x:hidden}
-.skip-link{position:absolute;top:-100px;left:16px;background:var(--ac);color:#fff;padding:8px 16px;border-radius:0 0 6px 6px;z-index:2000;font-weight:600;font-size:.9rem;text-decoration:none;transition:top .2s}.skip-link:focus{top:0}
+.skip-link{position:absolute;top:-100px;left:16px;background:var(--btn-bg);color:var(--btn-tx);padding:8px 16px;border-radius:0 0 6px 6px;z-index:2000;font-weight:600;font-size:.9rem;text-decoration:none;transition:top .2s}.skip-link:focus{top:0}
 
 /* ═══ BG DECORATIONS ═══ */
 .bg-deco{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:hidden}
@@ -85,8 +89,8 @@ body{font-family:'DM Sans','PingFang SC','Microsoft YaHei','Hiragino Sans GB','N
 .theme-btn{background:#fff;border:1px solid #E8D9C4;color:#8B7B6B;width:34px;height:28px;border-radius:6px;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
 [data-theme="dark"] .theme-btn{background:#2a2520;border-color:#4a3f32;color:#a09080}
 .acct-wrap{position:relative;flex-shrink:0}
-.acct-btn.on{background:var(--ac,#b5651d);border-color:var(--ac,#b5651d);color:#fff}
-.acct-btn.on:hover{color:#fff;filter:brightness(1.08)}
+.acct-btn.on{background:var(--btn-bg);border-color:var(--btn-bg);color:var(--btn-tx)}
+.acct-btn.on:hover{color:var(--btn-tx);background:var(--btn-bgh)}
 .acct-btn.on::after{content:'';position:absolute;right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:#2ea043;border:2px solid var(--srf,#fff)}
 .acct-btn{position:relative}
 .acct-toast{background:#2ea043}
@@ -222,6 +226,7 @@ details.faq-item .faq-answer a{color:var(--ac);text-decoration:underline;text-un
 .uz .upload-icon-svg{color:var(--ac);margin-bottom:14px;flex-shrink:0}
 .uz:hover .upload-icon-svg{color:var(--ach)}
 .uz.ok .upload-icon-svg{color:var(--ok)}
+.uz.ok .uz-empty,.uz:not(.ok) .uz-loaded{display:none}
 .uz .ic{display:none}
 .uz .main-text{font-weight:550;font-size:.95rem;color:var(--tx)}
 .uz .main-text .link{color:var(--ac);cursor:pointer}
@@ -292,8 +297,10 @@ select:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-color
    inciampo gia' documentato per .form-row[hidden]. */
 .btn[hidden]{display:none}
 .btn:disabled{opacity:.4;cursor:not-allowed}
-.btn-p{background:var(--ac);color:#fff}
-.btn-p:hover:not(:disabled){background:var(--ach);transform:translateY(-1px);box-shadow:0 4px 16px rgba(196,122,42,.25)}
+.btn.busy::before{content:'';width:18px;height:18px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+.btn.busy>svg{display:none}
+.btn-p{background:var(--btn-bg);color:var(--btn-tx)}
+.btn-p:hover:not(:disabled){background:var(--btn-bgh);transform:translateY(-1px);box-shadow:0 4px 16px rgba(196,122,42,.25)}
 .btn-ok{background:var(--ok);color:#fff}
 .btn-ok:hover:not(:disabled){filter:brightness(1.1)}
 .btn-g{background:var(--srf2);color:var(--txd);border:1px solid var(--brd);margin-top:10px}
@@ -324,7 +331,7 @@ a:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:2px
 
 /* ── Badge-new overlay on buttons ── */
 .btn-badge-new{position:relative}
-.badge-new{position:absolute;top:-8px;right:-8px;background:var(--ac,#f97316);color:#fff;font-size:.58rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:8px;line-height:1.2;pointer-events:none}
+.badge-new{position:absolute;top:-8px;right:-8px;background:var(--btn-bg);color:var(--btn-tx);font-size:.58rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:8px;line-height:1.2;pointer-events:none}
 
 /* ── Preview button ── */
 .btn-preview{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:7px 14px;border-radius:8px;border:1.5px solid var(--brd);background:var(--srf2);color:var(--txd);font-size:.88rem;cursor:pointer;transition:all .2s;white-space:nowrap;font-family:inherit}
@@ -455,7 +462,7 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 #cookieBanner .cb-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #cookieBanner button{padding:8px 16px;border-radius:var(--rs);border:1px solid var(--brd);background:var(--srf2);color:var(--tx);font-family:inherit;font-size:.88rem;cursor:pointer;transition:all .2s;font-weight:500}
 #cookieBanner button:hover{border-color:var(--brdh);background:var(--srf3)}
-#cookieBanner button.cb-accept{background:var(--ac);color:#fff;border-color:var(--ac)}
+#cookieBanner button.cb-accept{background:var(--btn-bg);color:var(--btn-tx);border-color:var(--btn-bg)}
 #cookieBanner button.cb-accept:hover{background:var(--ach);border-color:var(--ach)}
 @media(max-width:600px){#cookieBanner{left:8px;right:8px;bottom:8px;padding:14px 14px}#cookieBanner .cb-actions{justify-content:stretch}#cookieBanner button{flex:1;min-width:96px}}
 
@@ -468,14 +475,14 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 html{scroll-padding:76px 0 92px}
 .wizard{--card-x:44px;--card-y:40px}
 .wizard:is([data-step="2"],[data-step="3"],[data-step="4"]) .main-card{min-height:min(calc(100vh - 92px),860px);min-height:min(calc(100dvh - 92px),860px)}
-@media(max-height:480px){.wizard .wizard-steps,.wizard .panel-footer{position:static}}
+@media(max-height:480px){.wizard :is(.wizard-steps,.panel-footer,.gen-bar){position:static}}
 
 /* ═══ WIZARD STEPS INDICATOR ═══ */
 .wizard-steps{display:flex;gap:0;align-items:center;justify-content:center;width:100%;max-width:760px;margin:0 auto;padding:8px 24px 10px;position:sticky;top:0;z-index:6;background:var(--bg)}
 .wizard-step-dot{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:default}
 .wizard-step-dot .circle{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.76rem;font-weight:650;background:var(--srf);color:var(--txm);border:2px solid var(--brd);transition:all .2s}
 .wizard-step-dot .label{font-size:.70rem;color:var(--txm);font-weight:550;white-space:nowrap;text-align:center;transition:color .2s}
-.wizard-step-dot.active .circle{background:var(--ac);color:#fff;border-color:var(--ac)}
+.wizard-step-dot.active .circle{background:var(--btn-bg);color:var(--btn-tx);border-color:var(--btn-bg)}
 .wizard-step-dot.active .label{color:var(--ac);font-weight:600}
 .wizard-step-dot.done .circle{background:var(--ok);color:#fff;border-color:var(--ok)}
 .wizard-step-dot.done .label{color:var(--ok)}
@@ -486,7 +493,7 @@ html{scroll-padding:76px 0 92px}
 
 /* ═══ MAIN CARD ═══ */
 .main-card{display:flex;flex-direction:column;width:100%;max-width:760px;margin:0 auto 28px;background:var(--srf);border-radius:var(--r);box-shadow:var(--shadow);padding:var(--card-y) var(--card-x);min-height:380px;border:1px solid var(--brd)}
-.main-card.locked .ai-opt-card,.main-card.locked .summary-box,.main-card.locked .panel-footer{pointer-events:none;opacity:.55}
+.main-card.locked .ai-opt-card,.main-card.locked .panel-footer{pointer-events:none;opacity:.55}
 .main-card.locked .progress-area{pointer-events:auto;opacity:1}
 .main-card.locked .generation-active-notice{display:flex}
 
@@ -640,22 +647,27 @@ html{scroll-padding:76px 0 92px}
 .summary-box .summary-value{font-weight:600;color:var(--tx)}
 
 /* ═══ PROGRESS AREA (wizard) ═══ */
+/* Passo 4, due viste: le decide _genView() in app.js con .gen-view. */
+#panel4:not(.gen-view)>:is(#generationProgress,.gen-bar),
+#panel4.gen-view>:is(.subtitle,.ai-opt-card,.panel-footer){display:none}
+#generationProgress{margin:12px 0 24px}
 .progress-area-wiz{margin-top:28px}
-.progress-bar-track{width:100%;height:6px;background:var(--srf3);border-radius:3px;overflow:hidden}
-.progress-bar-fill{height:100%;background:linear-gradient(90deg,var(--ac),var(--ach));border-radius:3px;transition:width .6s ease;width:0%}
-.progress-stats-wiz{font-size:.8rem;color:var(--txd);display:flex;justify-content:space-between;margin-top:10px}
+.progress-bar-track{width:100%;height:10px;background:var(--srf3);border-radius:5px;overflow:hidden}
+.progress-bar-fill{height:100%;background:linear-gradient(90deg,var(--ac),var(--ach));border-radius:5px;transition:width .6s ease;width:0%}
+.progress-stats-wiz{font-size:.9rem;color:var(--txd);display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:8px}
 .progress-stats-wiz .phase{color:var(--tx);font-weight:500}
-.progress-stats-wiz .pct{color:var(--ac);font-weight:650;font-variant-numeric:tabular-nums}
+.progress-stats-wiz .pct{color:var(--tx);font-size:1.25rem;font-weight:650;font-variant-numeric:tabular-nums}
 .generation-active-notice{display:none;align-items:center;gap:8px;font-size:.8rem;color:var(--ac);font-weight:550;margin-bottom:16px;padding:10px 16px;background:var(--acs);border-radius:var(--rs);border:1px solid rgba(196,122,42,.15)}
 .generation-active-notice .pulse-dot{width:8px;height:8px;border-radius:50%;background:var(--ac);flex-shrink:0;animation:pulse 1.4s infinite}
-.generation-active-notice.warn{color:#b91c1c;background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.3);font-weight:600;font-size:.85rem;line-height:1.4;align-items:flex-start}
+.generation-active-notice.warn{color:var(--warn-tx);background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.3);font-weight:600;font-size:.85rem;line-height:1.4;align-items:flex-start}
 .generation-active-notice.warn .pulse-dot{background:#dc2626;margin-top:5px}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 
 /* ═══ EMAIL LATE AREA ═══ */
 .email-late-area{display:none;margin-top:16px;padding:14px 18px;background:var(--srf2);border-radius:var(--rs);border:1px solid var(--brd)}
 .email-late-area.visible{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
-.email-late-area input[type=email]{padding:9px 12px;border:1px solid var(--brd);border-radius:var(--rs);font-size:.84rem;font-family:inherit;background:var(--srf);color:var(--tx);min-width:200px}
+.email-late-area label{flex:1 1 100%;display:flex;align-items:center;gap:8px;margin:0;font-size:.84rem;text-transform:none;letter-spacing:0}
+.email-late-area input[type=email]{flex:1 1 200px;padding:9px 12px;border:1px solid var(--brd);border-radius:var(--rs);font-size:.84rem;font-family:inherit;background:var(--srf);color:var(--tx);min-width:200px}
 .email-late-area input[type=email]:focus{outline:none;border-color:var(--ac)}
 /* Riga: box email-notifica + bottone "Trasferisci sull'app" a destra. */
 .email-transfer-row{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;justify-content:center;margin-top:16px}
@@ -666,29 +678,27 @@ html{scroll-padding:76px 0 92px}
 .email-transfer-row>#transferStartArea:not([hidden]){display:flex}
 .email-transfer-row>#transferStartArea .btn{white-space:normal;text-align:center}
 
-/* Riga: bottone "Annulla ..." + bottone "Trasferisci sull'app" a destra.
-   Il QR viene spostato qui (#transferCancelSlot) quando il box email non
-   chiede piu' l'indirizzo: altrimenti resterebbe da solo, centrato, sopra un
-   bottone di annullo a tutta larghezza. */
-.cancel-transfer-row{display:flex;gap:12px;align-items:stretch}
-.cancel-transfer-row>#cnA{flex:1 1 auto;min-width:0}
-.cancel-transfer-row>#transferCancelSlot:not([hidden]){display:flex;margin-top:16px;flex:0 0 auto}
-.cancel-transfer-row>#transferCancelSlot>#transferStartArea{display:flex;margin:0}
-.cancel-transfer-row>#transferCancelSlot .btn{height:100%;white-space:normal;text-align:center}
-
 /* Alert di errore dentro l'area di avanzamento / pannello finale: nessun
    ingombro quando vuoti. */
 /* NB: mai display:none quando vuoti — showPErr() sceglie il contenitore in base
    alla visibilita' effettiva, e un contenitore nascosto non verrebbe mai usato. */
-#progressErr:not(:empty){margin-top:14px;text-align:left}
+#progressErr:not(:empty){margin:4px 0 16px;text-align:left}
 #panel5Err:not(:empty){margin-top:12px;text-align:left}
 
-/* ═══ PANEL FOOTER ═══ */
-.panel-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;position:sticky;bottom:0;z-index:5;
+/* ═══ PANEL FOOTER ═══
+   .gen-bar e' la barra durante il lavoro: annullo a sinistra e, quando il box
+   email non chiede piu' l'indirizzo, «Trasferisci sull'app» a destra (il JS
+   sposta li' il bottone, vedi _syncTransferBtnPlacement). */
+.panel-footer,.gen-bar{display:flex;justify-content:space-between;align-items:center;gap:14px;position:sticky;bottom:0;z-index:5;
               margin:auto calc(-1*var(--card-x)) calc(-1*var(--card-y));padding:8px var(--card-x);min-height:84px;
               background:var(--srf);border-top:1px solid var(--brd);border-radius:0 0 var(--r) var(--r)}
-:is(#p2info,#trErr,#s3err):not(:empty){margin-bottom:20px}
+:is(#p2info,#trErr,#trErr4,#s3err):not(:empty){margin-bottom:20px}
 .foot-more-btn{display:none}
+/* I bottoni compaiono dopo un istante: la barra prende il posto di «Genera» e un
+   doppio tocco annullerebbe il lavoro appena avviato. */
+.gen-bar .btn{width:auto;margin:0;white-space:normal;animation:gen-bar-in .8s step-end}
+.gen-bar #transferStartArea{margin:0}
+@keyframes gen-bar-in{from{visibility:hidden}}
 .panel-footer .left{display:flex;gap:10px;align-items:center;flex:1;min-width:0}
 .panel-footer .right{display:flex;gap:10px;align-items:center;flex-shrink:0}
 .panel-footer .left > .btn{flex:1}
@@ -835,7 +845,11 @@ html{scroll-padding:76px 0 92px}
   /* Barra dei pulsanti su una riga: «Indietro» diventa un'icona, il pulsante
      principale prende il resto, le azioni secondarie del passo 2 stanno nel
      menu «Altro». */
-  .panel-footer{gap:8px;min-height:60px;padding-top:7px;padding-bottom:7px}
+  .panel-footer,.gen-bar{gap:8px;min-height:60px;padding-top:7px;padding-bottom:7px}
+  .gen-bar>*{flex:1 1 0;min-width:0}
+  .gen-bar .btn{width:100%;padding:6px 8px;font-size:.82rem;line-height:1.2}
+  .gen-bar #transferCancelSlot{flex-grow:1.35}
+  .gen-bar #transferCancelSlot svg{display:none}
   .panel-footer .btn{width:auto;padding:8px 14px;margin:0;white-space:nowrap}
   .panel-footer .left{flex:0 0 auto}
   .panel-footer .right{flex:1;min-width:0;gap:8px}
@@ -855,15 +869,13 @@ html{scroll-padding:76px 0 92px}
   .completion-result .download-buttons{gap:10px;margin-top:16px}
   .completion-result .actions-row{margin-top:16px}
   .completion-result :is(.download-buttons,#transferDoneArea,.actions-row) .btn{max-width:none;padding:11px 16px;font-size:.94rem}
-  .email-late-area.visible{flex-direction:column;align-items:stretch}
-  .email-late-area input[type=email]{min-width:auto}
-  /* Il bottone «Trasferisci» va sotto, stessa larghezza del box email; annulla e
-     trasferimento impilati, entrambi a tutta larghezza. */
+  .email-late-area{padding:10px 12px}
+  .email-late-area.visible{flex-flow:column nowrap;align-items:stretch;gap:8px}
+  .email-late-area :is(label,input[type=email]){flex:none;min-width:0}
+  /* Il bottone «Trasferisci» va sotto, stessa larghezza del box email. */
   .email-transfer-row>.email-late-area.visible,
   .email-transfer-row>#transferStartArea{flex:1 1 100%}
   .email-transfer-row>#transferStartArea .btn{width:100%}
-  .cancel-transfer-row{flex-direction:column;gap:0}
-  .cancel-transfer-row>#transferCancelSlot .btn{width:100%}
 
   /* Sotto il wizard */
   .resources-grid{grid-template-columns:1fr}
@@ -927,7 +939,7 @@ html{scroll-padding:76px 0 92px}
 .news-card .news-list[hidden]{display:none}
 .news-item{padding:12px 14px;border-radius:10px;background:var(--srf);border:1px solid var(--brd)}
 .news-item-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.news-item-tag{font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:999px;background:var(--ac);color:#fff}
+.news-item-tag{font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:999px;background:var(--btn-bg);color:var(--btn-tx)}
 .news-item-tag.fix{background:#5b9b5b}
 .news-item-tag.info{background:#6b8aa8}
 .news-item-date{font-size:.72rem;color:var(--txm)}
@@ -951,7 +963,7 @@ html{scroll-padding:76px 0 92px}
 .news-modal-overlay[hidden]{display:none}
 .news-modal{background:var(--srf);border:1px solid var(--brd);border-radius:var(--rs);box-shadow:0 12px 40px rgba(0,0,0,.35);max-width:480px;width:100%;max-height:90vh;overflow-y:auto;padding:18px 22px 20px;animation:smSlideUp .22s cubic-bezier(.22,1,.36,1)}
 .news-modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
-.news-modal-tag{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:3px 9px;border-radius:999px;background:var(--ac);color:#fff}
+.news-modal-tag{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:3px 9px;border-radius:999px;background:var(--btn-bg);color:var(--btn-tx)}
 .news-modal-tag.fix{background:#5b9b5b}
 .news-modal-tag.info{background:#6b8aa8}
 .news-modal-close{background:none;border:none;font-size:1.5rem;cursor:pointer;color:var(--txm);padding:0 4px;line-height:1}
@@ -1215,7 +1227,7 @@ html{scroll-padding:76px 0 92px}
                        border:1px solid var(--brd,#ccc); border-radius:6px;
                        background:var(--srf,#fff); color:var(--tx,#222); font-size:.9rem; }
 .pay-error { color:#c0392b; font-size:.8rem; margin-top:6px; min-height:18px; }
-.payment-modal .btn-primary { background:var(--ac,#a07d3a); color:#fff;
+.payment-modal .btn-primary { background:var(--btn-bg); color:var(--btn-tx);
                               border:0; padding:11px 26px; border-radius:6px; cursor:pointer;
                               font-size:1rem; font-weight:700; letter-spacing:.2px;
                               box-shadow:0 2px 10px rgba(0,0,0,.22);
@@ -1228,7 +1240,7 @@ html{scroll-padding:76px 0 92px}
    cosi' l'utente non lascia il job pagato e mai avviato. */
 .payment-modal .btn-primary.pay-armed {
   background:linear-gradient(90deg, rgba(255,255,255,.32) var(--cd,100%), rgba(255,255,255,0) var(--cd,100%)),
-             var(--ac,#a07d3a);
+             var(--btn-bg);
   animation:payArmedPulse 1.1s ease-in-out infinite; }
 @keyframes payArmedPulse {
   0%,100% { box-shadow:0 0 0 0 rgba(160,125,58,.70); }
@@ -1258,7 +1270,7 @@ html{scroll-padding:76px 0 92px}
 .voxcpm-clip-btn{display:inline-flex;align-items:center;gap:10px;flex:1 1 240px;min-width:0;padding:9px 12px;font-family:inherit;font-size:.85rem;line-height:1.3;color:var(--tx);background:var(--srf2);border:1px solid var(--brd);border-radius:8px;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
 .voxcpm-clip-btn:hover{border-color:var(--ac)}
 .voxcpm-clip-btn[data-playing="1"]{border-color:var(--ac);background:var(--acs)}
-.voxcpm-clip-ico{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:var(--ac);color:#fff;font-size:.6rem;line-height:1}
+.voxcpm-clip-ico{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:var(--btn-bg);color:var(--btn-tx);font-size:.6rem;line-height:1}
 /* flex:1 1 auto — la frase si prende tutto lo spazio libero e spinge il
    tondino del play contro il bordo destro: «cosa ascolti» a sinistra, «fai
    partire» sempre nello stesso punto, riga dopo riga. min-width:0 tiene

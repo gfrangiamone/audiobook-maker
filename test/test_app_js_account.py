@@ -115,7 +115,7 @@ def test_login_and_logout_give_feedback_toast():
     toast = _extract_fn("_acctToast")
     assert "textContent=text" in toast and "innerHTML" not in toast
     css = Path("static/css/style.css").read_text(encoding="utf-8")
-    assert ".acct-btn.on{background:var(--ac" in css and ".acct-btn.on::after" in css
+    assert ".acct-btn.on{background:var(--btn-bg)" in css and ".acct-btn.on::after" in css
 
 
 @pytest.mark.parametrize("key", ACCT_KEYS)
