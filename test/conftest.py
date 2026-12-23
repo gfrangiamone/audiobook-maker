@@ -39,7 +39,14 @@ os.environ.pop("ABM_SIMBA35_COST_USD_PER_MCHAR", None)
 # nei test non parte (chi prova il default lo toglie da se').
 os.environ["ABM_EDGE_UNLISTED_PROBE_HOURS"] = "0"
 
+import cleanup  # noqa: E402  (dopo la pulizia dell'env, come sopra)
 import routes_admin_logs  # noqa: E402  (dopo la pulizia: payment legge l'env all'import)
+
+# L'import dell'app avvia il ciclo di pulizia vero, e ogni `fresh_app` un altro:
+# decine di thread che ogni 60 s passano su token e job finti del test in corso.
+# A PC carico ne toglievano uno prima della verifica (23/12/2026,
+# test_token_orphan_cold_purge). Chi prova il ciclo chiama `_cleanup_loop()`.
+cleanup._cleanup_supervisor = lambda: None
 
 # M6: ambiente della sessione PRIMA di ogni test. `fresh_app` lo rimette al
 # momento del reload di ripristino, cosi' i moduli tornano ai default anche se

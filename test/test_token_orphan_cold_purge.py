@@ -5,6 +5,7 @@ fuori dall'app. Dopo un restart il job non e' piu' in memoria e il ramo
 token-orphan del cleanup agiva solo se `job_dir.exists()`: alla scadenza del
 token gli oggetti su R2 restavano per sempre (707 prefissi, 103 GB).
 """
+import sys
 import time
 
 import cleanup
@@ -73,3 +74,14 @@ def test_dir_presente_resta_il_ramo_token_orphan(fresh_app, monkeypatch, tmp_pat
     cleanup._expire_download_tokens(now)
     assert deleted == ["jobHere/"]
     assert not (tmp_path / "jobHere").exists()
+
+
+def test_nessun_ciclo_di_pulizia_in_background(fresh_app, tmp_path):
+    # Toglierebbe i token finti di questi test prima della verifica (conftest).
+    fresh_app(env={"ABM_DATA_DIR": str(tmp_path)})
+    attivi = []
+    for frame in sys._current_frames().values():
+        while frame:
+            attivi.append(frame.f_code.co_name)
+            frame = frame.f_back
+    assert "_cleanup_loop" not in attivi
