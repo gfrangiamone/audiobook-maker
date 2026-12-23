@@ -116,11 +116,23 @@ def test_cinese_pesa_i_caratteri_per_la_durata(configurato, monkeypatch):
     assert ora_zh == pytest.approx(ora_it, rel=0.05)
 
 
+@pytest.mark.parametrize("lingua,fattore,passo", [("ja", 2.7, 6.42), ("ko", 2.5, 6.96)])
+def test_giapponese_e_coreano_pesano_i_caratteri_per_la_durata(
+        configurato, monkeypatch, lingua, fattore, passo):
+    monkeypatch.delenv(f"ABM_VOXCPM_LANG_FACTOR_{lingua.upper()}", raising=False)
+    p = voxcpm_tts.compute_user_price_eur(1_000_000, lingua)
+    assert p["lang_factor"] == fattore
+    assert p["list_price_eur"] == pytest.approx(4.00 * fattore)
+    # Stesso prezzo per ora di audio delle latine, che sullo stesso testo
+    # vanno a 17,28 car/s.
+    assert fattore * passo == pytest.approx(17.28, rel=0.05)
+
+
 def test_fattore_lingua_da_env(configurato, monkeypatch):
     monkeypatch.setenv("ABM_VOXCPM_LANG_FACTOR_ZH", "2,5")
     assert voxcpm_tts.lang_price_factor("zh-CN") == 2.5
-    monkeypatch.setenv("ABM_VOXCPM_LANG_FACTOR_JA", "2.7")
-    assert voxcpm_tts.compute_user_price_eur(1_000_000, "ja")["list_price_eur"] == 10.80
+    monkeypatch.setenv("ABM_VOXCPM_LANG_FACTOR_JA", "3.0")
+    assert voxcpm_tts.compute_user_price_eur(1_000_000, "ja")["list_price_eur"] == 12.00
     # illeggibile o non positivo -> default della lingua
     monkeypatch.setenv("ABM_VOXCPM_LANG_FACTOR_ZH", "0")
     assert voxcpm_tts.lang_price_factor("zh") == 3.3

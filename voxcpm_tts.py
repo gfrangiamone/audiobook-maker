@@ -59,9 +59,14 @@ _COST_USD_PER_MCHAR = 0.91
 # Il fattore riporta il prezzo per ora di audio in linea con le lingue latine.
 # Audit VoxCPM giu-ott 2026: latine ~14,8 car/s (en/it/es, 355 job), zh 4,43
 # (un solo job di 2.085 car.; Gemini conferma 4,2 su 9 job) -> 14,8/4,43 = 3,3.
+# Giapponese e coreano (23/12/2026), dal passo dello stesso testo letto dalle 12
+# voci del catalogo: en/it/es 17,28 car/s, ja 6,42, ko 6,96 -> 2,7 e 2,5; i job
+# Gemini in giapponese (5,46 car/s) danno lo stesso 2,7.
 # Override per lingua: ABM_VOXCPM_LANG_FACTOR_<LANG> (es. _ZH, _JA).
 _LANG_PRICE_FACTOR = {
     "zh": 3.3,
+    "ja": 2.7,
+    "ko": 2.5,
 }
 
 # Tariffa oraria della fascia GPU su cui gira l'endpoint. Default 0,75 $/h: la
