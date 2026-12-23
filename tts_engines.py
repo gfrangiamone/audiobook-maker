@@ -19,7 +19,7 @@ import importlib
 from dataclasses import dataclass
 
 from voice_utils import (POCKET_VOICE_PREFIX, VOXCPM_BATCH_PREFIX, VOXCPM_CATALOG_PREFIX,
-                         batch_voice_id, engine_for_voice, is_cloned_voice,
+                         batch_voice_id, engine_for_voice, fast_voice_id, is_cloned_voice,
                          is_fish_voice, is_gemini_voice, is_pocket_voice, is_speechify_voice,
                          is_voxcpm_batch_voice, is_voxcpm_voice)
 
@@ -327,6 +327,19 @@ def batch_voice_for(voice):
     if not voice.startswith(VOXCPM_CATALOG_PREFIX):
         return None
     return state["prefix"] + voice[len(VOXCPM_CATALOG_PREFIX):]
+
+
+def fast_voice_for(voice):
+    """L'inverso di `batch_voice_for`: la stessa voce senza la variante
+    economica, None se `voice` non e' una voce batch o se il fast e' spento.
+    La stima del batch vi prezza il ritorno che la card propone."""
+    if is_voxcpm_batch_voice(voice):
+        fast = fast_voice_id(voice)
+    elif is_pocket_voice(voice):
+        fast = VOXCPM_CATALOG_PREFIX + voice.split(":", 2)[-1]
+    else:
+        return None
+    return fast if ENGINES["voxcpm"].is_available(fast) else None
 
 
 def unavailable_exceptions():

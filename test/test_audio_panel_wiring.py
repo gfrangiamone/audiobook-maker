@@ -169,9 +169,8 @@ NOMI_MODELLI = {
     "lbl_model_flash31": "Gemini 3.1 TTS",
     "lbl_model_flash38": "Gemini 3.8 TTS [PREMIUM+]",
     "lbl_model_simba": "Speechify.AI Simba 3.5",   # dal 01/12/2026 (Simba 3.5 multilingue)
-    "lbl_model_voxcpm": "ABM TTS (fast)",
+    "lbl_model_voxcpm": "ABM TTS",
     # Decisione dell'utente del 13/11/2026: il modello Pocket si chiama cosi'.
-    "lbl_model_pocket": "ABM TTS (batch)",
     # Fish Audio S3 Pro (15/12/2026): nessun provider nel nome.
     "lbl_model_s3pro": "ABM TTS (studio) [PREMIUM+]",
 }

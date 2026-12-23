@@ -154,24 +154,107 @@ def test_buono_del_batch_prima_del_fast():
 
 
 def test_invito_dal_catalogo_con_voce_batch():
+    # Il batch non si sceglie dal selettore: la voce si apre su ABM TTS.
     corpo = _extract_fn("_applyCatalogVoice")
-    assert "_isBatchVoiceId(id)?'pocket'" in corpo
+    assert "_isBatchVoiceId(_catalogVoice)?_sameCatalogVoice(_catalogVoice,false)" in corpo
+    assert "'pocket'" not in corpo and "_batchVariant=false" in corpo
     assert "id.lastIndexOf(':')" in corpo
     assert "prefissoBatch" in CASCATA
 
 
 def test_invito_al_batch_dalla_card_del_fast():
     """La nota della card compare solo col dovuto del batch piu' basso del
-    totale e con la stessa voce nel batch; il link passa dal selettore, che
-    rifa' voce e stima."""
+    totale e con la stessa voce nel batch; il link fa la stessa strada di una
+    scelta nel selettore, che rifa' voce e stima."""
     corpo = _extract_fn("_batchSavingLink")
     assert "f.delivery.batch" in corpo and "data.is_free" in corpo
     assert "alt<Number(data.total_eur)-0.005" in corpo
     assert "_batchVoiceForCurrent()" in corpo
-    switch = _extract_fn("_switchToBatchModel")
-    assert "vm.value='pocket'" in switch and "dispatchEvent(new Event('change'))" in switch
+    scelta = _extract_fn("_premiumModelChosen")
+    assert "_batchVariant=batch" in scelta and "requestCombinedEstimate()" in scelta
+    assert "_onPremiumModelChanged()" in scelta
+    assert "vmPrem.addEventListener('change',()=>_premiumModelChosen(false))" in APP
     # In alto a destra, accanto al costo: lo spazio sta nel markup della card.
-    assert "_batchSavingLink(data)" in _extract_fn("renderEstimate")
+    assert "_batchSavingLink(data)||_fastReturnLink(data)" in _extract_fn("renderEstimate")
     html = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
     riga = html[html.index('class="cost-value-row"'):html.index('id="costPreviewDetail"')]
     assert 'id="costPreviewValue"' in riga and 'id="costBatchHint"' in riga
+
+
+VARIANTE = """
+const {batchOfferto} = require(%s);
+const VOCI = ['voxcpm:v2:it-IT/Stefano', 'voxcpm:batch:v2:it-IT/Stefano'].map(id => ({id}));
+let voices = {_voxcpm: {available: true}, _pocket: {available: true, prefix: 'voxcpm:batch:v2:', clones: true},
+              it: {voices: VOCI}};
+const bookLangState = {code: 'it'};
+let _premiumModelPicked = false, _batchVariant = false, generating = false, stime = 0;
+let voce = 'voxcpm:v2:it-IT/Stefano';
+const nodo = tag => ({tag, figli: [], testo: '', attr: {}, ls: {},
+  set textContent(v) { this.testo = v; }, get textContent() { return this.testo + this.figli.map(f => f.textContent).join(''); },
+  appendChild(f) { this.figli.push(f); return f; }, setAttribute(k, v) { this.attr[k] = v; },
+  addEventListener(t, f) { this.ls[t] = f; }});
+const vm = {value: 'voxcpm'}, modale = {hidden: true};
+globalThis.document = {getElementById: id => ({vmPremium: vm, geminiPayModal: modale})[id] || null,
+  createElement: nodo, createTextNode: x => ({textContent: x})};
+const {prefissoBatch} = require(%s);
+function getCurrentVoiceId() { return voce; }
+function _tOr(k, ripiego) { return ripiego; }
+function _hideCascadeNote() {}
+function _isStudioModelSelected() { return vm.value === 's3pro'; }
+function _onPremiumModelChanged() { voce = _sameCatalogVoice(voce); }
+function requestCombinedEstimate() { stime++; }
+"""
+VARIANTE_FN = ["_isVoxcpmVoiceId", "_isPocketVoiceId", "_isBatchVoiceId", "_premiumModel", "_isPocketModelSelected",
+               "_catalogPrefix", "_sameCatalogVoice", "_premiumVoicesForLang", "_batchVoiceForCurrent",
+               "_premiumModelChosen", "_batchSavingLink", "_fastAltEur", "_fastReturnLink", "_batchNotCheaper",
+               "_costVariantLink"]
+VARIANTE_USO = """
+const fast = {total_eur: 5.81, voxcpm_eur: 5.81, voxcpm_breakdown: {delivery: {eta_s: 60}, batch_alt_eur: 4.57}};
+const batch = alt => ({total_eur: 4.57, voxcpm_eur: 4.57, voxcpm_breakdown: {delivery: {batch: true}, fast_alt_eur: alt}});
+const testo = l => l && l.figli.filter(f => f.attr === undefined || f.attr.role !== 'tooltip').map(f => f.textContent).join('');
+const out = {};
+const invito = _batchSavingLink(fast);
+out.invito = [testo(invito), _fastReturnLink(fast)];
+invito.ls.click({preventDefault() {}});
+out.batch = [_premiumModel(), vm.value, voce, stime, _batchSavingLink(batch(5.81))];
+const ritorno = _fastReturnLink(batch(5.81));
+out.ritorno = [testo(ritorno), testo(_fastReturnLink(null))];
+// Conviene ancora / non conviene piu' / fast gratis / senza confronto.
+out.conviene = [5.81, 4.57, 0, undefined].map(a => _batchNotCheaper(batch(a)));
+modale.hidden = false; out.pagamento_aperto = _batchNotCheaper(batch(0)); modale.hidden = true;
+generating = true; out.in_corso = _batchNotCheaper(batch(0)); generating = false;
+ritorno.ls.click({preventDefault() {}});
+out.fast = [_premiumModel(), voce, stime];
+_premiumModelChosen(true); vm.value = 'flash38';
+out.altro_modello = _premiumModel();
+vm.value = 'voxcpm'; _premiumModelChosen(false); voices._pocket.available = false;
+out.batch_spento = _batchSavingLink(fast);
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
+def test_il_batch_e_solo_la_variante_economica_di_abm_tts():
+    """Si attiva dal link della card, si lascia dal link opposto, e non resta
+    acceso se non fa risparmiare; il selettore resta su ABM TTS."""
+    cascata = json.dumps(str(Path("static/js/audio_cascade.js").resolve()))
+    codice = (VARIANTE % (cascata, cascata)) + "\n".join(_extract_fn(n) for n in VARIANTE_FN) + VARIANTE_USO
+    esito = subprocess.run(["node", "-e", codice], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert esito.returncode == 0, esito.stderr
+    out = json.loads(esito.stdout)
+    assert out["invito"] == ["Save with batch (€4.57)", None]
+    assert out["batch"] == ["pocket", "voxcpm", "voxcpm:batch:v2:it-IT/Stefano", 1, None]
+    # Senza stima il ritorno c'e' lo stesso: dal selettore non si puo' chiedere.
+    assert out["ritorno"][0] == "Back to ABM TTS (€5.81)"
+    assert out["ritorno"][1].strip() == "Back to ABM TTS"
+    assert out["conviene"] == [False, True, True, False]
+    assert out["pagamento_aperto"] is False and out["in_corso"] is False
+    assert out["fast"] == ["voxcpm", "voxcpm:v2:it-IT/Stefano", 2]
+    assert out["altro_modello"] == "flash38" and out["batch_spento"] is None
+
+
+def test_ritorno_dal_batch_in_ogni_lingua():
+    src = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
+    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
+        assert "Object.assign(L.%s,{batch_back_link:" % lang in src, lang
+    assert src.count("batch_back_note:") == 7

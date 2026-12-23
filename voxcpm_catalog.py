@@ -221,7 +221,7 @@ def personas():
 
 
 MODEL_ID = CATALOG_SCHEMA          # "v2": la chiave modello nel voice id
-MODEL_LABEL = "ABM TTS (fast)"  # etichetta del selettore MODELLO (mai il nome del motore)
+MODEL_LABEL = "ABM TTS"  # etichetta del selettore MODELLO (mai il nome del motore)
 # Il modello batch: stesse voci, richieste batch in coda (`voxcpm:batch:...`).
 # L'etichetta e' quella del modello, qualunque motore lo serva
 # (`voice_utils.batch_engine`): Pocket la importa da qui.

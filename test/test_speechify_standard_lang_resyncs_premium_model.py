@@ -71,7 +71,7 @@ def test_modello_predefinito_non_conservato_al_cambio_lingua():
     body = _func_body(src, "applyBookLanguage")
     assert "modelDefault:!_premiumModelPicked" in body
     # Solo un gesto dell'utente fissa il modello...
-    i = src.index("vmPrem.addEventListener('change'")
-    assert "_premiumModelPicked=true" in src[i:i + 200]
+    assert "vmPrem.addEventListener('change',()=>_premiumModelChosen(false))" in src
+    assert "_premiumModelPicked=true" in _func_body(src, "_premiumModelChosen")
     # ...e ogni libro nuovo riparte dal predefinito.
     assert src.count("_premiumModelPicked=false") >= 3

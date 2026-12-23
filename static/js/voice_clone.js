@@ -307,6 +307,10 @@
     var voxOk = (typeof voices === 'object' && voices && voices._voxcpm && voices._voxcpm.available);
     var inPremium = !!(typeof wizardState === 'object' && wizardState && wizardState.audioTab === 'premium');
     var model = vm ? vm.value : '';
+    // La variante batch di ABM TTS non sempre legge le voci campionate.
+    if (typeof _isPocketModelSelected === 'function' && _isPocketModelSelected()) {
+      voxOk = voxOk && !!(voices._pocket && voices._pocket.clones);
+    }
     return !!(vm && inPremium && ((model === 'voxcpm' && voxOk) || (model === 's3pro' && vcStudioOk())));
   }
 

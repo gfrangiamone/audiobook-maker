@@ -328,6 +328,10 @@ function detectLang(){
    il predefinito della cascata, che al cambio di lingua lo ricalcola
    invece di conservarlo. Si azzera a ogni libro nuovo. */
 let _premiumModelPicked=false;
+/* Variante economica (batch) di ABM TTS: stesse voci, consegna in coda. Non e'
+   nella lista dei modelli: si attiva e si lascia dal link della card del
+   costo. Fuori dal DOM perche' il selettore resta su 'voxcpm'. */
+let _batchVariant=false;
 let voices={},bookData=null,jobId=null,singleFile=true,generating=false,jobDone=false,hbInterval=null,_analyzedHbInterval=null,isTxtFile=false,emailRegistered=false;
 let previewListened=false,_langWarnResolve=null,_langAssumedAck=false;
 let aiOptEnabled=false,llmAvailable=false,optimizedChapters=[];
@@ -510,16 +514,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   // dell'utente dentro i tab, e' una proprieta' del libro (bookLangState) e
   // la cascata di applyBookLanguage() ripopola modello/accento/voce.
   const vmPrem=document.getElementById('vmPremium');
-  if(vmPrem)vmPrem.addEventListener('change',()=>{
-    _premiumModelPicked=true;
-    // Scelta dell'utente: la nota della cascata parlava della voce che il
-    // cambio di modello sta per sostituire.
-    if(typeof _hideCascadeNote==='function')_hideCascadeNote();
-    // _onPremiumModelChanged() gestisce il toggle stile/emozioni, ripopola
-    // voci/accenti/emozioni e propaga il cambio al sig di preview.
-    if(typeof _onPremiumModelChanged==='function')_onPremiumModelChanged();
-    if(typeof requestCombinedEstimate==='function')requestCombinedEstimate();
-  });
+  if(vmPrem)vmPrem.addEventListener('change',()=>_premiumModelChosen(false));
   const gStyle=document.getElementById('geminiStyle');
   if(gStyle){
     gStyle.addEventListener('input',(e)=>{
@@ -837,7 +832,7 @@ async function analyzeEpub(file){
       return;
     }
     bookData=d;jobId=d.job_id;lo.classList.remove('vis');hideUploadProgress();
-    _premiumModelPicked=false;
+    _premiumModelPicked=false;_batchVariant=false;
     _startAnalyzedHeartbeat();
     isTxtFile=(d.file_type==='txt');
     const isAbmFile=(d.file_type==='abm');
@@ -1116,6 +1111,7 @@ function applyBookLanguage(){
       standardVoice:document.getElementById('vv')?.value||'',
       model:document.getElementById('vmPremium')?.value||'',
       modelDefault:!_premiumModelPicked,
+      batch:_batchVariant,
       premiumAccent:document.getElementById('geminiAccent')?.value||'',
       premiumVoice:vocePrimaPrem
     }
@@ -1199,6 +1195,7 @@ function applyBookLanguage(){
       o.value=m;o.textContent=_modelLabel(m);vm.appendChild(o);
     }
     vm.value=esito.premium.model;
+    _batchVariant=esito.premium.batch;
     const vmRow=vm.closest('.form-row');
     if(vmRow)vmRow.hidden=esito.premium.models.length<2;
     if(typeof _onPremiumModelChanged==='function')_onPremiumModelChanged();
@@ -1247,8 +1244,7 @@ function _tOr(k,ripiego){
    prodotto, non di motore. I ripieghi sono in inglese, come ogni stringa che
    l'i18n non copre: se scattano, scattano per tutti. */
 function _modelLabel(m){
-  if(m==='voxcpm')return _tOr('lbl_model_voxcpm','ABM TTS (fast)');
-  if(m==='pocket')return _tOr('lbl_model_pocket','ABM TTS (batch)');
+  if(m==='voxcpm')return _tOr('lbl_model_voxcpm','ABM TTS');
   if(m==='s3pro')return _tOr('lbl_model_s3pro','ABM TTS (studio) [PREMIUM+]');
   if(m==='flash31')return _tOr('lbl_model_flash31','Gemini 3.1 TTS');
   if(m==='flash38')return _tOr('lbl_model_flash38','Gemini 3.8 TTS [PREMIUM+]');
@@ -1437,16 +1433,20 @@ function _isFishVoiceId(id){return typeof id==='string'&&id.indexOf('fish:')===0
 // dal campione), niente anteprima.
 function _isCatalogVoiceId(id){return _isVoxcpmVoiceId(id)||_isPocketVoiceId(id)||_isFishVoiceId(id);}
 
+// Il modello che leggera' il libro: quello del selettore, o 'pocket' (la
+// chiave storica del batch) quando di ABM TTS e' attiva la variante economica.
+function _premiumModel(){
+  const vm=document.getElementById('vmPremium');
+  const m=vm?vm.value:'';
+  return (_batchVariant&&m==='voxcpm')?'pocket':m;
+}
 // Vero per i modelli del catalogo delle voci inventate (VoxCPM, batch e
 // studio): stessi controlli (accento, voce col carattere, ascolto).
 function _isVoxcpmModelSelected(){
   const vm=document.getElementById('vmPremium');
-  return !!(vm&&(vm.value==='voxcpm'||vm.value==='pocket'||vm.value==='s3pro'));
+  return !!(vm&&(vm.value==='voxcpm'||vm.value==='s3pro'));
 }
-function _isPocketModelSelected(){
-  const vm=document.getElementById('vmPremium');
-  return !!(vm&&vm.value==='pocket');
-}
+function _isPocketModelSelected(){return _premiumModel()==='pocket';}
 function _isStudioModelSelected(){
   const vm=document.getElementById('vmPremium');
   return !!(vm&&vm.value==='s3pro');
@@ -1484,13 +1484,12 @@ function _sameCatalogVoice(id,batch){
   }
   return (batch?'voxcpm:batch:mine:':'voxcpm:mine:')+c[1];
 }
-// La voce Fast scelta, nella forma del modello batch, se il batch e' nel
-// selettore e la legge (catalogo della lingua o voce campionata): '' altrimenti.
-// Il link della card del costo passa al batch solo se la voce resta la stessa.
+// La voce Fast scelta, nella forma del batch, se il batch c'e' per la lingua
+// del libro e la legge (catalogo o voce campionata): '' altrimenti. Il link
+// della card del costo passa al batch solo se la voce resta la stessa.
 function _batchVoiceForCurrent(){
-  const vm=document.getElementById('vmPremium');
-  if(!vm||vm.value!=='voxcpm'
-     ||!Array.prototype.some.call(vm.options,o=>o.value==='pocket'))return '';
+  if(_premiumModel()!=='voxcpm'
+     ||typeof batchOfferto!=='function'||!batchOfferto(voices,bookLangState.code||'it'))return '';
   const cur=(typeof getCurrentVoiceId==='function')?getCurrentVoiceId():'';
   if(!_isVoxcpmVoiceId(cur)||_isBatchVoiceId(cur))return '';
   const id=_sameCatalogVoice(cur,true);
@@ -1499,14 +1498,20 @@ function _batchVoiceForCurrent(){
     .concat((typeof vociMie==='function')?vociMie(voices,lang,'','pocket'):[]);
   return pool.some(v=>v&&v.id===id)?id:'';
 }
-// Passa al modello batch dal link della card del costo: stesso percorso di
-// una scelta nel selettore (voce, accento, velocita', capitoli e opzioni
-// restano; la stima si rifa').
-function _switchToBatchModel(){
-  const vm=document.getElementById('vmPremium');
-  if(!vm||!Array.prototype.some.call(vm.options,o=>o.value==='pocket'))return;
-  vm.value='pocket';
-  vm.dispatchEvent(new Event('change'));
+// Scelta dell'utente: un modello dal selettore (mai la variante economica) o,
+// dal link della card del costo, la variante `batch` di ABM TTS e il ritorno.
+// Voce, accento, velocita', capitoli e opzioni restano; la stima si rifa'.
+function _premiumModelChosen(batch){
+  _premiumModelPicked=true;
+  _batchVariant=batch;
+  // La nota della cascata parlava della voce che il cambio sta per sostituire.
+  _hideCascadeNote();
+  // Ripopola voci e accenti e propaga il cambio alla firma dell'anteprima.
+  _onPremiumModelChanged();
+  // Il link di prima vale per il modello di prima: torna con la nuova stima.
+  const hint=document.getElementById('costBatchHint');
+  if(hint){hint.textContent='';hint.hidden=true;}
+  requestCombinedEstimate();
 }
 
 // Selezioni VoxCPM persistite fuori dal DOM. Stessa ragione documentata per
@@ -1547,26 +1552,26 @@ let _catalogVoice='';
 })();
 function _applyCatalogVoice(){
   if(!_catalogVoice||wizMode!=='audio')return;
-  const id=_catalogVoice;
+  // Una voce batch si apre su ABM TTS con la stessa voce: la variante
+  // economica la propone la card del costo, quando conviene.
+  const id=_isBatchVoiceId(_catalogVoice)?_sameCatalogVoice(_catalogVoice,false):_catalogVoice;
   _catalogVoice='';
-  // Il modello batch ha chiave 'pocket' anche quando lo serve VoxCPM; lo
-  // studio ('fish:s3pro:...') ha la chiave nel secondo campo, come Gemini.
-  const model=_isBatchVoiceId(id)?'pocket'
-    :((_isCatalogVoiceId(id)&&!_isFishVoiceId(id))?id.split(':')[0]:id.split(':')[1]);
+  // Lo studio ('fish:s3pro:...') ha la chiave nel secondo campo, come Gemini.
+  const model=(_isCatalogVoiceId(id)&&!_isFishVoiceId(id))?id.split(':')[0]:id.split(':')[1];
   const vm=document.getElementById('vmPremium');
   if(!vm||!Array.prototype.some.call(vm.options,o=>o.value===model))return;
   if(wizardState.audioTab!=='premium')switchAudioTab('premium');
   // Manutenzione o testo oltre il tetto PREMIUM: switchAudioTab non cambia tab.
   if(wizardState.audioTab!=='premium')return;
   _allineaMemoriaVocePremium(id);
-  if(model==='voxcpm'||model==='pocket'){
+  if(model==='voxcpm'){
     // `<prefisso>:<locale>/<Nome>`: il locale sta dopo l'ultimo ':'.
     const coda=id.slice(id.lastIndexOf(':')+1);
     const loc=coda.indexOf('/')>0?coda.split('/')[0]:'';
     if(loc)_voxcpmAccentSel=loc;
   }
   vm.value=model;
-  _premiumModelPicked=true;
+  _premiumModelPicked=true;_batchVariant=false;
   _onPremiumModelChanged();
 }
 
@@ -1576,7 +1581,7 @@ function _applyCatalogVoice(){
 let _vcFastRefreshAt=0;
 function _refreshMineIfFastPending(){
   const vm=document.getElementById('vmPremium');
-  if(!vm||(vm.value!=='voxcpm'&&vm.value!=='pocket'))return;
+  if(!vm||vm.value!=='voxcpm')return;
   const mine=(voices&&Array.isArray(voices._mine))?voices._mine:[];
   if(!mine.some(m=>m&&m.state==='ready'&&m.fast_ready===false))return;
   if(Date.now()-_vcFastRefreshAt<30000)return;
@@ -2347,7 +2352,7 @@ function getVoiceOptions(){
 }
 function getEstimateCacheKey(){
   const tab=wizardState.audioTab||'standard';
-  const model=(tab==='premium')?(document.getElementById('vmPremium')?.value||'flash31'):'none';
+  const model=(tab==='premium')?(_premiumModel()||'flash31'):'none';
   const aiOpt=document.getElementById('aiToggle')?.checked?'1':'0';
   const chapters=(typeof _getSelectedChapterIndexes==='function'?_getSelectedChapterIndexes():[]).join(',');
   const rate=document.getElementById('vr')?.value||'+0%';
@@ -2393,6 +2398,10 @@ async function _doCombinedEstimate(){
     if(!r.ok)throw new Error('estimate failed');
     const data=await r.json();
     if(getEstimateCacheKey()!==key)return;
+    if(_batchNotCheaper(data)){
+      _premiumModelChosen(false);
+      return _doCombinedEstimate();
+    }
     if(data.paypal_client_id!==undefined){
       llmConfig.paypalClientId=data.paypal_client_id||"";
       llmConfig.paypalMode=data.paypal_mode||"sandbox";
@@ -2484,11 +2493,12 @@ function renderEstimate(data){
     labelEl.textContent=(window.t&&t(key))||fallback;
     labelEl.setAttribute('data-t',key);
   }
-  // Invito al batch: in alto a destra, all'altezza del costo.
+  // Invito al batch, o ritorno alla consegna immediata: in alto a destra,
+  // all'altezza del costo.
   const batchSlot=document.getElementById('costBatchHint');
   if(batchSlot){
     batchSlot.textContent='';
-    const link=data?_batchSavingLink(data):null;
+    const link=_batchSavingLink(data)||_fastReturnLink(data);
     if(link)batchSlot.appendChild(link);
     batchSlot.hidden=!link;
   }
@@ -2841,12 +2851,38 @@ function _batchSavingLink(data){
   const alt=Number(f&&f.batch_alt_eur);
   if(!f||!f.delivery||f.delivery.batch||!(alt>0)||data.is_free)return null;
   if(!(alt<Number(data.total_eur)-0.005)||!_batchVoiceForCurrent())return null;
+  return _costVariantLink(_tOr('batch_saving_link','Save with batch (€{price})'),alt,
+    _tOr('batch_saving_note','Not in a hurry? You can spend even less'),true);
+}
+// Il dovuto dello stesso libro senza la variante economica (fast_alt_eur, dal
+// server come batch_alt_eur); NaN se la stima non lo porta.
+function _fastAltEur(data){
+  const b=data&&(Number(data.pocket_eur)>0?data.pocket_breakdown:data.voxcpm_breakdown);
+  return (b&&b.fast_alt_eur!=null)?Number(b.fast_alt_eur):NaN;
+}
+// Variante economica attiva: il ritorno ad ABM TTS, che dal selettore non si
+// puo' chiedere (e' gia' li'). Senza stima resta il link, senza prezzo.
+function _fastReturnLink(data){
+  if(!_isBatchVoiceId(getCurrentVoiceId()))return null;
+  return _costVariantLink(_tOr('batch_back_link','Back to ABM TTS (€{price})'),_fastAltEur(data),
+    _tOr('batch_back_note','Starts right away, no queue'),false);
+}
+// La variante economica che non costa meno non ha senso: con pochi capitoli
+// ABM TTS puo' essere gratis e il batch no. Si torna ad ABM TTS da soli, mai a
+// pagamento aperto o a generazione avviata (la voce e' gia' quella pagata).
+function _batchNotCheaper(data){
+  const pay=document.getElementById('geminiPayModal');
+  return _isBatchVoiceId(getCurrentVoiceId())&&!generating&&!(pay&&!pay.hidden)
+    &&_fastAltEur(data)<=Number(data.total_eur)+0.005;
+}
+// Link della card del costo fra le due varianti di ABM TTS: testo col prezzo
+// dell'altra, perche' nel tooltip, passaggio a `batch` al click.
+function _costVariantLink(txt,price,note,batch){
   const a=document.createElement('a');
   a.href='#';
   a.className='cost-batch-link';
   // Il prezzo con le sue parentesi resta intero: nella card stretta si va a
   // capo prima di lui («Risparmia con batch» / «(€3.05)»).
-  const txt=_tOr('batch_saving_link','Save with batch (€{price})');
   // Ideogrammi esclusi: in cinese non ci sono spazi, e il gruppo
   // indivisibile sarebbe la frase intera.
   const m=/[^\s　-鿿]*\{price\}[^\s　-鿿]*/.exec(txt);
@@ -2854,7 +2890,7 @@ function _batchSavingLink(data){
     a.appendChild(document.createTextNode(txt.slice(0,m.index)));
     const p=document.createElement('span');
     p.className='cost-batch-price';
-    p.textContent=m[0].replace('{price}',alt.toFixed(2));
+    p.textContent=isNaN(price)?'':m[0].replace('{price}',price.toFixed(2));
     a.appendChild(p);
     a.appendChild(document.createTextNode(txt.slice(m.index+m[0].length)));
   }else{
@@ -2863,9 +2899,9 @@ function _batchSavingLink(data){
   const tip=document.createElement('span');
   tip.className='tooltip-content';
   tip.setAttribute('role','tooltip');
-  tip.textContent=_tOr('batch_saving_note','Not in a hurry? You can spend even less');
+  tip.textContent=note;
   a.appendChild(tip);
-  a.addEventListener('click',e=>{e.preventDefault();_switchToBatchModel();});
+  a.addEventListener('click',e=>{e.preventDefault();_premiumModelChosen(batch);});
   return a;
 }
 
@@ -6678,7 +6714,7 @@ function resetAll(){
   document.getElementById('fgOut').style.display='';
   const _vOutR=document.getElementById('vOut');if(_vOutR){_vOutR.value='m4b';onOutputChange();}
   previewStop();
-  bookData=null;jobId=null;_premiumModelPicked=false;
+  bookData=null;jobId=null;_premiumModelPicked=false;_batchVariant=false;
   emailRegistered=false;_ttsQuotaAck=false;_langMismatchAck=false;_langAssumedAck=false;previewListened=false;
   _currentPreviewSig=null;_knownPreviewSigs.clear();
   ['bkCover','s4bkCover'].forEach(id=>{var el=document.getElementById(id);if(el){el.style.display='none';el.src=''}});

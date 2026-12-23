@@ -146,9 +146,11 @@ libro. Prerequisiti: `ABM_BATCH_ENGINE=voxcpm` (o assente), R2 acceso,
 `ABM_VOXCPM_BATCH_RATE_EUR_PER_MCHAR` maggiore di zero. Un buono admin
 basta: il batch non è mai gratuito.
 
-1. Nel menù MODELLO c'è **ABM TTS (batch)** subito dopo il fast, con le
-   stesse voci. Passando dall'uno all'altro resta scelta la voce ascoltata,
-   e le clip suonano uguali. → _atteso: sì_
+1. Nel menù MODELLO il batch non c'è: con **ABM TTS** e un libro a pagamento
+   la card del costo offre «Risparmia con batch (€…)», e da lì «Torna ad ABM
+   TTS (€…)». Nei due sensi resta scelta la voce ascoltata, e le clip suonano
+   uguali. Con così pochi capitoli che il batch non costa meno, la card torna
+   da sola ad ABM TTS. → _atteso: sì_
 2. Una voce campionata pronta compare nel gruppo «Le tue voci» anche nel
    batch. → _atteso: sì_
 3. La stima dice 11 €/M caratteri, minimo 0,50 €, mai «gratis»; la riga di
@@ -166,8 +168,8 @@ basta: il batch non è mai gratuito.
    → _atteso: sì_
 8. Annullamento durante il batch: il job si ferma, il buono si riaccredita,
    il batch su RunPod risulta `CANCELLED`. → _atteso: sì_
-9. Rollback: `ABM_BATCH_ENGINE=pocket` e riavvio. Il menù torna alle voci
-   Pocket; un batch VoxCPM già partito finisce comunque. → _atteso: sì_
+9. Rollback: `ABM_BATCH_ENGINE=pocket` e riavvio. La variante batch torna alle
+   voci Pocket; un batch VoxCPM già partito finisce comunque. → _atteso: sì_
 
 ## 8. Cosa fare se qualcosa non torna
 

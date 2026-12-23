@@ -64,17 +64,15 @@ function prefissoBatch(catalog) {
 }
 
 /* Modelli premium disponibili per la lingua. L'ordine e' quello mostrato
-   nel selettore, e il primo e' anche il predefinito: VOXCPM2, il modello
-   batch (lento, a prezzo basso, sulle stesse voci), lo studio (Fish S3, solo
-   dove il server lo accende: altrimenti le sue voci non arrivano), Simba,
-   poi i Gemini (3.1, 3.8 PREMIUM+). */
+   nel selettore, e il primo e' anche il predefinito: VOXCPM2, lo studio
+   (Fish S3, solo dove il server lo accende: altrimenti le sue voci non
+   arrivano), Simba, poi i Gemini (3.1, 3.8 PREMIUM+). Il batch non e' un
+   modello da scegliere: e' la variante economica di VOXCPM2 (batchOfferto). */
 function modelliPer(catalog, lang) {
   var voci = _voci(catalog, lang);
   var out = [];
   var voxAttivo = !!(catalog && catalog._voxcpm && catalog._voxcpm.available);
   if (voxAttivo && _haPrefisso(voci, PREFISSO_FAST)) out.push('voxcpm');
-  var pocketAttivo = !!(catalog && catalog._pocket && catalog._pocket.available);
-  if (pocketAttivo && _haPrefisso(voci, prefissoBatch(catalog))) out.push('pocket');
   if (_haPrefisso(voci, PREFISSO_STUDIO)) out.push('s3pro');
   /* Simba 3.5 e' multilingue: compare in ogni lingua per cui il catalogo
      del server porta voci (lingue con almeno 2 voci per genere). */
@@ -85,6 +83,14 @@ function modelliPer(catalog, lang) {
   if (_haPrefisso(voci, 'gemini:flash31:')) out.push('flash31');
   if (_haPrefisso(voci, 'gemini:flash38:')) out.push('flash38');
   return out;
+}
+
+/* Vero se VOXCPM2 ha la variante batch per la lingua: stesse voci, consegna
+   in coda, prezzo piu' basso. La attiva il link nella card del costo. */
+function batchOfferto(catalog, lang) {
+  return !!(catalog && catalog._pocket && catalog._pocket.available)
+      && modelliPer(catalog, lang).indexOf('voxcpm') !== -1
+      && _haPrefisso(_voci(catalog, lang), prefissoBatch(catalog));
 }
 
 /* Voci del tab Standard: solo il motore gratuito, filtrate per locale. */
@@ -338,7 +344,10 @@ function resolveAudioSelection(input) {
   /* ── Voce del tab PREMIUM ────────────────────────────────────────── */
   /* Solo la voce: l'accento premium sta fuori dalla cascata (vedi CONFINE
      in testa al file). */
-  var vociPrem = premiumEnabled ? vociPremium(catalog, lang, model) : [];
+  /* La variante batch resta accesa finche' il modello e' VOXCPM2 e la lingua
+     la offre: le voci sono le stesse, con l'id del batch. */
+  var batch = !!current.batch && model === 'voxcpm' && batchOfferto(catalog, lang);
+  var vociPrem = premiumEnabled ? vociPremium(catalog, lang, batch ? 'pocket' : model) : [];
   var idsPrem = _idsDi(vociPrem);
   var vocePrem = _preserva(current.premiumVoice, idsPrem)
                  || (idsPrem.length ? idsPrem[0] : '');
@@ -352,7 +361,7 @@ function resolveAudioSelection(input) {
     premiumEnabled: premiumEnabled,
     standard: {accents: accentiStd, accent: accentoStd,
                voices: vociStd, voice: voceStd},
-    premium: {models: models, model: model,
+    premium: {models: models, model: model, batch: batch,
               voices: vociPrem, voice: vocePrem},
     changes: changes
   };
@@ -363,6 +372,7 @@ function resolveAudioSelection(input) {
 if (typeof window !== 'undefined') {
   window.resolveAudioSelection = resolveAudioSelection;
   window.modelliPer = modelliPer;
+  window.batchOfferto = batchOfferto;
   window.vociMie = vociMie;
   window.prefissoBatch = prefissoBatch;
   /* Anche i popolatori d'accento del tab Premium (app.js) ordinano per
@@ -372,6 +382,7 @@ if (typeof window !== 'undefined') {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {resolveAudioSelection: resolveAudioSelection,
                     modelliPer: modelliPer,
+                    batchOfferto: batchOfferto,
                     vociMie: vociMie,
                     prefissoBatch: prefissoBatch,
                     ordinaLocali: ordinaLocali};

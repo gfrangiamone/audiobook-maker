@@ -172,7 +172,7 @@ def test_stima_e_trattenuta_usano_il_listino_batch(configurato):
     assert est["model_key"] == "batch" and est["model_label"] == "ABM TTS (batch)"
     assert est["user_price_eur"] == 0.5 and not est["is_free"]
     fast = tts_engines.estimate("voxcpm", chs, FAST, language="it")
-    assert fast["model_key"] == "v2" and fast["model_label"] == "ABM TTS (fast)" and fast["is_free"]
+    assert fast["model_key"] == "v2" and fast["model_label"] == "ABM TTS" and fast["is_free"]
     job = {"voxcpm_actual": {"chars": 500_000}}
     eng = tts_engines.ENGINES["voxcpm"]
     assert eng.consumed_list_price_eur(job, BATCH, "it") == 5.5
@@ -183,7 +183,7 @@ def test_etichette_e_chiave_audit(configurato):
     assert voxcpm_tts.model_id(BATCH) == voxcpm_catalog.BATCH_MODEL_ID == "batch"
     assert voxcpm_tts.model_id(BATCH_MINE) == "batch" and voxcpm_tts.model_id(MINE) == "v2"
     assert ge._premium_model_label(BATCH) == "ABM TTS (batch)"
-    assert ge._premium_model_label(FAST) == "ABM TTS (fast)"
+    assert ge._premium_model_label(FAST) == "ABM TTS"
     import pocket_catalog
     assert pocket_catalog.MODEL_LABEL == voxcpm_catalog.BATCH_MODEL_LABEL
 

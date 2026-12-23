@@ -99,7 +99,7 @@ def test_unknown_premium_model_omits_model_line():
 
 @pytest.mark.parametrize("voice,expected", [
     ("pocket:v1:it-IT/Bruno", "Voci PREMIUM (ABM TTS batch)"),
-    ("voxcpm:v2:it-IT/Stefano", "Voci PREMIUM (ABM TTS fast)"),
+    ("voxcpm:v2:it-IT/Stefano", "Voci PREMIUM (ABM TTS)"),
     ("gemini:flash31:Zephyr", "Voci PREMIUM (Gemini 3.1 Flash TTS)"),
 ])
 def test_il_modello_sta_accanto_a_voci_premium(voice, expected):

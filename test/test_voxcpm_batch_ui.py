@@ -182,6 +182,17 @@ def test_voce_batch_equivalente_senza_batch(configurato, monkeypatch):
     assert tts_engines.batch_voice_for(FAST) is None
 
 
+def test_voce_fast_dietro_una_voce_batch(configurato, monkeypatch):
+    assert tts_engines.fast_voice_for(BATCH) == FAST
+    assert tts_engines.fast_voice_for("voxcpm:batch:mine:" + "0" * 32) == CLONE
+    assert tts_engines.fast_voice_for("pocket:v1:it-IT/Stefano") == FAST
+    for altra in (FAST, CLONE, "gemini:flash31:Puck", "fish:s3pro:it-IT/Stefano", "", None):
+        assert tts_engines.fast_voice_for(altra) is None
+    # Fast spento: niente a cui tornare.
+    monkeypatch.setattr(voxcpm_tts, "is_available", lambda: False)
+    assert tts_engines.fast_voice_for(BATCH) is None
+
+
 def _stima(client, monkeypatch, voce, testo="a" * 250_000):
     jid = "job-batch-alt"
     monkeypatch.setitem(audiobook_app.jobs, jid, {
@@ -204,6 +215,20 @@ def test_stima_fast_batch_piu_caro_resta_un_dato(configurato, client, monkeypatc
     d = _stima(client, monkeypatch, FAST)
     assert d["voxcpm_breakdown"]["batch_alt_eur"] == 2.75
     assert d["voxcpm_breakdown"]["batch_alt_eur"] > d["total_eur"]
+
+
+def test_stima_batch_porta_il_dovuto_del_fast(configurato, client, monkeypatch):
+    monkeypatch.setenv("ABM_VOXCPM_RATE_EUR_PER_MCHAR", "20")
+    d = _stima(client, monkeypatch, BATCH)
+    assert d["total_eur"] == 2.75 and d["voxcpm_breakdown"]["fast_alt_eur"] == 5.0
+    assert "fast_alt_eur" not in _stima(client, monkeypatch, FAST)["voxcpm_breakdown"]
+
+
+def test_stima_batch_di_pochi_capitoli_dice_che_il_fast_e_gratis(configurato, client, monkeypatch):
+    # Sotto la soglia gratuita il fast non si paga e il batch si': la card
+    # riporta ad ABM TTS invece di far pagare la variante economica.
+    d = _stima(client, monkeypatch, BATCH, testo="a" * 5_000)
+    assert d["total_eur"] > 0 and d["voxcpm_breakdown"]["fast_alt_eur"] == 0
 
 
 def test_stima_batch_e_fast_senza_batch_non_portano_alternativa(configurato, client, monkeypatch):

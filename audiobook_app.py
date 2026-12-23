@@ -7177,21 +7177,23 @@ def api_combined_estimate():
                                rate, lang, ai_opt, paren=_paren),
             total,
         )
-        # Libro sul Fast: il dovuto dello stesso libro col modello batch, con la
-        # stessa decisione di quota (il batch non e' mai gratuito). La card
-        # propone il passaggio solo quando costa davvero meno.
+        # Il dovuto dello stesso libro nell'altra variante di ABM TTS (batch o
+        # consegna immediata), con la stessa decisione di quota (il batch non e'
+        # mai gratuito). La card propone il batch solo quando costa davvero meno
+        # e, col batch attivo, il ritorno.
         _bv = tts_engines.batch_voice_for(voice_id)
-        if _bv:
+        _alt_voice = _bv or tts_engines.fast_voice_for(voice_id)
+        if _alt_voice:
             try:
-                _alt = tts_engines.estimate(tts_engines.engine_for_voice(_bv), chs, _bv,
+                _alt = tts_engines.estimate(tts_engines.engine_for_voice(_alt_voice), chs, _alt_voice,
                                             language=lang, **_paren)
-                multi_breakdown["voxcpm"]["batch_alt_eur"] = _premium_quota_decision(
-                    _quota_who, _bv,
+                multi_breakdown[_multi]["batch_alt_eur" if _bv else "fast_alt_eur"] = _premium_quota_decision(
+                    _premium_quota_who(job, _alt_voice), _alt_voice,
                     round(round(_alt.get("list_price_eur", 0.0), 2) + llm_eur, 2),
-                    _free_quota_key(job_id, _bv, chs, getattr(info, "chapters", None)),
+                    _free_quota_key(job_id, _alt_voice, chs, getattr(info, "chapters", None)),
                     book_chars=_free_quota_book_chars(info), language=lang)["due_eur"]
             except Exception as _alt_err:
-                print(f"[{job_id}] combined_estimate: batch alternative skipped: {_alt_err}")
+                print(f"[{job_id}] combined_estimate: variant alternative skipped: {_alt_err}")
     # Soglia gratuita coerente con l'engine premium attivo: /api/generate applica
     # la soglia del motore (free_quota._premium_threshold_eur). Se qui usassimo
     # sempre quella Gemini, un totale compreso tra le due soglie risulterebbe
