@@ -15,7 +15,7 @@ descritti in questa informativa non ti riguardano affatto.</p>
 <tbody>
 <tr><td><strong>Registrazione o account</strong></td><td>Mai</td><td>Mai</td></tr>
 <tr><td><strong>Indirizzo email</strong></td><td>Mai richiesto</td><td>Facoltativo (notifiche)</td></tr>
-<tr><td><strong>Voci di sintesi vocale</strong></td><td>Solo Microsoft (Edge TTS)</td><td>Anche Google Gemini e Speechify (premium)</td></tr>
+<tr><td><strong>Voci di sintesi vocale</strong></td><td>Solo Microsoft (Edge TTS)</td><td>Anche Google Gemini, Speechify, Fish Audio e RunPod (premium)</td></tr>
 <tr><td><strong>Ottimizzazione del testo con IA</strong></td><td>No</td><td>Sì, con DeepSeek (premium)</td></tr>
 <tr><td><strong>Pagamenti</strong></td><td>Nessuno</td><td>PayPal (solo servizi premium)</td></tr>
 <tr><td><strong>Cookie analitici</strong></td><td>Nessuno</td><td>Google Analytics, previo consenso</td></tr>
@@ -66,7 +66,7 @@ richiesto.</li>
 </ul>
 <p><strong>Importante:</strong> i documenti caricati dall'app vengono elaborati
 esclusivamente con le voci standard di Microsoft (Edge TTS). Le voci premium
-(Google Gemini, Speechify) e l'ottimizzazione del testo tramite IA (DeepSeek) sono
+(Google Gemini, Speechify, Fish Audio, RunPod) e l'ottimizzazione del testo tramite IA (DeepSeek) sono
 disponibili solo sul sito web e non vengono mai attivate dall'app.</p>
 
 <h2>4. Se usi anche il sito web</h2>
@@ -74,8 +74,10 @@ disponibili solo sul sito web e non vengono mai attivate dall'app.</p>
 <ul>
 <li><strong>Indirizzo email (facoltativo)</strong>: per inviarti la notifica di
 completamento e il link di download. Base giuridica: esecuzione del servizio.</li>
-<li><strong>Voci premium</strong>: se le scegli, il testo viene elaborato da Google
-(Gemini) o Speechify. Base giuridica: esecuzione del servizio richiesto.</li>
+<li><strong>Voci premium</strong>: se le scegli, il testo viene elaborato dal
+fornitore del modello scelto: Google (Gemini), Speechify, Fish Audio o RunPod. Se
+Fish Audio, che serve il modello studio, non è disponibile, la lettura può passare a
+un server temporaneo che gestiamo noi presso RunPod. Base giuridica: esecuzione del servizio richiesto.</li>
 <li><strong>Ottimizzazione del testo tramite IA</strong>: se la scegli, il testo
 viene elaborato da DeepSeek. Base giuridica: esecuzione del servizio richiesto.</li>
 <li><strong>Dati di pagamento (servizi premium)</strong>: gestiti direttamente da
@@ -94,7 +96,7 @@ colonna indica da quale canale possono riceverli:</p>
 <tr><td>Google LLC / Google Ireland</td><td>Notifiche push (Firebase Cloud Messaging)</td><td>App</td></tr>
 <tr><td>Google LLC / Google Ireland</td><td>Voci premium ed elaborazione del testo</td><td>Solo sito web</td></tr>
 <tr><td>Speechify</td><td>Voci premium</td><td>Solo sito web</td></tr>
-<tr><td>RunPod, Inc.</td><td>Sintesi vocale delle voci campionate (voci premium)</td><td>Solo sito web</td></tr>
+<tr><td>RunPod, Inc.</td><td>Sintesi vocale di voci premium, comprese le voci campionate; server di riserva del modello studio quando Fish Audio non è disponibile</td><td>Solo sito web</td></tr>
 <tr><td>Fish Audio</td><td>Voci premium del modello studio, comprese le voci campionate</td><td>Solo sito web</td></tr>
 <tr><td>DeepSeek</td><td>Ottimizzazione del testo tramite IA</td><td>Solo sito web</td></tr>
 <tr><td>PayPal (Europe)</td><td>Pagamenti dei servizi premium</td><td>Solo sito web</td></tr>
@@ -133,5 +135,5 @@ cancellano comunque da soli entro circa 24 ore senza alcuna richiesta.</p>
 
 <h2>9. Voci campionate</h2>
 <p>Se scegli di campionare la tua voce, registri o carichi un breve campione audio (circa 20 secondi) leggendo una frase che ti proponiamo. Il campione viene analizzato automaticamente (livelli, pause, rumore) e trascritto da un servizio di riconoscimento vocale per verificare che tu abbia letto la frase; questa trascrizione avviene sui nostri stessi server e l'audio non viene inviato a terzi per questa finalità. La trascrizione serve solo a questa verifica e non viene conservata oltre l'esito.</p>
-<p>Conserviamo il campione normalizzato, i due brani di prova generati con la tua voce, la lingua e il genere dichiarati, l'email indicata, il consenso prestato («è la mia voce e ho il diritto di usarla») con data e ora, e l'elenco dei dispositivi autorizzati (identificati dal cookie tecnico di sessione). Il campione è inviato al fornitore che esegue la sintesi vocale del modello scelto (vedi sezione 5) esclusivamente per generare i brani di prova e gli audiolibri che richiedi; con il modello studio il campione viene trasmesso a ogni richiesta di sintesi.</p>
-<p>La voce è utilizzabile solo dai dispositivi che autorizzi con il codice-voce, previa conferma via email al titolare. Puoi eliminare la voce in qualsiasi momento dal link di gestione contenuto nell'email: l'eliminazione cancella campione, brani di prova e riferimento nel catalogo. Una voce non utilizzata per un lungo periodo viene eliminata automaticamente; te lo ricordiamo via email prima della scadenza. I dati di pagamento seguono le regole della sezione dedicata.</p>
+<p>Conserviamo il campione normalizzato, i due brani di prova generati con la tua voce, la lingua e il genere dichiarati, l'email indicata, il consenso prestato («è la mia voce e ho il diritto di usarla») con data e ora, e l'elenco dei dispositivi autorizzati (identificati dal cookie tecnico di sessione). Il campione è inviato al fornitore che esegue la sintesi vocale del modello scelto (vedi sezione 5) esclusivamente per generare i brani di prova e gli audiolibri che richiedi; con il modello studio il campione viene trasmesso a ogni richiesta di sintesi. Se il fornitore del modello studio non è disponibile, per non interrompere l'audiolibro il campione e il testo possono essere inviati a un server temporaneo che gestiamo noi presso RunPod: il campione vi resta solo finché il server è acceso e viene eliminato insieme al server, che si spegne quando non ci sono più letture in corso.</p>
+<p>La voce è utilizzabile solo dai dispositivi che autorizzi con il codice-voce, previa conferma via email al titolare. Puoi eliminare la voce in qualsiasi momento dal link di gestione contenuto nell'email: l'eliminazione cancella campione, brani di prova e riferimento nel catalogo; un'eventuale copia sul server temporaneo si cancella quando il server viene spento. Una voce non utilizzata per un lungo periodo viene eliminata automaticamente; te lo ricordiamo via email prima della scadenza. I dati di pagamento seguono le regole della sezione dedicata.</p>

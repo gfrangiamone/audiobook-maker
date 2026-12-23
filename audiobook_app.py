@@ -176,6 +176,8 @@ import push_service
 import metrics_store
 import free_quota
 import free_tts_quota
+import book_outro
+import fish_emergency
 import free_intro
 import abuse_watch
 import output_reuse
@@ -1444,6 +1446,14 @@ def _check_job_owner(job_id, recovering_ok=False):
         if recovering_ok and recovery.is_recovering(job_id, _get_client_id()):
             return None, jsonify({"error": "Job recovering",
                                   "error_code": "job_recovering"}), 503
+        # Job gratuito fermato da un riavvio e non ripreso: resta un 404 (il
+        # job non c'e'), ma la SPA mostra il motivo vero e la quota resa.
+        _intr = (recovery.interrupted_by_restart(job_id, _get_client_id())
+                 if recovering_ok else None)
+        if _intr is not None:
+            return None, jsonify({"error": "Job interrupted by a server restart",
+                                  "error_code": "job_interrupted",
+                                  "quota_restored": _intr["quota_restored"]}), 404
         # error_code: la SPA distingue il job sparito (restart, pulizia) da un
         # errore di pagamento e chiede di ricaricare il file.
         return None, jsonify({"error": "Job not found", "error_code": "job_not_found"}), 404
@@ -1460,6 +1470,9 @@ def _check_job_owner(job_id, recovering_ok=False):
             if _admin_auth_ok(_admin_auth_from_request()):
                 return job, None, 0
             return None, jsonify({"error": "Forbidden"}), 403
+        # Il proprietario e' tornato dopo il riavvio che ha ripreso il job
+        # heartbeat: da qui un heartbeat perso e' di nuovo affar suo.
+        job.pop(recovery.HB_AWAIT_CLIENT, None)
     else:
         # Legacy job senza client_id (creato prima dell'enforcement). Lascia
         # passare per compat ma logga warning: l'admin puo' monitorare e
@@ -1747,6 +1760,9 @@ def _build_job_descriptor(job, phase):
         # Abbonamento alla richiesta: il recovery non ha la sessione per
         # rileggerlo, e un abbonato non riceve l'inserto gratuito.
         free_intro.SUBSCRIBER_KEY: bool(job.get(free_intro.SUBSCRIBER_KEY)),
+        # Capitoli del libro intero (frase di chiusura): il recovery rilegge
+        # anche .abm che contengono solo i capitoli scelti.
+        **dict(zip((book_outro.TOTAL_KEY, book_outro.LAST_KEY), book_outro.book_shape(job))),
         # Passo VoxCPM congelato al primo avvio (velocita' della voce
         # campionata): il recovery non deve rileggere quella corrente.
         "voxcpm_voice_pace": job.get("voxcpm_voice_pace"),
@@ -4556,7 +4572,10 @@ def api_preview_audio(job_id):
         # Niente `with` sull'executor: lo shutdown(wait=True) dell'uscita
         # aspettava la fine di _generate e il 504 arrivava solo allora (M4).
         retry_util.run_with_timeout(_generate, _wrapper_timeout)
-    except TimeoutError:
+    except TimeoutError as e:
+        if use_fish_preview:
+            _body, _status = fish_emergency.preview_failure(voice, e)
+            return jsonify(_body), _status
         return jsonify({"error": f"Timeout: il servizio TTS non ha risposto in {_wrapper_timeout} secondi."}), 504
     except edge_engine.EdgePreviewFailed:
         return jsonify({
@@ -4566,8 +4585,7 @@ def api_preview_audio(job_id):
         }), 502
     except Exception as e:
         if use_fish_preview:
-            print(f"[preview] fish failed: {type(e).__name__}: {e}")
-            _body, _status = tts_engines.ENGINES["fish"].mod().preview_error(e)
+            _body, _status = fish_emergency.preview_failure(voice, e)
             return jsonify(_body), _status
         # EMPTY-RESPONSE: Gemini ha risposto senza audio (finish_reason=OTHER
         # o simili). Tipicamente combo voce/rate/lingua poco stabile su un
@@ -9071,6 +9089,8 @@ def _ensure_background_threads():
     # Inserti dei libri gratuiti superati (testo o modello cambiati): rifatti
     # subito, non al primo libro della lingua.
     free_intro.start_refresh()
+    # Ripiego d'emergenza dello studio: avvisi e pod rimasti da prima del riavvio.
+    fish_emergency.start(email_service.admin_notify_tts_emergency)
     # Voci edge fuori elenco: provate ogni ABM_EDGE_UNLISTED_PROBE_HOURS, una
     # voce spenta esce da /api/voices (e una tornata rientra).
     edge_engine.start_unlisted_probe(_invalidate_voices_cache)
@@ -9218,6 +9238,9 @@ if __name__ == "__main__":
     print(f"  Debug mode: {DEBUG} "
           f"({'env ABM_DEBUG' if 'ABM_DEBUG' in os.environ else 'default off'})")
     print(f"{'='*50}\n")
-    # Deploy e reboot (SIGTERM) non contano come tentativi del recovery.
-    pending_jobs.install_clean_shutdown_hook()
+    # Deploy e reboot (SIGTERM) non contano come tentativi del recovery; i
+    # job gratuiti seguiti da una pagina (heartbeat) vengono parcheggiati per
+    # ripartire al boot invece di morire col processo (21/12/2026).
+    pending_jobs.install_clean_shutdown_hook(
+        before=lambda: recovery.park_heartbeat_jobs(_build_job_descriptor))
     app.run(host="127.0.0.1", port=PORT, debug=DEBUG)

@@ -55,7 +55,7 @@ def test_anteprima_audio_usa_run_with_timeout_non_l_executor():
     src = inspect.getsource(audiobook_app.api_preview_audio)
     assert "retry_util.run_with_timeout(_generate, _wrapper_timeout)" in src
     assert "ThreadPoolExecutor" not in src
-    assert "except TimeoutError:" in src
+    assert "except TimeoutError" in src
 
 
 # --- speechify actual ----------------------------------------------------------

@@ -913,6 +913,17 @@
     if (ve) ve.value = $('vcEmail').value.trim();
   }
 
+  /* Chi ha fatto l'accesso trova le due email gia' scritte con quella
+     dell'account; restano modificabili, per legare il campione a un altro
+     indirizzo. Solo a campi vuoti: quello che l'utente ha gia' battuto vince. */
+  function vcPrefillAccountEmail(e1, e2) {
+    if (!e1 || !e2) return;
+    var me = (typeof _acctLoggedIn === 'function' && _acctLoggedIn()
+              && typeof _acctMe === 'object' && _acctMe) ? (_acctMe.email || '') : '';
+    if (!me || (e1.value || '').trim() || (e2.value || '').trim()) return;
+    e1.value = me; e2.value = me;
+  }
+
   function vcInitPanel3() {
     var price = $('vcPrice');
     if (price && S.cfg) price.textContent = S.cfg.free ? tt('vc_price_free') : tt('vc_price', {p: Number(S.cfg.price_eur).toFixed(2)});
@@ -942,6 +953,7 @@
     var rm = $('vcResendManage'); if (rm) rm.onclick = vcResendManage;
     var e1 = $('vcEmail'); if (e1) e1.onblur = vcCheckEmailTaken;
     var e2 = $('vcEmail2'); if (e2) { e2.onblur = vcCheckEmailTaken; e2.onchange = vcCheckEmailTaken; }
+    vcPrefillAccountEmail(e1, e2);
     /* Chi arriva qui con le email gia' scritte (rientro nel wizard, campi
        riempiti dal browser) non tocca piu' nulla: senza questo controllo lo
        stato resterebbe quello del giro precedente. */

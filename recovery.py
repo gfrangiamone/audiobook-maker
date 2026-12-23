@@ -21,8 +21,10 @@ import time
 
 import activity_log
 import email_service
+import book_outro
 import free_intro
 import free_quota
+import free_tts_quota
 import gemini_tts
 import i18n as _i18n
 import payment
@@ -106,6 +108,102 @@ class _RecoveryRejected(Exception):
     """Il descrittore NON va rilanciato: motivo nel messaggio."""
 
 
+# --- job gratuiti in modalita' heartbeat --------------------------------------
+# Un job senza email ne' account vive solo in `jobs{}`: il deploy (SIGTERM) lo
+# uccideva senza rimborso della quota caratteri (21/12/2026 09:42, 6 job
+# persi, uno al 66%). Allo spegnimento pulito il job ancora seguito da una
+# pagina viene parcheggiato in `pending_jobs` con `heartbeat: True`; il boot
+# lo rilancia nella stessa modalita' (niente email, heartbeat attivo) e toglie
+# subito il descrittore: vale solo per il riavvio che lo ha scritto.
+
+# Marker sul job recuperato: nessuna richiesta del proprietario e' ancora
+# arrivata dopo il riavvio. Lo toglie `_check_job_owner`; se il job muore per
+# heartbeat con il marker ancora su, la quota caratteri torna al client.
+HB_AWAIT_CLIENT = pending_jobs.HB_AWAIT_CLIENT
+# Heartbeat piu' vecchio di cosi' allo spegnimento: pagina gia' chiusa, il
+# job sarebbe morto comunque. Stesso valore del timeout di cleanup/engine.
+_HB_PARK_MAX_IDLE_SEC = 60
+
+
+def _heartbeat_parkable(job, now):
+    if not isinstance(job, dict) or job.get("status") != "generating":
+        return False
+    if job.get("email_registered") or job.get("cancelled") or job.get("abuse_terminated"):
+        return False
+    if not (job.get("client_id") and job.get("voice")):
+        return False
+    try:
+        idle = now - float(job.get("last_poll") or 0)
+    except (TypeError, ValueError):
+        return False
+    return idle <= _HB_PARK_MAX_IDLE_SEC
+
+
+def park_heartbeat_jobs(build_descriptor):
+    """Allo spegnimento pulito (SIGTERM): scrive un descrittore `heartbeat`
+    per ogni job gratuito in generazione con una pagina ancora collegata.
+    `build_descriptor(job, phase)` e' quello della app. Mai bloccante oltre
+    pochi secondi, mai un'eccezione: lo spegnimento non si ferma qui.
+    Ritorna gli id parcheggiati."""
+    parked = []
+    try:
+        now = time.time()
+        got = _jobs_lock.acquire(timeout=2) if _jobs_lock is not None else False
+        try:
+            items = list(_jobs().items())
+        finally:
+            if got:
+                _jobs_lock.release()
+        for job_id, job in items:
+            if job_id.startswith("_") or not _heartbeat_parkable(job, now):
+                continue
+            try:
+                if pending_jobs.active(job_id) is not None:
+                    continue
+                rec = build_descriptor(job, "generate")
+                rec["heartbeat"] = True
+                rec["parked_at"] = now
+                _ref = job.get("_free_tts_quota_ref")
+                if _ref:
+                    rec["free_tts_quota_ref"] = list(_ref)
+                pending_jobs.register(job_id, "generate", rec)
+                parked.append(job_id)
+            except Exception as e:  # noqa: BLE001 - un job non ferma gli altri
+                print(f"[recover] {job_id}: parcheggio heartbeat fallito: {e}", flush=True)
+        if parked:
+            print(f"[recover] spegnimento: {len(parked)} job heartbeat parcheggiati "
+                  f"per il riavvio: {', '.join(parked)}", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"[recover] parcheggio heartbeat fallito: {e}", flush=True)
+    return parked
+
+
+def _finalize_heartbeat(job_id):
+    try:
+        pending_jobs.finalize(job_id)
+    except Exception as e:  # noqa: BLE001
+        print(f"[recover] finalize heartbeat {job_id} failed: {e}")
+
+
+def _refund_heartbeat_quota(job_id, rec):
+    """Job heartbeat che il riavvio non riporta in vita: la quota caratteri
+    consumata alla partenza torna al client (idempotente)."""
+    ref = rec.get("free_tts_quota_ref") if rec.get("heartbeat") else None
+    if not ref:
+        return 0
+    try:
+        n = free_tts_quota.refund(ref[0], ref[1], email=ref[2] if len(ref) > 2 else "")
+        if n:
+            print(f"[recover] {job_id}: quota caratteri restituita: -{n:,} chars "
+                  f"(job heartbeat non ripartito)", flush=True)
+            # Letto da `interrupted_by_restart`: la pagina lo dice all'utente.
+            pending_jobs.patch(job_id, {"quota_refunded_chars": n})
+        return n
+    except Exception as e:  # noqa: BLE001
+        print(f"[recover] {job_id}: storno quota caratteri fallito: {e}", flush=True)
+        return 0
+
+
 def _orphan_reject(job_id, rec, reason):
     """Chiude un descrittore che non va rilanciato e per cui NON c'e' nulla da
     rimborsare (nessun pagamento agganciato): niente email "interrotto" — il
@@ -113,6 +211,7 @@ def _orphan_reject(job_id, rec, reason):
     solo mark failed, cosi' il boot successivo non ci riprova."""
     print(f"[recover] {job_id}: NON rilanciato -> {reason}; descrittore chiuso "
           f"(nessun pagamento da rimborsare)", flush=True)
+    _refund_heartbeat_quota(job_id, rec)
     try:
         pending_jobs.mark_failed(job_id)
     except Exception as e:
@@ -284,6 +383,39 @@ def is_recovering(job_id, client_id):
     return bool(rec) and rec.get("phase") != "translate" and rec.get("client_id") == client_id
 
 
+def interrupted_by_restart(job_id, client_id):
+    """Job heartbeat di questo client che un riavvio ha fermato e il recovery
+    non ha potuto riprendere (descrittore heartbeat chiuso 'failed'). Ritorna
+    {"quota_restored": bool} per il 404 `job_interrupted` di
+    `/api/progress`, o None: la pagina dice perche' il libro non c'e' piu'
+    invece del generico «pagina scollegata»."""
+    if not client_id:
+        return None
+    try:
+        rec = pending_jobs.get(job_id)
+    except Exception as e:  # noqa: BLE001
+        print(f"[recover] {job_id}: descrittore illeggibile: {e}")
+        return None
+    if (not rec or not rec.get("heartbeat") or rec.get("state") != "failed"
+            or rec.get("client_id") != client_id):
+        return None
+    return {"quota_restored": bool(rec.get("quota_refunded_chars"))}
+
+
+def _book_shape_for_job(rec, full_info, from_abm):
+    """Chiavi `book_outro.TOTAL_KEY`/`LAST_KEY` del job ricostruito. Dal
+    descrittore; se manca (descrittori prima del v3.239.0), dal file
+    ri-parsato solo se e' quello caricato: un .abm puo' avere i soli capitoli
+    scelti. Altrimenti ignote, cioe' niente frase di chiusura."""
+    if book_outro.TOTAL_KEY in rec:
+        total, last = rec.get(book_outro.TOTAL_KEY), rec.get(book_outro.LAST_KEY)
+    elif from_abm:
+        total, last = 0, None
+    else:
+        total, last = book_outro.book_shape({"info": full_info})
+    return {book_outro.TOTAL_KEY: total, book_outro.LAST_KEY: last}
+
+
 def _reenqueue_orphan(job_id, rec):
     """Ricostruisce il job dal descrittore e rilancia il thread appropriato.
     Riusa l'.abm ottimizzato se presente (salta l'LLM)."""
@@ -344,6 +476,7 @@ def _reenqueue_orphan(job_id, rec):
         else:
             _orphan_reject(job_id, rec, str(e))
         return False
+    _full_info = info
     if _gate is not None:
         info = _gate["info"]
     job = {
@@ -373,6 +506,11 @@ def _reenqueue_orphan(job_id, rec):
         # Senza questa riga un job Speechify recuperato ripartiva in tono neutro.
         "speechify_emotion": rec.get("speechify_emotion", ""),
         free_intro.SUBSCRIBER_KEY: bool(rec.get(free_intro.SUBSCRIBER_KEY)),
+        # `info` qui sotto e' gia' la selezione: la frase di chiusura deve
+        # sapere quanti capitoli ha il libro intero. Dal descrittore; se manca,
+        # dal file ri-parsato solo se e' il caricato (un .abm puo' avere i soli
+        # capitoli scelti); altrimenti 0, cioe' niente frase.
+        **_book_shape_for_job(rec, _full_info, use_abm or bool(adopted_path)),
         "voxcpm_voice_pace": rec.get("voxcpm_voice_pace"),
         # Il batch gia' creato si riprende, non si ripaga; il libro ancora in
         # coda di ammissione ci torna al suo posto.
@@ -380,7 +518,9 @@ def _reenqueue_orphan(job_id, rec):
         "voxcpm_batch_queued_at": rec.get("voxcpm_batch_queued_at"),
         "voxcpm_batch_created_at": rec.get("voxcpm_batch_created_at"),
         "gemini_batches": rec.get("gemini_batches"),
-        "email_registered": True,
+        # Job heartbeat parcheggiato allo spegnimento: resta senza email, la
+        # pagina che si ricollega lo tiene in vita come prima del riavvio.
+        "email_registered": not rec.get("heartbeat"),
         "client_id": rec.get("client_id", ""),
         # Slot imputato al client originale: il recovery NON e' soggetto al
         # tetto (ripartire e' un obbligo verso un lavoro gia' avviato, spesso
@@ -419,6 +559,15 @@ def _reenqueue_orphan(job_id, rec):
         # Stima ex-ante per l'audit premium: senza, il record riporta costo
         # stimato 0 e l'alert di margine attribuisce il job a "sotto soglia".
         job[_gate["estimate_key"]] = _gate["estimate"]
+    if rec.get("free_tts_quota_ref"):
+        # Storno su errore server (`_set_job_status`) anche dopo il riavvio:
+        # la quota consumata alla partenza resta quella, non si riaddebita.
+        job["_free_tts_quota_ref"] = tuple(rec["free_tts_quota_ref"])
+    if rec.get("heartbeat"):
+        # Il conto dell'heartbeat riparte da qui: la pagina in attesa (503
+        # job_recovering) si ricollega entro pochi secondi.
+        job["last_poll"] = time.time()
+        job[HB_AWAIT_CLIENT] = True
     _abuse_reset_recovery_markers(job)
     with _jobs_lock:
         _jobs()[job_id] = job
@@ -540,6 +689,7 @@ def _orphan_fallback(job_id, rec):
             except Exception:
                 pass
         return
+    _refund_heartbeat_quota(job_id, rec)
     job_like = {"payment": _descriptor_payment(rec),
                 "client_id": rec.get("client_id", ""),
                 "client_ip": rec.get("client_ip", "")}
@@ -590,6 +740,12 @@ def _recover_orphan_jobs():
             print(f"[recover] {job_id}: traduzione interrotta dal restart -> rimborso")
             _orphan_fallback(job_id, rec)
             continue
+        if rec.get("heartbeat") and _orphan_job_delivered(job_id, rec):
+            # Finito fra il parcheggio e la morte del processo: niente da
+            # rifare, la pagina ricaricata trova il libro dove era.
+            print(f"[recover] {job_id}: job heartbeat gia' consegnato -> descrittore chiuso")
+            _finalize_heartbeat(job_id)
+            continue
         try:
             # persiste PRIMA del run
             attempts = (pending_jobs.mark_running(job_id) if clean
@@ -607,11 +763,18 @@ def _recover_orphan_jobs():
             # "re-enqueued" incondizionato faceva credere in fase forense che il
             # job stesse ripartendo mentre era gia' stato rimborsato e chiuso.
             if _reenqueue_orphan(job_id, rec):
-                print(f"[recover] {job_id}: re-enqueued (tentativo {attempts})")
+                print(f"[recover] {job_id}: re-enqueued (tentativo {attempts}"
+                      f"{', heartbeat' if rec.get('heartbeat') else ''})")
+                if rec.get("heartbeat"):
+                    # Il job e' in memoria: il descrittore ha fatto il suo
+                    # lavoro. Se al prossimo spegnimento gira ancora, viene
+                    # parcheggiato di nuovo; se no, non deve ripartire.
+                    _finalize_heartbeat(job_id)
         except Exception as e:
             print(f"[recover] {job_id}: re-enqueue fallito (tentativo {attempts}): {e}")
             # Un job pagato e' escluso dal riaccredito dei buoni all'avvio
             # (resumable_job_ids): se non riparte, il rimborso tocca a noi.
-            if _descriptor_payment(rec):
+            # Un job heartbeat va chiuso e la sua quota caratteri restituita.
+            if _descriptor_payment(rec) or rec.get("heartbeat"):
                 _orphan_fallback(job_id, rec)
         time.sleep(2)  # throttle anti-spike se molti orfani

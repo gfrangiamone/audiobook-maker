@@ -18,6 +18,10 @@ _FILENAME = "_pending_jobs.json"
 # deploy, reboot): il boot successivo sa che l'arresto e' stato pulito.
 _CLEAN_SHUTDOWN_FILE = "_clean_shutdown.json"
 _store: JsonStore | None = None
+# Marker sul job heartbeat ripreso dal recovery finche' il proprietario non
+# si fa vivo (vedi recovery.park_heartbeat_jobs): qui, nella foglia, perche'
+# lo leggono anche app e motore.
+HB_AWAIT_CLIENT = "_hb_await_client"
 
 
 def init() -> None:
@@ -115,11 +119,17 @@ def consume_clean_shutdown() -> bool:
         return True
 
 
-def install_clean_shutdown_hook() -> None:
+def install_clean_shutdown_hook(before=None) -> None:
     """Su SIGTERM scrive il segnale di arresto pulito e poi termina come
     prima (handler di default ripristinato e segnale rilanciato). Va chiamata
-    dal thread principale."""
+    dal thread principale. `before()`, se dato, gira prima del segnale (il
+    parcheggio dei job heartbeat): un suo errore non ferma lo spegnimento."""
     def _on_term(signum, _frame):
+        if before is not None:
+            try:
+                before()
+            except Exception as e:  # noqa: BLE001
+                print(f"[recover] hook di spegnimento fallito: {e}", flush=True)
         note_clean_shutdown()
         signal.signal(signum, signal.SIG_DFL)
         os.kill(os.getpid(), signum)
@@ -162,6 +172,11 @@ def active(job_id: str) -> dict | None:
     """Descrittore non 'failed' del job, o None."""
     rec = _require().get(job_id)
     return rec if rec is not None and rec.get("state") != "failed" else None
+
+
+def get(job_id: str) -> dict | None:
+    """Descrittore del job in qualunque stato (anche 'failed'), o None."""
+    return _require().get(job_id)
 
 
 def orphans() -> list[dict]:

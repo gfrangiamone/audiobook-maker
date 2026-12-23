@@ -3521,6 +3521,10 @@ async function previewRead(){
         const c=data && data.code;
         if(c==='quota_exhausted'){
           alert((data && data.error)||t('gemini_quota_exhausted')||'Il modello voci PREMIUM ha raggiunto il limite giornaliero. Riprova piu` tardi o seleziona un modello differente.');
+        }else if(c==='preview_unavailable'){
+          // Studio: nessun modello delle anteprime risponde. can_generate: il
+          // libro ha ancora un ripiego, quindi si puo' provare a generarlo.
+          alert(t(data.can_generate?'preview_unavailable_can_generate':'preview_unavailable'));
         }else if(c==='budget_exceeded'){
           alert((data && data.error)||t('gemini_budget_exceeded')||'Le voci PREMIUM hanno raggiunto il budget giornaliero. Riprova piu` tardi o seleziona una voce Standard.');
         }else{
@@ -5692,6 +5696,7 @@ function listenProgress(){
       if(!generating)return;
       _sseJobState('/api/progress/'+myJobId+'?lang='+encodeURIComponent(cl||'en')).then(state=>{
         if(!generating||myJobId!==jobId)return;
+        if(state==='restart'||state==='restart_quota'){_stopProgressJobGone(myJobId,state);return}
         if(state==='gone'){_stopProgressJobGone(myJobId);return}
         const wait=_sseRetryDelay(st,state);
         if(wait){setTimeout(connect,wait);return}
@@ -5706,11 +5711,18 @@ function listenProgress(){
 // appena arrivano gli header perche' su un job vivo la risposta e' uno stream.
 // 'gone' = 404, il job non c'e' piu'; 'recovering' = servizio in riavvio
 // (502/504 di nginx a processo fermo, 503 job_recovering finche' il recovery
-// non rilancia il job); '' = altro, o rete assente.
+// non rilancia il job); '' = altro, o rete assente. 'restart' /
+// 'restart_quota' = 404 `job_interrupted`: job gratuito che il riavvio del
+// servizio non ha potuto riprendere (con quota caratteri restituita).
 async function _sseJobState(url){
   const ctl=(typeof AbortController==='function')?new AbortController():null;
   try{
     const r=await fetch(url,{cache:'no-store',signal:ctl?ctl.signal:undefined});
+    if(r.status===404){
+      // Il corpo di un 404 e' un JSON breve: si legge prima di interrompere.
+      let d=null;try{d=await r.json()}catch(e){}
+      if(d&&d.error_code==='job_interrupted')return d.quota_restored?'restart_quota':'restart';
+    }
     if(ctl)ctl.abort();
     if(r.status===404)return 'gone';
     if(r.status===502||r.status===503||r.status===504)return 'recovering';
@@ -5739,11 +5751,19 @@ function _sseRetryDelay(st,state){
   return 0;
 }
 
-function _stopProgressJobGone(id){
+// `why`: 'restart' / 'restart_quota' se il server dice che il job e' stato
+// fermato da un riavvio e non e' ripartito (vedi _sseJobState).
+function _stopProgressJobGone(id,why){
   unlockUI();
   generating=false;
   const cnA=document.getElementById('cnA');if(cnA)cnA.style.display='none';
   _hideJobRunningModal(true,id);
+  if(why==='restart'||why==='restart_quota'){
+    let msg=t('gen_job_restart')||'This conversion was stopped by a server update and could not be resumed. Start it again: if you enter your email, the conversion continues even if you close the page.';
+    if(why==='restart_quota')msg+=' '+(t('gen_job_restart_quota')||'The characters of this book no longer count towards your monthly free quota.');
+    showPErr(msg);
+    return;
+  }
   showPErr(t('gen_job_gone')||'This conversion was stopped and is no longer on the server. This happens when the page loses contact with the server for more than a minute, for example when the tab is in the background or the computer goes to sleep. Start it again and enter your email: with an email the conversion continues even if you close the page.');
 }
 

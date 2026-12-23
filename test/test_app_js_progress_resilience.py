@@ -50,7 +50,7 @@ def test_sse_listeners_reconnect(name):
     fn = _extract_fn(name)
     at = fn.find("es.onerror")
     assert at >= 0, "%s non gestisce affatto la caduta dello stream" % name
-    handler = fn[at:at + 400]
+    handler = fn[at:at + 600]
     assert "setTimeout" in handler, "%s chiude lo stream senza ritentare" % name
 
 

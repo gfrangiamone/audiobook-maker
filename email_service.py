@@ -1969,6 +1969,29 @@ def admin_notify_subscription(kind, details):
         print(f"[email] admin_notify_subscription fallita: {e}")
 
 
+_TTS_EMERGENCY_TITLES = {
+    "created": "Studio: pod d'emergenza acceso",
+    "closed": "Studio: pod d'emergenza spento",
+    "blocked": "Studio: ripiego d'emergenza sospeso",
+}
+
+
+def admin_notify_tts_emergency(event, data):
+    """Vita del pod d'emergenza dello studio (`drama3_pod`): acceso, spento col
+    costo, sospeso. I motivi vengono da servizi esterni: solo HTML-escapati. Un
+    guasto SMTP non propaga."""
+    if not ADMIN_EMAIL or not _smtp_available():
+        return
+    title = _TTS_EMERGENCY_TITLES.get(event, event)
+    rows = "".join(_layout.row(_esc_html(k), _esc_html(_sanitize_header(str(v), max_len=300)))
+                   for k, v in data.items())
+    try:
+        _send_email(ADMIN_EMAIL, _sanitize_header(f"[ABM-ADMIN] {title}", max_len=200),
+                    _layout.admin_alert(title, "#d97706", rows_html=rows))
+    except Exception as e:      # noqa: BLE001
+        print(f"[email] admin_notify_tts_emergency fallita: {e}")
+
+
 def admin_notify_edge_tts_degraded(snap):
     """Notifica URGENTE: edge-tts sbaglia oltre soglia (`edge_health.record_call`).
 

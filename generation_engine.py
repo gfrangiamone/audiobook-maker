@@ -97,6 +97,7 @@ from tts_split import (
     _pick_sentence_slack,
     prepare_tts_text, _normalize_shouting,
 )
+import book_outro
 import edge_engine
 import free_intro
 from edge_engine import generate_chunk_mp3
@@ -439,6 +440,28 @@ def _job_id_for(job):
         if v is job:
             return k
     return None
+
+
+def _refund_quota_unclaimed_recovery(job_id, job):
+    """Job heartbeat ripreso dal recovery dopo un riavvio e annullato prima che
+    la sua pagina si ricollegasse (marker `pending_jobs.HB_AWAIT_CLIENT`
+    ancora su): non sappiamo se l'utente se n'era andato o se il riavvio gli
+    ha fatto perdere il filo, quindi la quota caratteri torna al client.
+    Ritorna i caratteri stornati."""
+    if not job.pop(pending_jobs.HB_AWAIT_CLIENT, None):
+        return 0
+    ref = job.pop("_free_tts_quota_ref", None)
+    if not ref:
+        return 0
+    try:
+        n = free_tts_quota.refund(ref[0], ref[1], email=ref[2] if len(ref) > 2 else "")
+        if n:
+            print(f"[{job_id}] free TTS quota refunded: -{n:,} chars "
+                  f"(recovered after restart, page never came back)", flush=True)
+        return n
+    except Exception as e:  # noqa: BLE001
+        print(f"[{job_id}] free_tts_quota refund failed (non-fatal): {e}", flush=True)
+        return 0
 
 
 def _set_job_status(job, status):
@@ -5015,6 +5038,32 @@ def _free_intro(job_id, job, info, voice, dest):
     return fi
 
 
+def _outro_blocks(job_id, job, info, voice, **plan_kw):
+    """Blocchi del piano che leggono la frase di chiusura (book_outro), da
+    mettere in fondo al piano del libro: stesso `_plan_chunks`, stessi
+    parametri, quindi stesso motore e stessa voce. [] se non va messa. Lingua:
+    quella di lettura (`_audit_language`), poi quella della voce."""
+    langs = [lang for lang in (_audit_language(job, info), _norm_lang(voice)) if lang]
+    try:
+        ch = book_outro.chapter(info, langs, _engine_for_voice(voice))
+        if ch is None:
+            if book_outro.enabled():
+                print(f"[{job_id}] Frase di chiusura: nessun testo per {langs} "
+                      f"(o titolo mancante), libro senza", flush=True)
+            return []
+        blocks = _plan_chunks(BookInfo(title=info.title, author=info.author,
+                                       language=getattr(info, "language", ""),
+                                       chapters=[ch]), **plan_kw)
+    except Exception as e:      # noqa: BLE001 - la frase non deve fermare il libro
+        print(f"[{job_id}] Frase di chiusura non preparata: {e}", flush=True)
+        return []
+    for b in blocks:
+        b[book_outro.PLAN_KEY] = True
+    job["book_outro"] = {"lang": langs[0] if langs else "",
+                         "chars": sum(b["chars"] for b in blocks)}
+    return blocks
+
+
 # ---------------------------------------------------------------------------
 # Tag di generazione incisi nei file audio consegnati
 # ---------------------------------------------------------------------------
@@ -5683,7 +5732,12 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
         # Fish sul canale gratuito: le richieste del giorno devono bastare per
         # il libro. Meglio fallire adesso (rimborso, nessun chunk sprecato)
         # che a meta' con la quota finita.
-        mod.preflight(len(todo), voice=voice)
+        try:
+            mod.preflight(len(todo), voice=voice)
+        except eng.unavailable() as e:
+            if not eng.rescue_covers(voice):
+                raise
+            print(f"[{engine}] {job_id}: canali fuori uso, legge il ripiego: {e}", flush=True)
     total = len(plan)
     if mod.free_slots() <= 0:
         job["progress_message"] = "In attesa di uno slot disponibile..."
@@ -5698,6 +5752,9 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
     synth = 0
     ticket = _open_book_ticket(job, engine, job_id, voice, todo, check_cancelled)
     chunk_kw = {"book": ticket} if ticket is not None else {}
+    if eng.rescue_covers(voice):
+        # Il ripiego puo' aspettare minuti: un annullamento lo deve fermare.
+        chunk_kw["cancelled"] = check_cancelled
 
     def _pre_one(ib):
         nonlocal done, synth
@@ -5710,8 +5767,14 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
             raise _CancelledError("Job cancelled")
         pp = str(chunk_reuse.chunk_path(work_dir, idx, "pcm"))
         fi = {}
-        res = chunk_fn(blk["text"], voice, pp, emotion=emotion, rate=rate, failure_info=fi,
-                       **chunk_kw)
+        try:
+            res = chunk_fn(blk["text"], voice, pp, emotion=emotion, rate=rate, failure_info=fi,
+                           **chunk_kw)
+        except eng.unavailable():
+            # Un libro annullato mentre il motore mancava e' un annullamento.
+            if check_cancelled():
+                raise _CancelledError("Job cancelled")
+            raise
         with done_lock:
             done += 1
             d = done
@@ -5731,7 +5794,7 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
 
     out = {}
     try:
-        with _cf.ThreadPoolExecutor(max_workers=workers) as ex:
+        with eng.rescue_book(voice), _cf.ThreadPoolExecutor(max_workers=workers) as ex:
             for idx, res in ex.map(_pre_one, todo):
                 out[idx] = res
                 _note_direct_sample_rate(job, engine, res)
@@ -7407,9 +7470,30 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
         # False) il contenuto tra parentesi tonde/quadre viene rimosso dal TTS.
         # L'utente puo` scegliere di includerlo (read_* True -> strip_* False).
         _paren = text_reflow.paren_strip_flags(job)
-        plan = _plan_chunks(info, max_chars=max_chars, max_bytes=max_bytes, **_paren,
-                            pre_split=_pick_pre_split(voice),
-                            sentence_slack=_pick_sentence_slack(voice))
+        _plan_kw = dict(max_chars=max_chars, max_bytes=max_bytes, **_paren,
+                        pre_split=_pick_pre_split(voice),
+                        sentence_slack=_pick_sentence_slack(voice))
+        plan = _plan_chunks(info, **_plan_kw)
+        # Frase di chiusura (book_outro): capitolo in piu' in fondo al piano,
+        # letto dallo stesso motore; l'assemblaggio lo incolla all'ultimo
+        # capitolo dopo il silenzio d'inizio capitolo. Il primo blocco e' il
+        # confine fra libro e frase. `_last_ch` e' il capitolo che la ospita.
+        _outro_at = len(plan)
+        _last_ch = plan[-1]["chapter_index"] if plan else -1
+        try:
+            _book_total, _book_last = book_outro.book_shape(job)
+            _outro_ok = book_outro.covers_book(
+                [getattr(c, "index", None) for c in info.chapters], _book_total, _book_last)
+        except Exception as _e_outro:      # noqa: BLE001 - nel dubbio niente frase
+            print(f"[{job_id}] Frase di chiusura: forma del libro illeggibile ({_e_outro})",
+                  flush=True)
+            _book_total, _book_last, _outro_ok = 0, None, False
+        if plan and _outro_ok:
+            plan += _outro_blocks(job_id, job, info, voice, **_plan_kw)
+        elif plan and book_outro.enabled():
+            print(f"[{job_id}] Frase di chiusura: {len(info.chapters)} capitoli su "
+                  f"{_book_total or '?'} del libro (ultimo {_book_last}), non la metto",
+                  flush=True)
         gemini_usage = {"input_tokens": 0, "output_tokens": 0, "model_key": None}
         job["gemini_actual"] = {
             "input_tokens": 0,
@@ -7615,8 +7699,9 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
             # dalla pre-sintesi VoxCPM (0 sugli altri engine).
             job["progress_current"] = max(job.get("progress_current", 0) or 0,
                                           2 + _peso_sintesi * total_chunks + i)
+            _ch_num = _last_ch if book_outro.is_outro(block) else block["chapter_index"]
             job["progress_message"] = (
-                f"Cap. {block['chapter_index']}/{len(info.chapters)}: "
+                f"Cap. {_ch_num}/{len(info.chapters)}: "
                 f"{block['chapter_title'][:35]}... \u2014 "
                 f"chunk {block['chunk_index']+1}/{block['chunks_in_chapter']}"
             )
@@ -8064,12 +8149,18 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
                         all_parts.append(silence_path)
                         if m4b_chapters:
                             m4b_chapters[-1]["end"] = current_ms
-                        m4b_chapters.append({"title": ch_title, "start": current_ms, "end": current_ms + silence_ms})
+                        # La frase di chiusura resta nel capitolo che chiude.
+                        if not (book_outro.is_outro(block) and m4b_chapters):
+                            m4b_chapters.append({"title": ch_title, "start": current_ms,
+                                                 "end": current_ms})
+                        m4b_chapters[-1]["end"] = current_ms + silence_ms
                         current_ms += silence_ms
                     else:
                         if m4b_chapters:
                             m4b_chapters[-1]["end"] = current_ms
-                        m4b_chapters.append({"title": ch_title, "start": current_ms, "end": current_ms})
+                        if not (book_outro.is_outro(block) and m4b_chapters):
+                            m4b_chapters.append({"title": ch_title, "start": current_ms,
+                                                 "end": current_ms})
                     # Transizione da un capitolo reale al successivo = primo capitolo
                     # completato: su un job recuperato azzera i tentativi (progresso
                     # reale), così due deploy ravvicinati non bruciano il cap.
@@ -8347,6 +8438,11 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
             # ripasso dei falliti, che poi ricodifica il capitolo.
             _kept_chapters = {}
 
+            def _owner_ch(block):
+                """Capitolo del file a cui va il blocco: la frase di chiusura
+                sta nell'ultimo."""
+                return _last_ch if book_outro.is_outro(block) else block["chapter_index"]
+
             def _encode_chapter(ch_idx, parts, mp3_path):
                 ch = chapter_by_idx[ch_idx]
                 if use_pcm:
@@ -8386,7 +8482,7 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
                 mp3_path = str(output_dir / f"{out_num:03d}_{safe_title}.mp3")
                 _encode_chapter(ch_idx, parts, mp3_path)
                 _add_chapter_mp3(ch_idx, mp3_path)
-                if any(plan[j]["chapter_index"] == ch_idx for j in _failed_idx):
+                if any(_owner_ch(plan[j]) == ch_idx for j in _failed_idx):
                     _kept_chapters[ch_idx] = (list(parts), mp3_path)
                 else:
                     chunk_reuse.mark_chapter_done(work_dir, ch_idx, mp3_path)
@@ -8403,7 +8499,13 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
                     raise _CancelledError("Job cancelled")
                 _update_progress(i, block)
                 _log_progress(i)
-                if block["chapter_index"] != current_chapter_idx:
+                if (i == _outro_at and current_chapter_idx not in _reusable_chapters
+                        and os.path.exists(silence_path)):
+                    # Frase di chiusura: nell'MP3 dell'ultimo capitolo, dopo il
+                    # silenzio d'inizio capitolo. Su un ultimo capitolo gia'
+                    # codificato da un tentativo precedente si salta (sotto).
+                    current_chapter_parts.append(silence_path)
+                if _owner_ch(block) != current_chapter_idx:
                     if current_chapter_parts and current_chapter_idx >= 0:
                         _flush_chapter(current_chapter_idx, current_chapter_parts, reset_attempts=True)
                     current_chapter_parts = []
@@ -8442,7 +8544,7 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
 
             # Ripasso dei falliti: i capitoli con chunk recuperati si
             # ricodificano e i marker M4B si ricalcolano dalle durate reali.
-            _rifatti = {plan[j]["chapter_index"] for j in _retry_failed_chunks()}
+            _rifatti = {_owner_ch(plan[j]) for j in _retry_failed_chunks()}
             for _ci, (_parts, _mp3) in _kept_chapters.items():
                 if _ci in _rifatti:
                     _encode_chapter(_ci, _parts, _mp3)
@@ -8849,6 +8951,7 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
                 job, "error" if job.get("server_interrupted") else "cancelled")
             _cancel_cleanup_workdir(job, job_id, work_dir, partial_audio_delivered)
 
+        _refund_quota_unclaimed_recovery(job_id, job)
         print(f"[{job_id}] Generation cancelled, resources freed"
               f"{' (stale)' if not still_current else ''}.")
         _log_activity(job_id, job.get("original_filename", ""), "CANCEL",
