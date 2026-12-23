@@ -82,9 +82,9 @@ def test_la_bolla_non_sopravvive_al_cambio_di_contesto():
 
 
 def test_bolla_in_flusso_e_non_sovrapposta_al_player():
-    # .prem-coach e' absolute (ancorata alla tab-bar): qui deve stare in flusso,
-    # altrimenti copre i comandi di riproduzione invece di indicarli.
-    assert ".prem-coach.preview-coach" in CSS
-    rule = CSS[CSS.index(".prem-coach.preview-coach"):]
-    rule = rule[:rule.index("}") + 1]
-    assert "position:relative" in rule
+    # Tutte le .prem-coach sono in flusso: assolute coprivano i controlli che
+    # indicavano. La variante del player non deve tornare indietro.
+    base = CSS[CSS.index(".prem-coach {"):]
+    assert "position:relative" in base[:base.index("}")]
+    rule = CSS[CSS.index(".prem-coach.preview-coach {"):]
+    assert "absolute" not in rule[:rule.index("}")]

@@ -606,7 +606,12 @@ function goToStep(n){
   if(n>_wizMaxStep+1)return; // can always go to next step
   if(n===_wizMaxStep+1)_unlockStep(n); // auto-unlock next step
   // Pause preview audio when switching panels (don't invalidate generated preview)
-  if(n!==_wizStep){const a=document.getElementById('previewAudioWiz');if(a)a.pause();_dismissPreviewPromo();}
+  if(n!==_wizStep){
+    const a=document.getElementById('previewAudioWiz');if(a)a.pause();
+    _dismissPreviewPromo();_dismissPremiumHint();_dismissVcPromo();
+    if(typeof window.vcDismissMicTip==='function')window.vcDismissMicTip();
+  }
+  toggleFootMore(false);
   const panels=document.querySelectorAll('.panel');
   panels.forEach(p=>p.classList.remove('active'));
   let panelId='panel'+n;
@@ -621,24 +626,41 @@ function goToStep(n){
   if(n===4&&wizMode==='audio')_updateSummary();
   var dc=document.getElementById('donateCard');
   if(dc)dc.style.display=n===1?'':'none';
-  // Scroll to top so header + wizard dots are visible; bypass the global
-  // focusin scroll-guard so the scroll restore doesn't fight this move.
+  // Il focus va sul TITOLO del pannello, non sul primo controllo: quello puo'
+  // stare fuori schermo e trascinarsi dietro la pagina. preventScroll e il
+  // bypass della guardia sul focusin lasciano la posizione a _alignWizard().
   window._bypassScrollGuard(function(){
-    window.scrollTo({top:0,behavior:'instant'});
-    const hdr=document.querySelector('header');
-    if(hdr)hdr.scrollIntoView({behavior:'smooth',block:'start'});
-    // Move focus to first focusable element inside new panel
-    const focusable=target?target.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled])'):[];
-    if(focusable.length)focusable[0].focus();
+    _alignWizard();
+    const title=target&&target.querySelector('h2,h3');
+    if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
   });
 }
+// Unico spostamento ammesso al cambio passo: se l'inizio del wizard e' uscito
+// in alto lo riallinea, in un colpo solo; altrimenti la pagina resta ferma.
+function _alignWizard(){
+  const w=document.getElementById('wizard');
+  const top=w?w.getBoundingClientRect().top:0;
+  if(top<0)window.scrollTo({top:window.scrollY+top,behavior:'instant'});
+}
+// Menu «Altro» della barra del passo 2: esiste solo su schermo stretto, dove
+// le azioni secondarie non stanno sulla riga di «Prosegui».
+function toggleFootMore(open){
+  const menu=document.getElementById('footMore'),btn=document.getElementById('btnFootMore');
+  if(!menu||!btn)return;
+  const on=menu.classList.toggle('open',open===undefined?undefined:!!open);
+  btn.setAttribute('aria-expanded',on?'true':'false');
+}
+document.addEventListener('click',e=>{if(!e.target.closest('#btnFootMore'))toggleFootMore(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleFootMore(false)});
 function updateWizardSteps(n){
+  const wiz=document.getElementById('wizard');if(wiz)wiz.dataset.step=n;
   const dots=document.querySelectorAll('.wizard-step-dot');
   const connectors=document.querySelectorAll('.wizard-connector');
   dots.forEach((d,i)=>{
     const step=i+1;
     d.classList.remove('active','done','locked');
-    if(step===n)d.classList.add('active');
+    d.removeAttribute('aria-current');
+    if(step===n){d.classList.add('active');d.setAttribute('aria-current','step');}
     else if(step<n)d.classList.add('done');
     else if(step>_wizMaxStep)d.classList.add('locked');
   });
@@ -2038,7 +2060,6 @@ function updateModelRateHint(data){
 // - badge: visibile finché !discovered e tab Premium disponibile.
 const _PREMIUM_HINT_KEY='abm_premium_hint';
 const _PREMIUM_HINT_MAX=3;
-let _premiumCoachTimer=null;
 
 function _premiumHintLoad(){
   try{
@@ -2067,19 +2088,17 @@ function _premiumTabAvailable(){
 }
 function _showPremiumCoach(){
   const coach=document.getElementById('premiumCoach');
-  if(!_coachOnPremiumTab(coach))return false;
-  if(_premiumCoachTimer)clearTimeout(_premiumCoachTimer);
-  _premiumCoachTimer=setTimeout(_dismissPremiumHint,12000);
-  return true;
+  return _coachOnPremiumTab(coach);
 }
-// Apre una bolla (.prem-coach) sopra la tab Premium con la freccia sulla
-// parola "PREMIUM". Condiviso dal coachmark Premium e dal fumetto delle voci
-// campionate: stanno nello stesso punto, ne compare uno alla volta.
+// Apre una bolla (.prem-coach) sotto la tab-bar con la freccia sulla parola
+// "PREMIUM". Condiviso dal coachmark Premium e dal fumetto delle voci
+// campionate: stanno nello stesso punto, ne compare uno alla volta. La bolla e'
+// in flusso (non copre i controlli) e non si chiude da sola: a tempo farebbe
+// risalire il pannello sotto il dito. La chiudono la X, il cambio di tab e il
+// cambio di passo.
 function _coachOnPremiumTab(coach){
   const btn=document.getElementById('tabPremiumBtn');
   if(!coach||!btn)return false;
-  // Allinea la bolla all'inizio del tab Premium.
-  coach.style.left=(btn.offsetLeft)+'px';
   coach.hidden=false;
   // Punta la freccia al centro della parola "PREMIUM" nella tab (fallback: centro tab).
   try{
@@ -2104,7 +2123,6 @@ function _coachOnPremiumTab(coach){
 function _dismissPremiumHint(){
   const coach=document.getElementById('premiumCoach');
   if(coach)coach.hidden=true;
-  if(_premiumCoachTimer){clearTimeout(_premiumCoachTimer);_premiumCoachTimer=null;}
 }
 function _markPremiumDiscovered(){
   const st=_premiumHintLoad();
@@ -2139,7 +2157,6 @@ function maybeShowPremiumHint(){
 // voice_clone.js). Solo se la funzione e' attiva per la lingua del libro, il
 // modello VoxCPM e' fra quelli PREMIUM offerti e il dispositivo non ha ancora
 // voci campionate. Click sul testo = tab Premium, modello VoxCPM, wizard.
-let _vcPromoTimer=null;
 function _vcPromoModelOffered(){
   const vm=document.getElementById('vmPremium');
   return !!vm&&Array.prototype.some.call(vm.options,o=>o.value==='voxcpm'&&!o.disabled);
@@ -2153,14 +2170,11 @@ function _maybeShowVcPromo(){
   _dismissPremiumHint();
   if(!_coachOnPremiumTab(coach))return false;
   if(typeof window.vcPromoShown==='function')window.vcPromoShown();
-  if(_vcPromoTimer)clearTimeout(_vcPromoTimer);
-  _vcPromoTimer=setTimeout(_dismissVcPromo,15000);
   return true;
 }
 function _dismissVcPromo(){
   const coach=document.getElementById('vcPromoCoach');
   if(coach)coach.hidden=true;
-  if(_vcPromoTimer){clearTimeout(_vcPromoTimer);_vcPromoTimer=null;}
 }
 function _vcPromoGo(){
   _dismissVcPromo();
@@ -3432,7 +3446,6 @@ function previewStop(){
 // che l'utente ha gia' aperto la tab (stessa nozione di "discovered" del
 // coachmark sulla tab-bar), cosi' la promozione non diventa rumore.
 const _PREVIEW_PROMO_KEY='abm_preview_promo_day';
-let _previewPromoTimer=null;
 
 function _previewPromoEligible(){
   if(!wizardState||wizardState.audioTab!=='standard')return false;
@@ -3448,14 +3461,11 @@ function _maybeShowPreviewPromo(){
   if(!_previewPromoEligible())return;
   coach.hidden=false;
   try{localStorage.setItem(_PREVIEW_PROMO_KEY,_premiumHintToday());}catch(e){}
-  if(_previewPromoTimer)clearTimeout(_previewPromoTimer);
-  _previewPromoTimer=setTimeout(_dismissPreviewPromo,15000);
 }
 
 function _dismissPreviewPromo(){
   const coach=document.getElementById('previewPremiumCoach');
   if(coach)coach.hidden=true;
-  if(_previewPromoTimer){clearTimeout(_previewPromoTimer);_previewPromoTimer=null;}
 }
 
 function _previewPromoGo(){
@@ -6781,7 +6791,7 @@ function resetAll(){
   const sumAI=document.getElementById('summaryAI');if(sumAI)sumAI.textContent='—';
   const expiryRow=document.getElementById('expiryRow');if(expiryRow)expiryRow.style.display='none';
   applyI18n();
-  window.scrollTo({top:0,behavior:'smooth'});
+  _alignWizard();
 }
 
 // ═══════════════════ WIZARD HELPERS ═══════════════════
@@ -6956,7 +6966,15 @@ function _localizeErrCode(m){
   if(!e)return m;
   return (typeof t==='function'&&t(e[0]))||e[1];
 }
-function showErr(id,m){m=_localizeErrCode(m);document.getElementById(id).innerHTML='<div class="al al-e fi">'+esc(m)+'</div>'}
+// La barra dei pulsanti e' sempre a portata di mano, quindi l'errore puo' nascere
+// fuori schermo: block:'nearest' muove la pagina solo in quel caso, e
+// scroll-padding in style.css lo tiene fuori da sotto le barre fisse.
+function showErr(id,m){
+  m=_localizeErrCode(m);
+  const el=document.getElementById(id);
+  el.innerHTML='<div class="al al-e fi">'+esc(m)+'</div>';
+  if(el.scrollIntoView)el.scrollIntoView({block:'nearest'});
+}
 function _elVisible(el){ if(!el) return false; try{ return el.offsetParent!==null || el.getClientRects().length>0; }catch(_e){ return false } }
 // showPErr scriveva SOLO in #pra, che sta dentro un blocco display:none (residuo
 // del layout pre-wizard): in pratica nessun errore di generazione o di download

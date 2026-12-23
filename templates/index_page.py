@@ -186,20 +186,14 @@ def build_html_template(
     version_badge = ""
     if version:
         version_badge = (
-            '<div id="appVersion" style="position:fixed;bottom:8px;left:12px;'
-            'font-size:11px;color:var(--txm,#9e9890);'
-            'font-family:monospace;z-index:1;pointer-events:none;'
-            f'user-select:none">v{version}</div>'
+            f'<div id="appVersion" class="app-badge">v{version}</div>'
         )
 
     # ── 5. Inject updated date badge (bottom-right) ──
     updated_badge = ""
     if updated_date:
         updated_badge = (
-            '<div id="appUpdated" style="position:fixed;bottom:8px;right:12px;'
-            'font-size:11px;color:var(--txm,#9e9890);'
-            'font-family:monospace;z-index:1;pointer-events:none;'
-            f'user-select:none">Updated: {updated_date}</div>'
+            f'<div id="appUpdated" class="app-badge">Updated: {updated_date}</div>'
         )
 
     # ── 5b. Server-side prefill of i18n placeholders for SEO-critical text ──

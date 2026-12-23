@@ -33,7 +33,8 @@ def test_show_perr_e_show_err_localizzano_il_codice():
     # Guardia typeof: test_app_js_progress_resilience esegue showPErr isolata.
     assert ("function showPErr(m){\n  if(typeof _localizeErrCode==='function')"
             "m=_localizeErrCode(m);") in APP.replace("\r\n", "\n")
-    assert "function showErr(id,m){m=_localizeErrCode(m);" in APP
+    assert ("function showErr(id,m){\n  m=_localizeErrCode(m);"
+            in APP.replace("\r\n", "\n"))
 
 
 def test_ordine_paypal_gestisce_il_codice():

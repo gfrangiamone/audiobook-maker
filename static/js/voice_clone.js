@@ -343,12 +343,11 @@
   }
   window.vcSyncButton = vcSyncButton;
 
-  /* Fumetto sopra il microfono: al massimo una volta al giorno, appena il
+  /* Fumetto sotto il microfono: al massimo una volta al giorno, appena il
      bottone compare sulla scheda PREMIUM. Stesse cautele del fumetto sulla
      tab: niente se l'elenco voci non e' arrivato o se il dispositivo ha gia'
      le sue voci; niente in contemporanea con l'altro fumetto. */
   var VC_MIC_TIP_KEY = 'abm_vc_mic_tip';
-  var _micTipTimer = null;
 
   function vcMaybeShowMicTip() {
     var tip = $('vcMicTip');
@@ -362,13 +361,10 @@
     if (!vcMicTipDue(last, today)) return;
     try { localStorage.setItem(VC_MIC_TIP_KEY, today); } catch (e) {}
     tip.hidden = false;
-    if (_micTipTimer) clearTimeout(_micTipTimer);
-    _micTipTimer = setTimeout(vcDismissMicTip, 15000);
   }
 
   function vcDismissMicTip() {
     var tip = $('vcMicTip'); if (tip) tip.hidden = true;
-    if (_micTipTimer) { clearTimeout(_micTipTimer); _micTipTimer = null; }
   }
   window.vcDismissMicTip = vcDismissMicTip;
 

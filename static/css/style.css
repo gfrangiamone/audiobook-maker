@@ -268,7 +268,7 @@ select:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-color
 .ct .col-sel{width:36px;text-align:center!important;padding-left:6px;padding-right:2px}
 .ct .col-sel input[type=checkbox]{width:16px;height:16px;accent-color:var(--ac);cursor:pointer;vertical-align:middle}
 .ct tbody tr.unchecked td:not(.col-sel){opacity:.4;text-decoration:line-through;text-decoration-color:var(--txm)}
-.sel-bar{display:none;align-items:center;gap:12px;margin-top:14px;padding:8px 12px;background:var(--srf2);border-radius:var(--rs);font-size:.82rem;flex-wrap:nowrap}
+.sel-bar{display:none;align-items:center;gap:12px;margin-top:14px;padding:8px 12px;background:var(--srf2);border-radius:var(--rs);font-size:.82rem;flex-wrap:wrap}
 .sel-bar.vis{display:flex}
 .sel-bar .sel-info{color:var(--txd);margin-right:auto}
 .sel-bar .sel-info b{color:var(--ac)}
@@ -516,30 +516,10 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
   .col-sel input[type=checkbox]{width:26px;height:26px}
 }
 
-/* Step 3 - keep generation button visible on mobile */
-@media(max-width:600px){
-  #s3 .step-body{padding-bottom:100px}
-  #s3err{margin-top:12px}
-  /* Keep AI opt label + toggle and button row on single line */
-  #fgOptimizeWrap > div:first-child{gap:4px}
-  #fgOptimizeWrap > div:first-child label{font-size:.72rem}
-  #fgOptimizeWrap .tg button{font-size:.72rem;padding:6px 8px}
-  #btnOptimize, #btnG{font-size:.75rem;padding:10px 4px}
-  .btn-row{flex-direction:column!important}
-  .btn-row > button, .btn-row > div{flex:1 1 auto!important}
-}
-
+@media(max-width:600px){#s3err{margin-top:12px}}
 @media(max-width:400px){
-  #btnOptimize, #btnG{font-size:.7rem;padding:8px 3px}
   #btnAbmInfo{width:26px;height:26px;min-width:26px;font-size:.75rem}
-  #fgOptimizeWrap > div:first-child label{font-size:.68rem}
-  #fgOptimizeWrap .tg button{font-size:.68rem;padding:5px 6px}
-}
-
-/* Ensure generation panel stays visible after button press */
-@media(max-width:600px){
-  .step{scroll-margin-top:16px}
-  #s3{scroll-margin-top:80px}
+  #btnTranslate .btn-icon{display:none}
 }
 
 /* Mobile improvements for voice chip and text wrapping */
@@ -585,8 +565,19 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 #cookieBanner button.cb-accept:hover{background:var(--ach);border-color:var(--ach)}
 @media(max-width:600px){#cookieBanner{left:8px;right:8px;bottom:8px;padding:14px 14px}#cookieBanner .cb-actions{justify-content:stretch}#cookieBanner button{flex:1;min-width:96px}}
 
+/* ═══ WIZARD: cio' che si usa a ogni passo non si sposta ═══
+   Indicatore dei passi fisso in alto, barra dei pulsanti fissa in basso:
+   «Prosegui» sta sempre nello stesso punto. L'altezza minima dei passi 2-4
+   riempie lo schermo, cosi' la barra non risale nei pannelli corti; il tetto
+   evita il vuoto sui monitor alti. z-index sotto quello di .hdr (10), che
+   contiene i menu a tendina. */
+html{scroll-padding:76px 0 92px}
+.wizard{--card-x:44px;--card-y:40px}
+.wizard:is([data-step="2"],[data-step="3"],[data-step="4"]) .main-card{min-height:min(calc(100vh - 92px),860px);min-height:min(calc(100dvh - 92px),860px)}
+@media(max-height:480px){.wizard .wizard-steps,.wizard .panel-footer{position:static}}
+
 /* ═══ WIZARD STEPS INDICATOR ═══ */
-.wizard-steps{display:flex;gap:0;align-items:center;justify-content:center;width:100%;max-width:760px;margin:0 auto;padding:8px 24px 0;position:relative;z-index:2}
+.wizard-steps{display:flex;gap:0;align-items:center;justify-content:center;width:100%;max-width:760px;margin:0 auto;padding:8px 24px 10px;position:sticky;top:0;z-index:6;background:var(--bg)}
 .wizard-step-dot{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:default}
 .wizard-step-dot .circle{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.76rem;font-weight:650;background:var(--srf);color:var(--txm);border:2px solid var(--brd);transition:all .2s}
 .wizard-step-dot .label{font-size:.70rem;color:var(--txm);font-weight:550;white-space:nowrap;text-align:center;transition:color .2s}
@@ -600,15 +591,16 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 .wizard-connector.done{background:var(--ok)}
 
 /* ═══ MAIN CARD ═══ */
-.main-card{width:100%;max-width:760px;margin:10px auto 28px;background:var(--srf);border-radius:var(--r);box-shadow:var(--shadow);padding:40px 44px;min-height:380px;transition:all .3s;border:1px solid var(--brd)}
+.main-card{display:flex;flex-direction:column;width:100%;max-width:760px;margin:0 auto 28px;background:var(--srf);border-radius:var(--r);box-shadow:var(--shadow);padding:var(--card-y) var(--card-x);min-height:380px;border:1px solid var(--brd)}
 .main-card.locked .ai-opt-card,.main-card.locked .summary-box,.main-card.locked .panel-footer{pointer-events:none;opacity:.55}
 .main-card.locked .progress-area{pointer-events:auto;opacity:1}
 .main-card.locked .generation-active-notice{display:flex}
 
 /* ═══ PANELS ═══ */
 .panel{display:none}
-.panel.active{display:block;animation:fadeSlideIn .3s ease}
-@keyframes fadeSlideIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.panel.active{display:flex;flex-direction:column;flex:1;animation:fadeIn .2s ease}
+.panel :is(h2,h3):focus{outline:none}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .panel h2{font-family:'DM Serif Display','Noto Serif SC','STSong','SimSun',serif;font-size:1.25rem;font-weight:400;margin-bottom:4px;letter-spacing:-.01em;color:var(--tx)}
 .panel>.subtitle,.panel-head-main>.subtitle{color:var(--txd);font-size:.84rem;margin-bottom:28px;line-height:1.4}
 /* Intestazione di pannello a due colonne: titolo+sottotitolo a sinistra, blocco
@@ -697,7 +689,7 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 .preview-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .preview-header .preview-label{font-size:.85rem;font-weight:600;color:var(--txd);white-space:nowrap}
 .preview-audio-wrap{display:none;margin-top:14px}
-.preview-audio-wrap.visible{display:block;animation:fadeSlideIn .3s ease}
+.preview-audio-wrap.visible{display:block;animation:fadeIn .2s ease}
 .preview-audio-wrap audio{width:100%;height:36px}
 /* Audio anteprima: nascondi lo slider del volume, mantieni solo l'icona mute/unmute.
    Pseudo-elementi WebKit/Chromium (Firefox usa shadow DOM chiuso e ignora la regola). */
@@ -798,13 +790,18 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 #panel5Err:not(:empty){margin-top:12px;text-align:left}
 
 /* ═══ PANEL FOOTER ═══ */
-.panel-footer{display:flex;justify-content:space-between;align-items:center;margin-top:34px;padding-top:22px;border-top:1px solid var(--brd);gap:14px}
+.panel-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;position:sticky;bottom:0;z-index:5;
+              margin:auto calc(-1*var(--card-x)) calc(-1*var(--card-y));padding:8px var(--card-x);min-height:84px;
+              background:var(--srf);border-top:1px solid var(--brd);border-radius:0 0 var(--r) var(--r)}
+:is(#p2info,#trErr,#s3err):not(:empty){margin-bottom:20px}
+.foot-more-btn{display:none}
 .panel-footer .left{display:flex;gap:10px;align-items:center;flex:1;min-width:0}
 .panel-footer .right{display:flex;gap:10px;align-items:center;flex-shrink:0}
 .panel-footer .left > .btn{flex:1}
 .panel-footer .left > .export-group{flex:1}
 .panel-footer .btn-g{margin-top:0;border:1px solid var(--brd)}
 .panel-footer .btn-p{border:1px solid transparent}
+.panel-footer .btn-ghost{padding:6px 10px;font-size:.84rem;line-height:1.25}
 
 /* ═══ COMPLETION RESULT ═══ */
 .completion-result{text-align:center;padding:20px 0}
@@ -822,6 +819,14 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 .completion-result .actions-row .btn{width:100%;max-width:360px;justify-content:center;padding:15px 28px;font-size:1rem;font-weight:600;margin-top:0!important}
 .completion-result .expiry{color:var(--txm);font-size:.78rem;margin-top:18px;display:flex;align-items:center;gap:6px;justify-content:center}
 .completion-result .expiry .dot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+
+/* ═══ VERSIONE E DATA (index_page.py) ═══ */
+.app-badge{font:11px monospace;color:var(--txm);text-align:center;padding-bottom:6px;user-select:none}
+@media(min-width:1100px){
+  .app-badge{position:fixed;bottom:8px;z-index:1;padding:0;pointer-events:none}
+  #appVersion{left:12px}
+  #appUpdated{right:12px}
+}
 
 /* ═══ RESOURCES SECTION ═══ */
 .resources-section{width:100%;max-width:760px;margin:0 auto 40px}
@@ -844,15 +849,28 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 
 /* ═══ WIZARD RESPONSIVE ═══ */
 @media(max-width:640px){
-  .main-card{padding:24px 18px;margin:8px auto}
+  .wizard{--card-x:18px;--card-y:24px}
+  .main-card{margin:0 auto 8px}
   .wizard-step-dot .label{display:none}
-  .wizard-steps{gap:4px;padding:6px 12px 0}
+  .wizard-steps{gap:4px;padding:6px 12px 8px}
   .wizard-connector{width:20px}
-  .form-row{flex-direction:column;gap:14px}
+  /* nowrap: in colonna con wrap la riga si allarga al testo piu' lungo ed esce dallo schermo. */
+  .form-row{flex-direction:column;flex-wrap:nowrap;gap:14px}
   .panel-head{gap:14px}
   .panel-head>.book-lang-row{flex:1 1 100%;justify-content:flex-start}
-  .panel-footer{flex-direction:column-reverse;gap:14px;align-items:stretch}
-  .panel-footer .left,.panel-footer .right{flex:auto;justify-content:center;flex-wrap:wrap}
+  /* Una riga sola: «Indietro» diventa un'icona (il testo resta per gli screen
+     reader), il pulsante principale prende il resto, le azioni secondarie del
+     passo 2 stanno nel menu «Altro». */
+  .panel-footer{gap:8px;min-height:68px}
+  .panel-footer .btn{width:auto;min-height:48px;padding:10px 14px;margin:0;white-space:nowrap}
+  .panel-footer .left{flex:0 0 auto}
+  .panel-footer .right{flex:1;min-width:0;gap:8px}
+  .panel-footer .right .btn-p{flex:1}
+  .panel-footer .left>.btn-g>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .foot-more-btn{display:inline-flex;font-size:1.3rem;line-height:1}
+  .panel-footer .foot-more{display:none;position:absolute;left:var(--card-x);bottom:calc(100% + 6px);flex-direction:column;align-items:stretch;
+                           min-width:230px;padding:8px;background:var(--srf);border:1px solid var(--brd);border-radius:var(--rs);box-shadow:var(--shadow)}
+  .panel-footer .foot-more.open{display:flex}
   .book-info-bar{gap:14px}
   .book-info-bar .cover{width:60px;height:84px}
   .book-info-bar .meta h3{font-size:.92rem}
@@ -1143,15 +1161,17 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
   70%  { box-shadow:0 0 0 7px rgba(212,168,58,0); }
   100% { box-shadow:0 0 0 0 rgba(212,168,58,0); }
 }
-.prem-coach { position:absolute; bottom:calc(100% + 10px); z-index:50; max-width:280px;
+/* In flusso, sotto l'elemento che indicano: come bolle assolute coprivano la
+   lingua del libro e la scelta del modello. */
+.prem-coach { position:relative; margin:0 0 14px;
               background:var(--srf,#1d1b17); color:var(--tx,#ece7dd);
               border:1px solid #b8862e; border-radius:10px;
               padding:10px 30px 10px 12px; font-size:13px; font-weight:600;
-              line-height:1.35; box-shadow:0 6px 22px rgba(0,0,0,.35);
-              animation:premCoachIn .22s ease; }
-.prem-coach::before { content:""; position:absolute; bottom:-7px; left:var(--arrow-left,24px);
+              line-height:1.35;
+              animation:fadeIn .2s ease; }
+.prem-coach::before { content:""; position:absolute; top:-7px; left:var(--arrow-left,24px);
                       width:12px; height:12px; background:inherit;
-                      border-right:1px solid #b8862e; border-bottom:1px solid #b8862e;
+                      border-left:1px solid #b8862e; border-top:1px solid #b8862e;
                       transform:rotate(45deg); }
 .prem-coach-x { position:absolute; top:4px; right:6px; background:none; border:0;
                 color:var(--txm,#9e9890); font-size:18px; line-height:1;
@@ -1161,24 +1181,13 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 .vc-promo-cta { display:block; margin-top:6px; color:#d4a83a; text-decoration:underline; }
 .vc-promo-go:hover .vc-promo-cta, .vc-promo-go:focus-visible .vc-promo-cta { color:#e8c065; }
 .prem-coach[hidden] { display:none; }
-@keyframes premCoachIn { from { opacity:0; transform:translateY(4px); }
-                         to   { opacity:1; transform:none; } }
-@media (max-width:720px) {
-  .prem-coach { left:0 !important; right:0; max-width:none; }
-  .prem-coach::before { left:auto; right:60px; }
-}
 /* Fumetto PREMIUM sopra il player dell'anteprima: stessa veste del coachmark
-   sulla tab, ma in flusso e non assoluto - sta dentro #previewAudioWrap,
-   spinge il player in basso invece di coprirlo e punta la freccia ai comandi
-   di riproduzione. Il media query sopra riallinea a destra la freccia delle
-   bolle ancorate alla tab-bar: qui va tenuta a sinistra. */
-.prem-coach.preview-coach { position:relative; bottom:auto; left:0; right:auto;
-                            max-width:none; margin:0 0 14px; --arrow-left:26px; }
+   sulla tab, ma sta sopra cio' che indica (i comandi di riproduzione dentro
+   #previewAudioWrap): la freccia punta in basso. */
+.prem-coach.preview-coach { --arrow-left:26px; }
+.prem-coach.preview-coach::before { top:auto; bottom:-7px; transform:rotate(225deg); }
 .preview-coach .vc-promo-go { display:flex; align-items:flex-start; gap:8px; }
 .preview-coach-ico { flex:0 0 auto; color:#d4a83a; font-size:14px; line-height:1.35; }
-@media (max-width:720px) {
-  .prem-coach.preview-coach::before { left:var(--arrow-left,26px); right:auto; }
-}
 .cost-preview-box { background:var(--bgm,#f5f1e8); border-radius:8px; padding:12px 14px; margin:12px 0; }
 .cost-preview-box .cost-label { font-size:12px; color:var(--txm,#9e9890); text-transform:uppercase; }
 .cost-preview-box .cost-value { font-size:22px; font-weight:600; color:var(--accent,#a07d3a); }
@@ -1305,15 +1314,11 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 /* Combo delle voci PREMIUM + bottone microfono: la combo resta elastica
    (min-width:0, altrimenti il select non si stringe), il bottone e' quadrato e
    alto quanto lei (align-items:stretch). */
-.vc-voice-row{display:flex;align-items:stretch;gap:8px;position:relative}
-/* Fumetto sopra il microfono: ancorato a destra, freccia al centro del bottone (44px). */
-.prem-coach.vc-mic-tip{right:0;left:auto}
+.vc-voice-row{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
+/* Fumetto sotto il microfono: riga a se', freccia al centro del bottone (44px). */
+.prem-coach.vc-mic-tip{order:1;flex:1 1 100%;margin:2px 0 0}
 .prem-coach.vc-mic-tip::before{left:auto;right:16px}
-@media (max-width:720px){
-  .prem-coach.vc-mic-tip{left:0 !important;right:0}
-  .prem-coach.vc-mic-tip::before{left:auto;right:16px}
-}
-.vc-voice-row select{flex:1 1 auto;min-width:0}
+.vc-voice-row select{flex:1 1 0;min-width:0}
 .vc-mic-btn{flex:0 0 auto;width:44px;display:inline-flex;align-items:center;justify-content:center;
             padding:0;background:var(--srf2);border:1px solid var(--brd);border-radius:var(--rs);
             color:var(--ac);cursor:pointer;transition:border-color .2s,color .2s,background .2s}
