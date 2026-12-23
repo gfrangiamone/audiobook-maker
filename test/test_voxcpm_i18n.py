@@ -12,9 +12,11 @@ la copertura si verifica esplicitamente, non si assume.
 import re
 from pathlib import Path
 
+from test.spa_js import spa_js
+
 ROOT = Path(__file__).resolve().parents[1]
 I18N = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-JS = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+JS = spa_js()
 
 LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")

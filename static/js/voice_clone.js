@@ -2,7 +2,7 @@
    bottone «Campiona la tua voce», modal a cinque pannelli, registratore,
    pagamento, avanzamento, ripresa e gestione «Le tue voci».
    La parte pura (VcCore) non tocca il DOM ed e' testata con node:test;
-   il ramo DOM parte solo nel browser. Caricato prima di app.js: app.js
+   il ramo DOM parte solo nel browser. Caricato prima di app/*.js, che
    chiama vcSyncButton() dopo ogni cambio di modello/lingua/tab. */
 (function () {
   'use strict';
@@ -275,7 +275,7 @@
   }
   window.vcRefreshMine = vcRefreshMine;
 
-  /* Fumetto «Campiona la tua voce» (lo disegna app.js sopra la tab Premium):
+  /* Fumetto «Campiona la tua voce» (lo disegna app/premium.js sopra la tab Premium):
      qui solo le condizioni e la memoria dell'ultima apparizione. Niente
      fumetto se l'elenco delle voci non e' arrivato: meglio tacere che
      proporre la clonazione a chi ha gia' le sue voci. */
@@ -1456,7 +1456,7 @@
       try {
         if (typeof maybeShowPremiumHint === 'function' && _wizStep === 3 && wizMode === 'audio') maybeShowPremiumHint();
       } catch (e) {}
-      /* La ripresa da ?vc=<id> richiede che app.js abbia gia' popolato la
+      /* La ripresa da ?vc=<id> richiede che app/*.js abbia gia' popolato la
          pagina (combo voci, bookLangState): rimandata al prossimo giro di
          event loop. Se l'id non compare piu' in `mine` (campione scaduto o
          eliminato nel frattempo) si apre comunque il pannello «Le tue voci»

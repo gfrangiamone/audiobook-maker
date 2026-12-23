@@ -315,7 +315,7 @@ def batch_voice_for(voice):
     """La stessa voce di una voce VoxCPM fast nel modello «ABM TTS (batch)»,
     col prefisso del motore che lo serve; None se il batch non e' acceso, se
     la voce non e' una voce fast o se il batch non la legge (voce campionata
-    con Pocket). Ricalca `_sameCatalogVoice` di app.js: la stima del Fast vi
+    con Pocket). Ricalca `_sameCatalogVoice` di js/app/premium.js: la stima del Fast vi
     prezza il passaggio al batch che la card propone."""
     if not is_voxcpm_voice(voice) or is_voxcpm_batch_voice(voice):
         return None

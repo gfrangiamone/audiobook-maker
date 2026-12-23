@@ -3,11 +3,12 @@ anche dal wizard (/api/optimize con auto_generate): prima andavano persi e il
 libro usciva con l'accento di default della lingua."""
 import inspect
 import re
-from pathlib import Path
 
 import audiobook_app
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 
 
 def test_stash_normalizza_e_scrive_nel_job():

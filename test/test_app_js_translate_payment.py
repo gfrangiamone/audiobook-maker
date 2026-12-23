@@ -1,6 +1,6 @@
-from pathlib import Path
+from test.spa_js import spa_js
 
-APP = (Path(__file__).resolve().parents[1] / "static" / "js" / "app.js").read_text(encoding="utf-8")
+APP = spa_js()
 
 
 def test_start_translation_opens_param_modal():

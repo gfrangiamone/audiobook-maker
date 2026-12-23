@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+from test.spa_js import spa_js
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -38,7 +40,7 @@ def test_appjs_has_model_population():
     piu' solo l'inglese), applyBookLanguage() riversa la lista in #vmPremium.
     updModelsPremium(), che duplicava la regola con un default diverso, e'
     stata cancellata: se torna, questo test lo dice."""
-    js = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+    js = spa_js()
     cascata = (ROOT / "static/js/audio_cascade.js").read_text(encoding="utf-8")
     assert "updModelsPremium" not in js, "risorto il popolatore morto"
     modelli = _estrai_funzione(cascata, "modelliPer")
@@ -53,7 +55,7 @@ def test_appjs_has_model_population():
 def test_appjs_accenti_simba_dalle_voci():
     """Gli accenti Simba si ricavano dai locali delle voci della lingua del
     libro, con lo stesso popolatore di VoxCPM: niente tabella fissa."""
-    js = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+    js = spa_js()
     assert "_SPEECHIFY_ACCENTS" not in js
     assert "_fillPremiumAccents(_speechifyVoicesForLang()" in _estrai_funzione(js, "_populateSpeechifyAccents")
     assert "_fillPremiumAccents(_voxcpmVoicesForLang()" in _estrai_funzione(js, "_populateVoxcpmAccents")
@@ -76,7 +78,7 @@ def test_tratti_simba_tradotti_in_tutte_le_lingue_e_mostrati():
                     if r.startswith("Object.assign(L.%s,{trait_" % lang))
         mancanti = [t for t in tratti if "trait_%s:" % t.replace("-", "_") not in riga]
         assert not mancanti, (lang, mancanti)
-    app = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+    app = spa_js()
     ramo = _estrai_funzione(app, "updVoicesPremium")
     ramo = ramo[ramo.index("_isSpeechifyModelSelected()"):]
     assert "_speechifyTraitsLabel(v)" in ramo
@@ -87,7 +89,7 @@ def test_tratti_simba_tradotti_in_tutte_le_lingue_e_mostrati():
 
 
 def test_appjs_toggle_and_payload_senza_emozione():
-    js = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+    js = spa_js()
     assert "_onPremiumModelChanged" in js
     assert "speechifyEmotion" not in js
     assert "speechify_emotion" not in js

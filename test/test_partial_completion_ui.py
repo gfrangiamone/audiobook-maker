@@ -14,8 +14,9 @@ completamento su entrambi i lati.
 """
 import time
 import json
-import os
 import pytest
+
+from test.spa_js import spa_js
 
 
 def test_sse_partial_is_terminal_with_completion_payload(monkeypatch):
@@ -66,13 +67,7 @@ def test_sse_partial_is_terminal_with_completion_payload(monkeypatch):
 
 def test_frontend_completion_handler_accepts_partial():
     """Il completion handler in app.js deve attivarsi anche per status 'partial'."""
-    path = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "..", "static", "js", "app.js",
-    )
-    path = os.path.abspath(path)
-    with open(path, "r", encoding="utf-8") as f:
-        content = f.read()
+    content = spa_js()
     # La guardia del blocco di completamento deve includere 'partial'.
     assert "d.status==='partial'" in content, \
         "app.js: il completion handler non gestisce status 'partial'"

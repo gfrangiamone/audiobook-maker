@@ -18,6 +18,8 @@ import voice_clone as vc
 import voice_utils as vu
 import voxcpm_catalog
 
+from test.spa_js import spa_js
+
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "voxcpm_catalog")
 SR = fish_tts.SAMPLE_RATE
 TOK = "a" * 32
@@ -295,7 +297,7 @@ def test_metadati_e_audit_senza_token(tmp_path, monkeypatch):
 
 
 def test_frontend_anteprima_senza_token_nell_url():
-    js = open("static/js/app.js", encoding="utf-8").read()
+    js = spa_js()
     i = js.index("function _buildPreviewUrl(")
     corpo = js[i:js.index("\n}\n", i)]
     assert "encodeURIComponent(voiceForUrl(voice))" in corpo
@@ -329,7 +331,7 @@ def test_frontend_area_personale_resta_su_voxcpm():
 
 
 def test_frontend_fast_rilegge_le_voci_in_attesa_delle_clip():
-    js = open("static/js/app.js", encoding="utf-8").read()
+    js = spa_js()
     i = js.index("function _handleVcGenerateError(")
     assert "code!=='voice_not_ready'" in js[i:js.index("\n}\n", i)]
     i = js.index("function _refreshMineIfFastPending(")

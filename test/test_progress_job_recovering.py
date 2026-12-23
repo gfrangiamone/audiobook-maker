@@ -10,7 +10,6 @@ primo 404 la pagina diceva che il job non c'era piu'.
 import json
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -18,7 +17,9 @@ import audiobook_app
 import pending_jobs
 import recovery
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 
 
 @pytest.fixture

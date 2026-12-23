@@ -21,6 +21,8 @@ import pytest
 
 import payment
 
+from test.spa_js import spa_js
+
 
 class _FakeResponse:
     def __init__(self, status_code, payload=None, text="", headers=None):
@@ -93,7 +95,7 @@ def test_capture_ok_returns_payload(monkeypatch):
 
 
 def test_frontend_restarts_checkout_on_instrument_declined():
-    js = Path("static/js/app.js").read_text(encoding="utf-8")
+    js = spa_js()
     assert "onApprove:async function(data,actions)" in js
     assert "INSTRUMENT_DECLINED" in js
     assert "actions.restart()" in js

@@ -17,7 +17,9 @@ titolo e descrizione quando dopo una traduzione si genera l'audio (adopt).
 import re
 from pathlib import Path
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
 
 

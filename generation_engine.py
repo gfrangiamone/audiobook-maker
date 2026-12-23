@@ -3323,7 +3323,7 @@ def _refund_job_payment(job_id, job, reason="error"):
 # Stessa regola dei M4B_MSG_* di audio_utils.py: qui siamo nel processo di
 # generazione, che non sa in che lingua sta guardando chi legge. I messaggi
 # escono in inglese canonico e il client li traduce (mappa `SERVER_MSG_KEYS` in
-# static/js/app.js, chiavi `opt_*` in templates/_fragments/i18n_data.js).
+# static/js/app/core.js, chiavi `opt_*` in templates/_fragments/i18n_data.js).
 #
 # OPT_MSG_CHAPTER e' l'eccezione: porta dentro numeri e titolo, quindi non e'
 # una stringa fissa da mappare. Il client la riconosce con `OPT_CHAPTER_RE` e

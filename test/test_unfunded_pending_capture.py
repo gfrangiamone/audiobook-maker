@@ -21,6 +21,8 @@ import pytest
 
 import payment
 
+from test.spa_js import spa_js
+
 
 @pytest.fixture
 def isolated_store(monkeypatch, tmp_path):
@@ -243,7 +245,7 @@ def test_unfunded_i18n_key_in_all_languages():
 
 def test_frontend_shows_dedicated_unfunded_message():
     from pathlib import Path
-    js = Path("static/js/app.js").read_text(encoding="utf-8")
+    js = spa_js()
     assert "d.paypal_issue==='UNFUNDED_PENDING'" in js
     assert "pay_paypal_unfunded" in js
     # il ramo dedicato precede quello generico del rifiuto emittente

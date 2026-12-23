@@ -13,9 +13,11 @@ errore che questo progetto ha gia' fatto una volta, quindi vale un test.
 from pathlib import Path
 import re
 
+from test.spa_js import spa_js
+
 ROOT = Path(__file__).resolve().parent.parent
 CSS = (ROOT / "static" / "css" / "style.css").read_text(encoding="utf-8")
-APP_JS = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+APP_JS = spa_js()
 
 
 def test_il_js_nasconde_il_tab_premium_con_l_attributo_hidden():

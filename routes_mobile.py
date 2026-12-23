@@ -210,7 +210,7 @@ def api_my_jobs():
             # Il job e' ancora in memoria: e' l'unica condizione che permette
             # allo stream SSE di seguirlo. Le voci ricostruite piu' sotto dai
             # soli download token non hanno questo flag, e la SPA non prova a
-            # riagganciarle dopo un refresh (vedi _restoreActiveJob in app.js).
+            # riagganciarle dopo un refresh (vedi _restoreActiveJob in static/js/app/job_control.js).
             "live": True,
             # Stato che il reload della pagina azzera e solo il server conosce:
             # senza, il pannello finale ricostruito dopo un F5 offrirebbe i

@@ -11,7 +11,9 @@ pubblicitario: se cadono, va rimesso il test, non tolto.
 import re
 from pathlib import Path
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
 I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 CSS = Path("static/css/style.css").read_text(encoding="utf-8")
@@ -76,8 +78,7 @@ def test_click_porta_sulla_tab_premium():
 
 
 def test_la_bolla_non_sopravvive_al_cambio_di_contesto():
-    for name in ("previewStop", "_resetPreviewState", "_onPreviewParamsChanged",
-                 "switchAudioTab"):
+    for name in ("previewStop", "_onPreviewParamsChanged", "switchAudioTab"):
         assert "_dismissPreviewPromo()" in _extract_fn(name), name
 
 

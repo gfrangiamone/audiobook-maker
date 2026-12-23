@@ -16,6 +16,8 @@ import generation_engine as ge
 import premium_chunk
 from gemini_transport import TransportError
 
+from test.spa_js import spa_js
+
 VOICE = "fish:s3pro:it-IT/Alessia"
 SR = fish_tts.SAMPLE_RATE
 CHAIN = "s3-pro-free,s3-pro,drama3"
@@ -414,7 +416,7 @@ def test_preview_timeout_is_unavailable_and_bad_audio_is_not():
 
 
 def test_client_shows_the_two_messages_in_every_language():
-    js = pathlib.Path("static/js/app.js").read_text(encoding="utf-8")
+    js = spa_js()
     assert "data.can_generate?'preview_unavailable_can_generate':'preview_unavailable'" in js
     i18n = pathlib.Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
     assert i18n.count(",preview_unavailable:\"") == i18n.count(",preview_unavailable_can_generate:\"") == 7

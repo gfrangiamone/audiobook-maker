@@ -9,6 +9,8 @@ import os
 
 import audiobook_app
 
+from test.spa_js import spa_js
+
 
 def _done_job(**over):
     job = {
@@ -78,7 +80,7 @@ def test_frontend_renders_gen_details():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     html = open(os.path.join(root, "templates", "_fragments", "html_head.html"),
                 encoding="utf-8").read()
-    js = open(os.path.join(root, "static", "js", "app.js"), encoding="utf-8").read()
+    js = spa_js()
     assert 'id="genDetails"' in html
     assert "gen_details_html" in js
     # Il titolo del libro viene inserito escaped lato client

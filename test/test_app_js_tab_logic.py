@@ -1,7 +1,8 @@
 import re
-from pathlib import Path
 
-APP_JS = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP_JS = spa_js()
 
 
 def _estrai_funzione(src, nome):
@@ -92,12 +93,12 @@ def test_startCombinedGeneration_estimate_usa_lo_stato_lingua():
 # ── Issue 3: switchAudioTab re-valuta l'anteprima al cambio tab ──
 # Il reset/invalidazione anteprima è ora centralizzato in _onPreviewParamsChanged()
 # (basato su firma): se la combinazione voce/parametri non è già nota, nasconde il
-# player e forza la rigenerazione (cfr. commento app.js "Sostituisce _resetPreviewState()").
+# player e forza la rigenerazione.
 def test_switchAudioTab_resets_preview_on_change():
     m = re.search(r"function switchAudioTab\(tab\)\{(.+?)^}", APP_JS, re.DOTALL | re.MULTILINE)
     assert m, "switchAudioTab function not found"
     body = m.group(1)
-    assert "_onPreviewParamsChanged" in body or "_resetPreviewState" in body or "previewStop" in body, \
+    assert "_onPreviewParamsChanged" in body or "previewStop" in body, \
         "preview re-evaluation/reset call missing in switchAudioTab"
 
 
@@ -107,7 +108,7 @@ def test_updVoicesPremium_attaches_onchange_reset():
     assert m, "updVoicesPremium function not found"
     body = m.group(1)
     assert "onchange" in body, "onchange handler missing in updVoicesPremium"
-    assert "_onPreviewParamsChanged" in body or "_resetPreviewState" in body or "previewStop" in body, \
+    assert "_onPreviewParamsChanged" in body or "previewStop" in body, \
         "preview re-evaluation/reset missing in updVoicesPremium onchange"
 
 

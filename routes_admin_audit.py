@@ -1739,7 +1739,7 @@ def admin_api_gemini_recalc_params():
         return "parametri OK"
 
     def _rate_label(step):
-        # Mappa step -> etichetta UI (cfr. SPEED_KEYS in app.js)
+        # Mappa step -> etichetta UI (cfr. SPEED_KEYS in static/js/app/estimate.js)
         return {-3: "vs", -2: "s", -1: "ss", 0: "n", 1: "sf", 2: "f", 3: "vf"}.get(int(step), str(step))
 
     # DELTA% = sum(delta_eur) / sum(listino dovuto sui secondi reali): coerente

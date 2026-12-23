@@ -11,6 +11,8 @@ import re
 
 import pytest
 
+from test.spa_js import spa_js
+
 fitz = pytest.importorskip("fitz")
 
 from pdf_to_tts import parse_pdf
@@ -45,7 +47,7 @@ def test_analyze_maps_the_code(tmp_path):
 
 
 def test_frontend_localises_the_code():
-    js = pathlib.Path("static/js/app.js").read_text(encoding="utf-8")
+    js = spa_js()
     assert "d.error==='pdf_no_text'" in js
     assert "t('err_pdf_no_text')" in js
 

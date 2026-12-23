@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_files, spa_js
+
+APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
 I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
@@ -138,7 +140,7 @@ def test_i18n_no_provider_names_in_account_strings():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
 def test_js_syntax():
-    for f in ("static/js/app.js", "templates/_fragments/i18n_data.js"):
+    for f in (*spa_files(), "templates/_fragments/i18n_data.js"):
         subprocess.run(["node", "--check", f], check=True)
 
 

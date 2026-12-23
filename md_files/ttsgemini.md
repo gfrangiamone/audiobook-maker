@@ -113,7 +113,7 @@ Definiti in `GEMINI_MODELS` (`gemini_tts.py:164`). Ogni entry contiene id API (A
 
 Lingue esposte (24 ISO 639-1): le **23 ufficiali** Google AI per Gemini TTS al netto del doppione `en-US`/`en-IN` (`it, en, fr, es, de, pt, nl, pl, ro, tr, ru, uk, ja, ko, hi, ar, bn, mr, ta, te, th, id, vi`; locale di default in `_LANG_LOCALE`, `gemini_tts.py:422`) **+ `zh` legacy** (non ufficialmente supportato da Google ma funzionante empiricamente, mantenuto per retrocompatibilità).
 
-Filtro UI: il dropdown `#vlPremium` del tab Premium (`static/js/app.js`, funzione `syncLanguageOptions()`) **elenca solo le lingue per cui esiste almeno una voce Premium** (id `gemini:`). Le lingue Edge non coperte da Gemini restano disponibili nel tab Standard ma non compaiono nel Premium dropdown — evita la pessima UX dell'elenco voci vuoto al cambio lingua.
+Filtro UI: il dropdown `#vlPremium` del tab Premium (`static/js/app/*.js`, funzione `syncLanguageOptions()`) **elenca solo le lingue per cui esiste almeno una voce Premium** (id `gemini:`). Le lingue Edge non coperte da Gemini restano disponibili nel tab Standard ma non compaiono nel Premium dropdown — evita la pessima UX dell'elenco voci vuoto al cambio lingua.
 
 Ordine output: tutte le **Female** prima (in ordine alfabetico), poi tutte le **Male**, in coerenza con l'`<optgroup>` del selettore voci Edge. Gender mappato in `GEMINI_VOICE_GENDER` (fonte: documentazione ufficiale Google AI Studio).
 
@@ -326,7 +326,7 @@ Implementata in `synthesize()` (loop `while attempt < max_attempts`). Configurab
 | `ABM_GEMINI_HTTP_TIMEOUT_MS_FLASH31` | `60000` | Timeout HTTP in ms per le call su modello **`flash31`** (`gemini-3.1-flash-tts-preview`). Google e' piu` lento su flash31 (audio gen piu` lenta): senza maggiorazione i chunk normali finiscono in 504 `DEADLINE_EXCEEDED`, saturano i 3 retry e producono silenzio. Selezione automatica via `_http_timeout_ms(model_key)` in `gemini_tts.py:1161` -- nessuna azione manuale necessaria, ma override possibile via env. |
 | `ABM_GEMINI_HTTP_TIMEOUT_MS_FLASH38` | `40000` | Timeout HTTP in ms per le call su modello **`flash38`** (`gemini-3.8-flash-tts`, unico backend `apikey`/Tier 3). Piu` basso di flash31: la generazione WAV e' risultata piu` rapida lato Google nel test Beren del 27/09/2026. |
 | `ABM_GEMINI_PREVIEW_TIMEOUT_SEC_FLASH31` | `65` | Timeout in **secondi** del `ThreadPoolExecutor` wrapper in `/api/preview_audio` per modello **`flash31`**. Deve essere ≥ `ABM_GEMINI_HTTP_TIMEOUT_MS_FLASH31/1000` + buffer per non strozzare la call Google. Default `65` (= 60s HTTP + 5s buffer). |
-| `ABM_GEMINI_PREVIEW_TIMEOUT_SEC_FLASH38` | `45` | Idem per `flash38` (= 40s HTTP + 5s buffer). **Il timeout usato dal client JS non è più hardcoded per modello**: `/api/voices` espone `_gemini.preview_timeout_ms[model_key]` (valorizzato da questa env × 1000), e `static/js/app.js` lo legge dinamicamente invece di avere soglie fisse per `flash25`/`flash31` in JS. Catena timeout preview: HTTP Google → wrapper → client JS, ognuno con buffer sul precedente. |
+| `ABM_GEMINI_PREVIEW_TIMEOUT_SEC_FLASH38` | `45` | Idem per `flash38` (= 40s HTTP + 5s buffer). **Il timeout usato dal client JS non è più hardcoded per modello**: `/api/voices` espone `_gemini.preview_timeout_ms[model_key]` (valorizzato da questa env × 1000), e `static/js/app/preview.js` lo legge dinamicamente invece di avere soglie fisse per `flash25`/`flash31` in JS. Catena timeout preview: HTTP Google → wrapper → client JS, ognuno con buffer sul precedente. |
 
 **Override per-caller**: `synthesize()` accetta un argomento opzionale `max_attempts` che, se passato (>0), vince sull'env. Usato dal path **preview** (`/api/preview_audio`) con `max_attempts=1` per fallire velocemente su `EMPTY-RESPONSE finish_reason=OTHER` (retry deterministicamente inutile per stesso payload) e non saturare il timeout client di 30s → 504. La generazione lunga continua a usare il default 3 perche` ha il fallback "1s silenzio" su chunk falliti.
 
@@ -343,7 +343,7 @@ Implementata in `synthesize()` (loop `while attempt < max_attempts`). Configurab
 | Servizio Gemini non configurato (env mancanti) | 503 | `{error}` (no `code`) | `gemini_not_configured` |
 | Altre eccezioni | 500 | `{error}` (testo eccezione) | `prev_error` (generico) |
 
-Tutte le chiavi i18n sopra sono presenti in `templates/_fragments/i18n_data.js` per 7 lingue. Il frontend (`previewRead()` in `static/js/app.js`) discrimina 503 in base al campo `code` del JSON; assenza di `code` → "not configured".
+Tutte le chiavi i18n sopra sono presenti in `templates/_fragments/i18n_data.js` per 7 lingue. Il frontend (`previewRead()` in `static/js/app/preview.js`) discrimina 503 in base al campo `code` del JSON; assenza di `code` → "not configured".
 
 Flow su eccezione:
 
@@ -653,7 +653,7 @@ L'entry in memoria del job viene comunque rimossa (così il loop non si ripropon
 
 **Lingua registrata (campo `language`)**: derivata da `generation_engine._audit_language(job, info)` (generation_engine.py:~1741) e rappresenta la **lingua TTS scelta dall'utente**, non la lingua metadata del libro. Preferenze in ordine: (1) `job["opt_lang"]` settato da `/api/optimize` quando il body porta `lang`; (2) `job["gen_lang"]` settato da `/api/generate` (branch Gemini, audiobook_app.py:~5930) quando il body porta `lang`; (3) `job["payment"]["gemini_est"]["language"]` — lingua passata a `estimate_book_cost` al booking (catturata in `payment.total_eur` lockato; copre il caso in cui opt_lang/gen_lang non siano stati settati ma il pagamento sì); (4) `info.language` (metadata libro) come ultimo fallback. Esempio: libro arabo (`info.language="ar-sa"`) letto da voce italiana → audit registra `language="it"`. Tutti i callsite (`completed`, `failed_quality_refunded`, `failed_quota_refunded`, `failed_budget_refunded`, `failed_refunded`, `preflight_blocked_refunded`, `cancelled_partial`, `cancelled_refunded`) usano l'helper. **Effetto retroattivo nullo**: i record JSONL già scritti con `ar-sa` non vengono riscritti.
 
-**Rate log empirico (`gemini_tts_rate_log.json`)**: stessa regola del campo `language` dell'audit. `record_rate_sample(lang=...)` viene chiamato dai 3 callsite Gemini con la lingua TTS scelta (`_audit_language(job, info)` nei branch single-file e multi-file di `generation_engine.py`, `request.args["lang"] || job.opt_lang || job.gen_lang || info.language` nel preview di `audiobook_app.py`). Senza questa risoluzione i campioni char/sec di una voce italiana applicata a un EPUB arabo finivano nel cluster `lang=ar` distorcendo `get_empirical_rate("ar", ...)`. Frontend: `_buildPreviewUrl()` (static/js/app.js) aggiunge `&lang=<selLang>` per propagare la scelta UI al server.
+**Rate log empirico (`gemini_tts_rate_log.json`)**: stessa regola del campo `language` dell'audit. `record_rate_sample(lang=...)` viene chiamato dai 3 callsite Gemini con la lingua TTS scelta (`_audit_language(job, info)` nei branch single-file e multi-file di `generation_engine.py`, `request.args["lang"] || job.opt_lang || job.gen_lang || info.language` nel preview di `audiobook_app.py`). Senza questa risoluzione i campioni char/sec di una voce italiana applicata a un EPUB arabo finivano nel cluster `lang=ar` distorcendo `get_empirical_rate("ar", ...)`. Frontend: `_buildPreviewUrl()` (static/js/app/preview.js) aggiunge `&lang=<selLang>` per propagare la scelta UI al server.
 
 **Ricavo effettivo nella UI `/admin/audit-tts`**: i record persistiti conservano sempre `user_price_eur_charged` come importo originario pagato. Prima del rendering, `audiobook_app._apply_cancel_effective()` (audiobook_app.py:3908) calcola cinque campi derivati (`_eff_revenue_eur`, `_eff_margin_eur`, `_eff_delta_eur`, `_paypal_fee_eur`, `_net_margin_eur`) applicando questa logica:
 
@@ -719,7 +719,7 @@ Fix unificato: `/api/optimize` calcola il flag `_is_combined_gemini = auto_gener
 
 ### 15.1 Selettore voci
 
-`<optgroup label="Voci PREMIUM">` aggregato nel frontend in `static/js/app.js` quando `gemini_tts.is_available()` ritorna True (esposto via `/api/voices`). All'utente sono presentate le voci nella lingua TTS scelta (dropdown lingua), ordinate F poi M.
+`<optgroup label="Voci PREMIUM">` aggregato nel frontend in `static/js/app/voices.js` quando `gemini_tts.is_available()` ritorna True (esposto via `/api/voices`). All'utente sono presentate le voci nella lingua TTS scelta (dropdown lingua), ordinate F poi M.
 
 Il dropdown lingua del tab Premium (`#vlPremium`) è popolato da `syncLanguageOptions()` filtrando le option di `#vl` per le sole lingue in cui `voices[lang].voices` contiene almeno una voce con id `gemini:`. Conseguenze:
 
@@ -748,7 +748,7 @@ Tab dedicato (oltre a Standard/Free) che espone:
 
 I dettagli tecnici di provider/modello sono **nascosti** all'utente. Vedi `feedback_ui_provider_naming.md`.
 
-**Visibilità del tab `#tabPremiumBtn`** — gestita da `_applyPremiumAvailability()` in `static/js/app.js` leggendo la meta `_premium_status` di `/api/voices` (vedi §2 "Vincoli di dipendenza"). Tre casi:
+**Visibilità del tab `#tabPremiumBtn`** — gestita da `_applyPremiumAvailability()` in `static/js/app/voices.js` leggendo la meta `_premium_status` di `/api/voices` (vedi §2 "Vincoli di dipendenza"). Tre casi:
 
 | Stato | `capability_ok` | `admin_disabled` | Voci `gemini:` in /api/voices | UI tab Premium |
 |-------|-----------------|------------------|-------------------------------|----------------|
@@ -774,7 +774,7 @@ Per i job con voce PREMIUM (`gemini:*`) il cancel volontario è soggetto a una p
 }
 ```
 
-Il client (`static/js/app.js`, costante hardcoded `_GEMINI_CANCEL_LOCK_PCT_CLIENT=70`) disabilita preventivamente il pulsante "Cancel" sopra la stessa soglia via `_updateGeminiCancelLockUI(pct)` con tooltip i18n `cancel_locked_body`. Se per qualunque motivo (race, override DOM) la richiesta arriva al server sopra soglia, il modal info `cancel_locked_title` viene mostrato leggendo `lock_pct` dal body 409. **Allineare** il valore client se si cambia l'env var server.
+Il client (`static/js/app/job_control.js`, costante hardcoded `_GEMINI_CANCEL_LOCK_PCT_CLIENT=70`) disabilita preventivamente il pulsante "Cancel" sopra la stessa soglia via `_updateGeminiCancelLockUI(pct)` con tooltip i18n `cancel_locked_body`. Se per qualunque motivo (race, override DOM) la richiesta arriva al server sopra soglia, il modal info `cancel_locked_title` viene mostrato leggendo `lock_pct` dal body 409. **Allineare** il valore client se si cambia l'env var server.
 
 **2. Computo trattenuto** (`cancel_policy.compute_cancel_retention(list_price_consumed_eur, paid_eur)`, file `cancel_policy.py`):
 
@@ -974,7 +974,7 @@ Un modello entra in cooldown quando la sua entry di catalogo ha `mark_unavailabl
 
 | Variabile | Default | Note |
 |-----------|---------|------|
-| `ABM_GEMINI_CANCEL_LOCK_PCT` | `70` | Soglia % oltre cui `/api/cancel` su job PREMIUM ritorna 409 `cancel_locked_progress`. Range `(0..100)`; valori `<=0` o `>=100` disabilitano il lock. Client `static/js/app.js` allinea hardcoded `_GEMINI_CANCEL_LOCK_PCT_CLIENT=70`. Vedi §15.4. |
+| `ABM_GEMINI_CANCEL_LOCK_PCT` | `70` | Soglia % oltre cui `/api/cancel` su job PREMIUM ritorna 409 `cancel_locked_progress`. Range `(0..100)`; valori `<=0` o `>=100` disabilitano il lock. Client `static/js/app/job_control.js` allinea hardcoded `_GEMINI_CANCEL_LOCK_PCT_CLIENT=70`. Vedi §15.4. |
 
 ### Caps & retention PREMIUM (specifici per voci `gemini:*`)
 

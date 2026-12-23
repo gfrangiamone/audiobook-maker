@@ -9,9 +9,11 @@ DOM reale, nessun import da altri file di test.
 import re
 from pathlib import Path
 
+from test.spa_js import spa_js
+
 ROOT = Path(__file__).resolve().parents[1]
 HTML = (ROOT / "templates/_fragments/html_head.html").read_text(encoding="utf-8")
-APP_JS = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+APP_JS = spa_js()
 I18N = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 LOCALI = ("it", "en", "fr", "es", "de", "zh", "hi")

@@ -1,7 +1,9 @@
 """Test statici sul source di app.js per verificare la presenza del meccanismo di stima combinata."""
 from pathlib import Path
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 
@@ -106,3 +108,9 @@ def test_il_click_dell_utente_vince_sulla_preselezione():
     assert "_aiOptPreselectReset();" in init
     # Nuovo libro / reset del wizard: la scelta dell'utente non si eredita.
     assert APP.count("_aiOptPreselectReset();") >= 3
+
+
+def test_prezzo_superato_attenuato_finche_non_arriva_il_nuovo():
+    # Cambiando modello restava scritto per 1-2 s il prezzo di quello di prima.
+    assert "classList.add('is-stale')" in _fn("requestCombinedEstimate")
+    assert "classList.remove('is-stale')" in _fn("renderEstimate")

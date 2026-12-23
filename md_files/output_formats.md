@@ -16,7 +16,7 @@ Note:
 - ABM è generato solo durante l'ottimizzazione AI del testo, **non** durante la generazione TTS.
 - M4B è prodotto solo quando `output_format == 'm4b'` (skipped per `mp3`, `zip`, `zip_rss`).
 
-## 2. Derivazione frontend (`static/js/app.js`, assegnazione di `singleFile`)
+## 2. Derivazione frontend (`static/js/app/*.js`, assegnazione di `singleFile`)
 
 ```js
 singleFile = (outputFormat === 'm4b' || outputFormat === 'mp3')
@@ -40,7 +40,7 @@ Punti chiave nel codice:
 - **Inserto dei libri gratuiti** (voce edge, utente non abbonato; `free_intro.py`, dal v3.188.0): in `m4b`/`mp3` e' il primo capitolo (`audiobook-maker.com`), in `zip`/`zip_rss` il primo file `000_audiobook-maker.com.mp3` e il primo episodio dell'RSS (i capitoli partono da `001_`). Senza testo per la lingua o senza audio da Gemini 3.8 il libro esce senza inserto.
 - **Storage cleanup post-ZIP**: per `output_format in ('zip', 'zip_rss')`, subito dopo la creazione dello ZIP si verifica l'integrità con `zipfile.is_zipfile()` e si rimuovono i singoli MP3 da `output_dir` (sono pure duplicazioni del contenuto ZIP). Per `zip_rss` la purge avviene solo se `podcast_rss_included` è True (altrimenti il fallback in `/api/download_podcast` ricostruisce lo ZIP dai singoli MP3). `job["podcast_mp3s"]` mantiene comunque la lista dei path originali per logging/audit, ma i file fisici sono assenti — non è un problema perché il download serve lo ZIP direttamente.
 
-## 4. Pulsanti di download post-generazione (`static/js/app.js`, pannello di completamento)
+## 4. Pulsanti di download post-generazione (`static/js/app/*.js`, pannello di completamento)
 
 Tutti i pulsanti sono nascosti per default; vengono mostrati condizionalmente in base a `output_format` e alla presenza di `.abm`.
 
@@ -86,7 +86,7 @@ Il principio operativo è "fail-soft sui formati derivati": l'output audio base 
 
 ## 7. Riferimenti puntuali al codice
 
-- Frontend: `static/js/app.js`
+- Frontend: `static/js/app/*.js`
   - `singleFile` derivation: assegnazioni `singleFile=(outputFormat==='m4b'||outputFormat==='mp3')`
   - Completion panel buttons: `btnD` / `btnP` / `btnA` nel pannello di completamento
 - Backend: `generation_engine.py`

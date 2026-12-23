@@ -18,7 +18,9 @@ from pathlib import Path
 
 import pytest
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
 I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 

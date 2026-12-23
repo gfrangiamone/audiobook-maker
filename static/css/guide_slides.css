@@ -35,7 +35,7 @@
 .deck-bar button{font:inherit;font-weight:600;padding:8px 16px;border:1px solid var(--brd);border-radius:var(--r);background:var(--srf);color:var(--ac);cursor:pointer}
 .deck-bar button:hover:not(:disabled){border-color:var(--ac)}
 .deck-bar button:disabled{opacity:.45;cursor:default}
-.deck-bar button.deck-next{background:var(--ac);border-color:var(--ac);color:#fff}
+.deck-bar button.deck-next{background:var(--btn-bg);border-color:var(--btn-bg);color:var(--btn-tx)}
 .deck-bar select{font:inherit;font-size:.9rem;padding:7px 8px;border:1px solid var(--brd);border-radius:var(--r);background:var(--srf);color:var(--tx);flex:1;min-width:0}
 .deck-all{font-size:.85rem;margin:8px 0 0;text-align:right}
 .deck-all button{background:none;border:0;color:var(--txm);text-decoration:underline;cursor:pointer;font:inherit;font-size:.85rem;padding:0}

@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+from test.spa_js import spa_js
+
 HTML = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
 
 
@@ -40,7 +42,7 @@ def test_panel3_premium_tab_has_model_selector():
     # lingua del libro ammette, applyBookLanguage() (app.js) li riversa in
     # #vmPremium. updModelsPremium() non esiste piu'.
     assert 'id="vmPremium"' in HTML
-    APPJS = Path("static/js/app.js").read_text(encoding="utf-8")
+    APPJS = spa_js()
     CASCATA = Path("static/js/audio_cascade.js").read_text(encoding="utf-8")
     assert "updModelsPremium" not in APPJS, "risorto il popolatore morto"
     corpo = _estrai_funzione(APPJS, "applyBookLanguage")

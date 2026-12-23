@@ -7,7 +7,9 @@ come messaggio tradotto, mai come codice grezzo, e senza nominare provider.
 import re
 from pathlib import Path
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")

@@ -1,7 +1,7 @@
 'use strict';
 /* Cascata lingua -> modello -> accento -> voce del pannello Impostazioni audio.
  *
- * FUNZIONE PURA: nessun accesso al DOM, nessuna globale dell'app. app.js la
+ * FUNZIONE PURA: nessun accesso al DOM, nessuna globale dell'app. app/*.js la
  * chiama e riversa il risultato nei <select>; tutta la logica che puo'
  * rompersi vive qui, dove `node --test` la raggiunge senza un browser.
  *
@@ -11,13 +11,13 @@
  * legge quando forza la lingua.
  *
  * CONFINE — L'ACCENTO DEL TAB PREMIUM RESTA FUORI DA QUI.
- * Lo producono i popolatori dentro app.js (`_populateVoxcpmAccents()` e
+ * Lo producono i popolatori in app/premium.js (`_populateVoxcpmAccents()` e
  * `_populateSpeechifyAccents()`, che ricavano i locali dalle voci, e
  * `_updateAccentDropdown()` per Gemini): la cascata non
  * lo calcola, non lo preserva e non lo segnala in `changes`. Calcolarlo qui
  * senza che nessuno lo riversi nel DOM produrrebbe due verita' che sembrano
  * una sola — e la piu' testata sarebbe quella che non gira. Della cascata
- * premium restano i modelli e le voci, che app.js riversa davvero.
+ * premium restano i modelli e le voci, che app/*.js riversa davvero.
  */
 
 function _voci(catalog, lang) {
@@ -198,7 +198,7 @@ function vociPremium(catalog, lang, model) {
 /* Voci personali del dispositivo (voci campionate, spec §3.8): solo quelle
    pronte, con lingua e accento coincidenti, nella STESSA forma delle voci di
    catalogo — id, genere, clip demo, campione — cosi' la combo e i player di
-   app.js non devono distinguere una voce campionata da una di catalogo.
+   app/*.js non devono distinguere una voce campionata da una di catalogo.
    `locale` vuoto = qualunque accento della lingua.
    `model` 'pocket' (il modello batch): la stessa voce nella forma batch
    (`voxcpm:batch:mine:<token>`, voice_utils.batch_voice_id) se il motore del
@@ -375,7 +375,7 @@ if (typeof window !== 'undefined') {
   window.batchOfferto = batchOfferto;
   window.vociMie = vociMie;
   window.prefissoBatch = prefissoBatch;
-  /* Anche i popolatori d'accento del tab Premium (app.js) ordinano per
+  /* Anche i popolatori d'accento del tab Premium (app/premium.js) ordinano per
      diffusione: la tabella e' una sola, qui. */
   window.ordinaLocali = ordinaLocali;
 }

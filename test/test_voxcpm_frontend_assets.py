@@ -13,9 +13,11 @@ quello che sta qui.
 import re
 from pathlib import Path
 
+from test.spa_js import spa_js
+
 ROOT = Path(__file__).resolve().parents[1]
 HTML = (ROOT / "templates/_fragments/html_head.html").read_text(encoding="utf-8")
-JS = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+JS = spa_js()
 CASCATA = (ROOT / "static/js/audio_cascade.js").read_text(encoding="utf-8")
 CSS = (ROOT / "static/css/style.css").read_text(encoding="utf-8")
 

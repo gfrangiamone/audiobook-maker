@@ -99,7 +99,7 @@ Esempio: l'utente carica un PDF in inglese ma vuole farlo leggere da una voce it
 
 Flusso:
 
-1. Frontend (`static/js/app.js`) raccoglie `lang` UI dal selettore TTS.
+1. Frontend (`static/js/app/*.js`) raccoglie `lang` UI dal selettore TTS.
 2. `POST /api/optimize` con `{lang: "it"}`.
 3. Backend (`audiobook_app.py:6120`): `job["opt_lang"] = lang.split("-")[0].lower()` (es. `"it-IT"` → `"it"`).
 4. `run_optimization` (`generation_engine.py:1304`): `lang = job["opt_lang"] or job["lang"] or "it"`.
@@ -568,9 +568,9 @@ Vedi memoria `feedback_refund_voucher_policy.md`.
 
 ### 9.6 Bundling con Voci PREMIUM (UI)
 
-Quando l'utente seleziona la tab **Voci PREMIUM** (Gemini TTS), il costo LLM — anche se eccede `LLM_FREE_THRESHOLD_EUR` — **non** genera un popup voucher dedicato all'attivazione del toggle AI. Il pagamento LLM è bundlato nel modale di pagamento combinato (Premium TTS + LLM) aperto da `onGenerateClick` → `openPaymentModal` (`static/js/app.js`), che usa la stima `/api/combined_estimate` e produce un unico `payment_token` PayPal/voucher che copre `gemini_eur + llm_eur`.
+Quando l'utente seleziona la tab **Voci PREMIUM** (Gemini TTS), il costo LLM — anche se eccede `LLM_FREE_THRESHOLD_EUR` — **non** genera un popup voucher dedicato all'attivazione del toggle AI. Il pagamento LLM è bundlato nel modale di pagamento combinato (Premium TTS + LLM) aperto da `onGenerateClick` → `openPaymentModal` (`static/js/app/payment.js`), che usa la stima `/api/combined_estimate` e produce un unico `payment_token` PayPal/voucher che copre `gemini_eur + llm_eur`.
 
-Implementazione: `_fetchCostEstimate()` (`static/js/app.js:1668`) effettua un early-return se `wizardState.audioTab === 'premium'`, sopprimendo il popup `_showPaymentModal` LLM-only. Server-side `/api/optimize` accetta il token combinato (validato a `>= estimated_cost` LLM, vedi `audiobook_app.py:6364`) oppure consuma esplicitamente il token combinato nel branch "combined payment fallback" (`audiobook_app.py:6411`) quando LLM è sotto soglia ma Gemini è a pagamento.
+Implementazione: `_fetchCostEstimate()` (`static/js/app/optimize.js`) effettua un early-return se `wizardState.audioTab === 'premium'`, sopprimendo il popup `_showPaymentModal` LLM-only. Server-side `/api/optimize` accetta il token combinato (validato a `>= estimated_cost` LLM, vedi `audiobook_app.py:6364`) oppure consuma esplicitamente il token combinato nel branch "combined payment fallback" (`audiobook_app.py:6411`) quando LLM è sotto soglia ma Gemini è a pagamento.
 
 In tab **Standard** il flusso resta invariato: il popup voucher LLM-only appare all'attivazione del toggle AI se il costo supera la soglia.
 

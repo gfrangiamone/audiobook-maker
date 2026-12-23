@@ -15,17 +15,13 @@ fonte di verita' per accento e voce Speechify, aggiornate dagli onchange utente 
 usate per ripristinare dopo ogni rebuild, indipendentemente dallo stato del DOM
 condiviso.
 """
-import os
 import re
+
+from test.spa_js import spa_js
 
 
 def _app_js():
-    path = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "..", "static", "js", "app.js",
-    )
-    with open(os.path.abspath(path), "r", encoding="utf-8") as f:
-        return f.read()
+    return spa_js()
 
 
 def _func_body(src, name):

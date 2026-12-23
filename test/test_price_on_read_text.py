@@ -19,6 +19,8 @@ from epub_to_tts import BookInfo, Chapter
 from text_reflow import _strip_parenthetical, drop_parenthetical, paren_strip_flags
 from tts_split import _plan_chunks, spoken_title_prefix
 
+from test.spa_js import spa_js
+
 GEMINI_VOICE = "gemini:flash31:Zephyr"
 READ_BOTH = {"strip_round": False, "strip_square": False}
 
@@ -206,7 +208,7 @@ def test_stima_e_ordine_seguono_le_parentesi_lette(client, job_incisi):
 
 def test_il_bottone_paypal_premium_manda_le_parentesi():
     from pathlib import Path
-    app_js = Path("static/js/app.js").read_text(encoding="utf-8")
+    app_js = spa_js()
     start = app_js.index("endpoint: '/api/paypal_create_order_gemini'")
     body = app_js[start:app_js.index("onConfirm:", start)]
     assert "...getParenFlags()" in body

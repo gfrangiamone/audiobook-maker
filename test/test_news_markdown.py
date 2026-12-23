@@ -17,8 +17,10 @@ from pathlib import Path
 
 import pytest
 
+from test.spa_js import spa_js
+
 MD_JS = Path("static/js/news_md.js")
-APP_JS = Path("static/js/app.js")
+APP_JS = spa_js()
 CSS = Path("static/css/style.css")
 HEAD = Path("templates/_fragments/html_head.html")
 TAIL = Path("templates/_fragments/html_tail.html")
@@ -197,11 +199,11 @@ def test_translator_prompt_protects_markdown_and_urls():
 def test_news_md_included_before_app_js():
     tail = TAIL.read_text(encoding="utf-8")
     assert "/static/js/news_md.js" in tail
-    assert tail.index("news_md.js") < tail.index("app.js")
+    assert tail.index("news_md.js") < tail.index("/static/js/app/")
 
 
 def test_app_js_renders_news_through_md():
-    app = APP_JS.read_text(encoding="utf-8")
+    app = APP_JS
     assert "ABMNewsMd" in app
     # nessuno dei tre punti di rendering deve piu' usare textContent sul body
     i = app.index("function buildItem")
@@ -211,7 +213,7 @@ def test_app_js_renders_news_through_md():
 
 def test_news_body_is_div_not_paragraph():
     """Un <ul> dentro un <p> e' HTML invalido: il body deve essere un <div>."""
-    app = APP_JS.read_text(encoding="utf-8")
+    app = APP_JS
     i = app.index("function buildItem")
     block = app[i:i + 2000]
     assert '<div class="news-item-body"></div>' in block

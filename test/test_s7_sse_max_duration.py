@@ -7,6 +7,8 @@ import time
 
 import audiobook_app
 
+from test.spa_js import spa_js
+
 
 def _events(resp):
     out = []
@@ -83,9 +85,7 @@ def test_progress_page_reports_a_vanished_job():
     """Dopo il 404 la pagina restava ferma sull'ultima percentuale: ora chiede
     lo status e mostra il messaggio, e a tentativi esauriti dice che il
     collegamento e' perso."""
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "static", "js", "app.js"), encoding="utf-8") as f:
-        js = f.read()
+    js = spa_js()
     start = js.index("function listenProgress(){")
     body = js[start:js.index("\nfunction ", start + 10)]
     assert "_sseJobState('/api/progress/'+myJobId" in body
@@ -93,6 +93,7 @@ def test_progress_page_reports_a_vanished_job():
     assert "t('sse_lost')" in body
     assert "async function _sseJobState(url)" in js
     assert "r.status===404)return 'gone'" in js[js.index("async function _sseJobState(url)"):]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "templates", "_fragments", "i18n_data.js"), encoding="utf-8") as f:
         i18n = f.read()
     for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):

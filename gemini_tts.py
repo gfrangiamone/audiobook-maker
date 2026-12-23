@@ -1794,7 +1794,7 @@ LANG_DISPLAY_NAME = {
 # eliminare la deriva di accento tra chunk. Ogni entry: (code, descrizione naturale
 # inglese per il prompt). Il PRIMO elemento e' il default della lingua.
 #
-# NB: il frontend (static/js/app.js, _ACCENT_CATALOG) replica le coppie
+# NB: il frontend (static/js/app/preview.js, _ACCENT_CATALOG) replica le coppie
 # lingua->codici per popolare il dropdown. Mantenere i due elenchi allineati.
 ACCENT_VARIANTS = {
     "en": [

@@ -2,9 +2,10 @@
 """Test statici su app.js: proposta nome file tradotto
 (spec 2026-06-06-translated-title-filename)."""
 import re
-from pathlib import Path
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 
 
 def _fn_body(marker):

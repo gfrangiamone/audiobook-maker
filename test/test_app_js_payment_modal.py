@@ -1,7 +1,7 @@
-from pathlib import Path
+from test.spa_js import spa_js
 
-APP_PATH = Path(__file__).resolve().parents[1] / "static" / "js" / "app.js"
-APP = APP_PATH.read_text(encoding="utf-8")
+APP_PATH = spa_js()
+APP = APP_PATH
 
 
 def test_has_open_payment_modal():

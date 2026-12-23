@@ -51,7 +51,7 @@ _FRAGMENT_ORDER = [
 
 def _i18n_fragment(lang: str) -> str:
     """i18n della home di `lang` piu' `I18N_V`, l'impronta del contenuto di
-    ogni lingua non inclusa: app.js (_loadLang) ne ricava /i18n/<lang>.js?v=
+    ogni lingua non inclusa: js/app/core.js (_loadLang) ne ricava /i18n/<lang>.js?v=
     con la cache di un anno.
 
     Solo l'impronta, non la versione dell'app: con la versione ogni deploy
@@ -165,7 +165,7 @@ def build_html_template(
     html = html.replace("__SEO_HOWTO_LD__", howto_ld)
     html = html.replace("__SEO_APP_LD__", app_ld)
     # Cache-busting degli asset statici: la versione da sola non basta, perche'
-    # style.css/app.js sono serviti con max-age di un anno e cambiano spesso senza
+    # style.css e js/app/*.js sono serviti con max-age di un anno e cambiano spesso senza
     # un bump di versione. All'URL si aggiunge l'impronta del contenuto del file.
     html = _brand.bust_static_refs(html, f'{version or "3.3"}.')
     html = html.replace("__APP_VERSION__", version or "3.3")

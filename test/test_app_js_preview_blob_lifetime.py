@@ -12,11 +12,12 @@ sorgente o si svuota.
 import json
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 
 
 def _extract_fn(name):
@@ -44,7 +45,7 @@ def test_il_blob_non_si_revoca_al_canplay():
 
 
 def test_ogni_cambio_di_sorgente_libera_il_blob_precedente():
-    for nome in ("_onPreviewParamsChanged", "_resetPreviewState", "previewStop"):
+    for nome in ("_onPreviewParamsChanged", "previewStop"):
         assert "_setPreviewBlob(null)" in _extract_fn(nome), nome
     cambio = _extract_fn("_onPreviewParamsChanged")
     assert cambio.count("_setPreviewBlob(null)") == 2

@@ -12,11 +12,12 @@ L'app esiste solo su Android e iOS/iPadOS: il deep link ha senso solo li'.
 import json
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 
 
 def _extract_fn(name):

@@ -18,6 +18,8 @@ import tts_engines
 import voice_utils
 from gemini_transport import TransportError
 
+from test.spa_js import spa_js
+
 VOICE = "fish:s3pro:it-IT/Alessia"
 SR = fish_tts.SAMPLE_RATE
 
@@ -644,7 +646,7 @@ def test_registry_entry(fish_env, monkeypatch):
 def test_catalog_voice_regexes_accept_fish():
     import free_catalog
     assert free_catalog._VOICE_RE.match(VOICE)
-    js = pathlib.Path(__file__).resolve().parents[1].joinpath("static/js/app.js").read_text("utf-8")
+    js = spa_js()
     assert "(gemini|voxcpm|pocket|fish):" in js
 
 
@@ -997,7 +999,7 @@ def _js_fn(js, firma):
 def test_frontend_studio_has_the_contextual_preview():
     """Lo studio mostra il bottone dell'anteprima (non il box del campione),
     la chiede via fetch per leggere gli errori, col suo timeout."""
-    js = pathlib.Path("static/js/app.js").read_text(encoding="utf-8")
+    js = spa_js()
     assert "!_isFishVoiceId(_pvId)" in _js_fn(js, "function _updatePreviewBtn(")
     modello = _js_fn(js, "function _onPremiumModelChanged(")
     assert "sampleRow.hidden=!(vox&&inPremium&&!studio)" in modello

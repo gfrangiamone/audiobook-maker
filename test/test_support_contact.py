@@ -8,6 +8,8 @@ import audiobook_app
 import routes_community
 import email_service
 
+from test.spa_js import spa_js
+
 
 VALID = {
     "email": "utente@example.com",
@@ -170,7 +172,7 @@ def test_own_download_link_is_clickable(captured, monkeypatch):
 ROOT = Path(__file__).resolve().parent.parent
 HEAD = ROOT / "templates" / "_fragments" / "html_head.html"
 I18N = ROOT / "templates" / "_fragments" / "i18n_data.js"
-APP_JS = ROOT / "static" / "js" / "app.js"
+APP_JS = spa_js()
 LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 SUP_KEYS = [
     "footer_support", "sup_title", "sup_intro", "sup_email_label", "sup_email_ph",
@@ -213,7 +215,7 @@ def test_support_i18n_keys_in_all_langs():
 
 
 def test_app_js_wires_support_form():
-    js = APP_JS.read_text(encoding="utf-8")
+    js = APP_JS
     assert "/api/support/contact" in js
     assert "openSupportModal" in js
     assert "closeSupportModal" in js

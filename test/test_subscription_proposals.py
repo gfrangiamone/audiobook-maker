@@ -14,8 +14,10 @@ import account_page
 import accounts
 import i18n
 
+from test.spa_js import spa_js
+
 LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
 I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 T0 = 1_800_000_000

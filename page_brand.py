@@ -175,10 +175,13 @@ def brand_bar(logo_svg, brand_text, href="/", tools_html=""):
 BASE_CSS = (
     ":root{--bg:#f5f3ef;--srf:#fff;--srf2:#f0ede8;--brd:#d5d0c8;--brdh:#bfb8ae;"
     "--tx:#2c2a26;--txd:#6b6760;--txm:#767676;--ac:#c47a2a;--acs:rgba(196,122,42,.10);--ach:#d4903e;"
+    # Arancione con testo sopra: --ac col bianco si ferma a 3,4:1.
+    "--btn-bg:#a3611b;--btn-bgh:#8f5414;--btn-tx:#fff;"
     "--ok:#3a9e5c;--oks:rgba(58,158,92,.10);--err:#c44040;--errs:rgba(196,64,64,.08);"
     "--info:#2c4a8a;--infos:#eef3ff;--rs:8px}"
     "[data-theme=dark]{--bg:#0e0e11;--srf:#18181d;--srf2:#222228;--brd:#333340;--brdh:#4a4a5a;"
     "--tx:#e8e8ed;--txd:#9090a0;--txm:#7a7a8a;--ac:#f0a050;--acs:rgba(240,160,80,.12);--ach:#f5b570;"
+    "--btn-bg:#f0a050;--btn-bgh:#f5b570;--btn-tx:#1c1204;"
     "--ok:#50c878;--oks:rgba(80,200,120,.12);--err:#e05555;--errs:rgba(224,85,85,.12);"
     "--info:#9db4ea;--infos:rgba(120,150,230,.16)}"
     "body{font-family:'DM Sans',system-ui,sans-serif;margin:3em auto;padding:0 1em;"
@@ -189,8 +192,8 @@ BASE_CSS = (
     "display:inline-block;transition:all .2s}"
     "button:hover,a.btn:hover{background:var(--acs);border-color:var(--ac)}"
     "button:focus-visible,a.btn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}"
-    "button.primary{background:var(--ac);border-color:var(--ac);color:#fff}"
-    "button.primary:hover{background:var(--ach);border-color:var(--ach)}"
+    "button.primary{background:var(--btn-bg);border-color:var(--btn-bg);color:var(--btn-tx)}"
+    "button.primary:hover{background:var(--btn-bgh);border-color:var(--btn-bgh)}"
     "button.danger,a.btn.danger{color:var(--err)}"
     "button.danger:hover,a.btn.danger:hover{background:var(--errs);border-color:var(--err)}"
     "button:disabled{opacity:.55;cursor:default}"
@@ -213,7 +216,7 @@ BASE_CSS = (
 )
 
 # Va nel <head> PRIMA del foglio di stile: applica il tema scelto nella SPA
-# (stessa chiave localStorage `abm_th` di applyTheme in static/js/app.js)
+# (stessa chiave localStorage `abm_th` di applyTheme in static/js/app/core.js)
 # senza lampo di pagina chiara. Senza scelta salvata vale il tema di sistema.
 THEME_SCRIPT = (
     "<script>(function(){var t=null;try{t=localStorage.getItem('abm_th')}catch(e){}"

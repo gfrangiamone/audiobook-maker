@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 CASCATA = Path("static/js/audio_cascade.js").read_text(encoding="utf-8")
 
 

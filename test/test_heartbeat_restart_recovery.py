@@ -29,6 +29,8 @@ import pending_jobs
 import recovery
 from epub_to_tts import BookInfo, Chapter
 
+from test.spa_js import spa_js
+
 CID = "hb-restart-cid-0001"
 HDR = {"X-ABM-Cid": CID}
 VOICE = "es-ES-ElviraNeural"
@@ -238,7 +240,7 @@ def _js(rel):
 
 
 def test_spa_shows_restart_message():
-    js = _js("static/js/app.js")
+    js = spa_js()
     state = js[js.index("async function _sseJobState(url)"):]
     state = state[:state.index("\n}")]
     # Il corpo del 404 si legge PRIMA dell'abort della fetch.

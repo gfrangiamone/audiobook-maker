@@ -15,6 +15,8 @@ import pytest
 from templates import seo_i18n
 from templates.seo_i18n import SEO_TEXT, _parse_i18n, prefill_seo_text
 
+from test.spa_js import spa_js
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -77,7 +79,7 @@ def test_canonical_della_radice_resta_radice():
     assert 'location.pathname==="/"?baseUrl+"/"' in js
     assert 'can.href=pageUrl' in js and 'og_url.content=pageUrl' in js
     assert 'baseUrl + "/" + lang + "/"' not in js
-    app = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+    app = spa_js()
     fn = app[app.index("function setLang(l)"):]
     assert fn.index("history.replaceState") < fn.index("applySEO(l)"), \
         "il pathname va aggiornato prima di calcolare il canonical"
@@ -178,7 +180,7 @@ def test_route_i18n_lingua():
 
 
 def test_set_lang_carica_la_lingua_mancante():
-    app = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+    app = spa_js()
     fn = app[app.index("function setLang(l)"):]
     fn = fn[:fn.index("\n}\n")]
     assert "_loadLang(l)" in fn, "setLang deve caricare /i18n/<lang>.js se L[l] manca"
@@ -214,4 +216,4 @@ def test_banner_cookie_inline_in_cima_al_body():
     assert "cookie_banner.js" not in html
     banner = (ROOT / "templates/_fragments/cookie_banner.js").read_text(encoding="utf-8")
     assert "</script" not in banner.lower()
-    assert "abm_cookie_consent" not in (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+    assert "abm_cookie_consent" not in spa_js()

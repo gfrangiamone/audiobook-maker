@@ -26,6 +26,8 @@ import audiobook_app
 
 import token_store
 
+from test.spa_js import spa_js
+
 CID = "restore-cid-12345"
 HDR = {"X-ABM-Cid": CID}
 
@@ -240,7 +242,7 @@ def test_reupload_of_a_running_job_returns_its_parameters(
 
 # ------------------------------------------------------------ client (app.js)
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+APP = spa_js()
 
 
 def _extract_fn(name):

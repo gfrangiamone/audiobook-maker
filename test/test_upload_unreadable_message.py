@@ -8,7 +8,9 @@ simulata restava all'85% e l'unico segnale era un "Error: Failed to fetch".
 import pathlib
 import re
 
-JS = pathlib.Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+JS = spa_js()
 I18N = pathlib.Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 

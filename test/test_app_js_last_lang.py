@@ -1,9 +1,10 @@
 # test/test_app_js_last_lang.py
 """Test statici su app.js: preselezione lingua target da ultima usata
 (spec 2026-06-07-last-lang-target-preselect)."""
-from pathlib import Path
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 
 
 def test_helper_present_with_storage_key():

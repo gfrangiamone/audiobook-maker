@@ -8,6 +8,8 @@ import pytest
 
 import audiobook_app as app
 
+from test.spa_js import spa_js
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROUTES = ("/api/paypal_create_order", "/api/paypal_create_order_gemini",
           "/api/paypal_create_order_translate", "/api/combined_estimate")
@@ -35,7 +37,7 @@ def _read(rel):
 
 
 def test_spa_localizes_job_not_found():
-    js = _read("static/js/app.js")
+    js = spa_js()
     # createOrder passa da _VOICE_MODEL_ERR: il codice deve stare nella mappa.
     assert "job_not_found:['err_job_not_found'" in js
     assert "_d.error_code==='job_not_found'" in js

@@ -8,12 +8,13 @@ import logging
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
 import voice_utils
 from voice_utils import CloneTokenLogFilter, redact_clone_tokens
+
+from test.spa_js import ROOT, spa_js
 
 TOK = "0123456789abcdef0123456789abcdef"
 
@@ -71,13 +72,13 @@ def test_flusso_che_oscura_stdout_e_stderr(monkeypatch):
 
 
 def test_il_servizio_installa_il_filtro_su_stdout_e_stderr():
-    src = (APP_JS.parent.parent.parent / "audiobook_app.py").read_text(encoding="utf-8")
+    src = (ROOT / "audiobook_app.py").read_text(encoding="utf-8")
     i = src.index('if __name__ == "__main__":\n    # Processo del servizio')
     assert "_install_stdio_redaction()" in src[i:i + 500]
 
 
 def test_le_stampe_di_avvio_della_generazione_non_portano_il_token():
-    root = APP_JS.parent.parent.parent
+    root = ROOT
     ge = (root / "generation_engine.py").read_text(encoding="utf-8")
     assert "Generation started: voice={_voice_for_log(voice)}" in ge
     assert "Auto-generating after optimization (voice: {_voice_for_log(voice)})" in ge
@@ -108,15 +109,8 @@ def test_il_log_di_accesso_dell_app_ha_il_filtro():
 
 # --- GET della SPA: la voce campionata va in query senza token -------------
 
-APP_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "app.js"
-
-
-def _js():
-    return APP_JS.read_text(encoding="utf-8")
-
-
 def test_spa_manda_la_voce_senza_token_nei_get():
-    js = _js()
+    js = spa_js()
     assert "url.searchParams.append('voice',voiceForUrl(_voiceForEst))" in js   # optimize_estimate
     assert "voice: voiceForUrl(ctx.voucherVoice)," in js                       # voucher_suggest
     i = js.index("function _buildPreviewUrl(")
@@ -125,7 +119,7 @@ def test_spa_manda_la_voce_senza_token_nei_get():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
 def test_voice_for_url_toglie_solo_il_token(tmp_path):
-    js = _js()
+    js = spa_js()
     i = js.index("function voiceForUrl(")
     fn = js[i:js.index("\n}\n", i) + 3]
     casi = [f"fish:mine:{TOK}", f"voxcpm:mine:{TOK}", f"voxcpm:batch:mine:{TOK}",

@@ -20,7 +20,7 @@ Parametri: `PARAMETRI_CONFIGURAZIONE.md` §3.6.2.
 | Email batch | `generation_engine.py` → `_send_translation_email` + `_tr_email_texts` (7 lingue) | Token `download_type: "translated"`, link `/dl/{token}` |
 | Endpoint API | `audiobook_app.py` (sezione "TRADUZIONE LIBRO") | estimate / translate / progress SSE / cancel / download / adopt / paypal order |
 | Pricing | `payment.py` → `_estimate_translation_cost_eur(chars, optimize)` | + costanti `TRANSLATE_RATE_EUR_PER_MCHAR`, `TRANSLATE_MIN_COST_EUR`, `TRANSLATE_FREE_THRESHOLD_EUR` |
-| Frontend | `static/js/app.js` (funzioni `tr*`/`_tr*`, `wizMode`) + `templates/_fragments/html_head.html` (`panelT3`, `panelT4`, `btnTranslate`, `btnTrAdopt`) | Wizard mode-aware |
+| Frontend | `static/js/app/core.js` (funzioni `tr*`/`_tr*`, `wizMode`) + `templates/_fragments/html_head.html` (`panelT3`, `panelT4`, `btnTranslate`, `btnTrAdopt`) | Wizard mode-aware |
 | i18n | `templates/_fragments/i18n_data.js` (chiavi `tr_*`, 7 lingue) + `i18n/download_pages.json` (blocco `translated`) | |
 | Storage | `storage_tiering.py` | `.epub`/`.txt` offloadabili; esclusi per suffisso `.filelist.txt`, `.metadata.txt` |
 

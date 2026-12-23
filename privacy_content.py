@@ -24,9 +24,9 @@ def render_privacy_page(lang="it", base_url=""):
     updated = _LAST_UPDATED.get(t["lang"], _LAST_UPDATED["it"])
     home = base_url or "/"
     css = ("h1{margin:18px 0 4px}\nul{padding-left:22px;margin-bottom:10px}\nli{margin-bottom:10px}\n"
-           ".cookiebtn{display:inline-block;margin-top:6px;padding:10px 22px;background:var(--ac);color:#fff;"
+           ".cookiebtn{display:inline-block;margin-top:6px;padding:10px 22px;background:var(--btn-bg);color:var(--btn-tx);"
            "border-radius:8px;text-decoration:none;font-weight:600}\n"
-           ".cookiebtn:hover{background:var(--ach);color:#fff;text-decoration:none}\n")
+           ".cookiebtn:hover{background:var(--btn-bgh);color:var(--btn-tx);text-decoration:none}\n")
     body = f"""<div class="langswitch"><a href="{t['switch_href']}">{t['switch_label']}</a></div>
 <p class="updated">{t['updated_label']}: {updated}</p>
 <article>

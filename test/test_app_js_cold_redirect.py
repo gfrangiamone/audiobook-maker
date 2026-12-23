@@ -17,11 +17,12 @@ e i due percorsi podcast.
 import json
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
-APP = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP = spa_js()
 
 FETCH_SITES = ["downloadFile", "downloadPodcast", "downloadPodcastZip"]
 

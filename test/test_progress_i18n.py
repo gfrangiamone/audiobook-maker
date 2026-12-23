@@ -15,7 +15,9 @@ import re
 import audio_utils
 import generation_engine
 
-APP_JS = Path("static/js/app.js")
+from test.spa_js import spa_js
+
+APP_JS = spa_js()
 I18N = Path("templates/_fragments/i18n_data.js")
 LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 # Chiavi che il client usa senza passare da SERVER_MSG_KEYS, e che quindi la
@@ -28,7 +30,7 @@ BUCHI_OPT_CHAPTER = {"n", "tot", "title"}
 
 def _mappa_client():
     """Coppie messaggio-canonico -> chiave i18n lette da SERVER_MSG_KEYS."""
-    testo = APP_JS.read_text(encoding="utf-8")
+    testo = APP_JS
     m = re.search(r"const SERVER_MSG_KEYS=\{(.*?)\n\};", testo, re.S)
     assert m, "SERVER_MSG_KEYS non trovata in app.js"
     return dict(re.findall(r'"([^"]*)"\s*:\s*"([^"]*)"', m.group(1)))
@@ -45,7 +47,7 @@ def _costanti_server():
 
 def _regex_capitolo():
     """OPT_CHAPTER_RE letta da app.js, tradotta nella sintassi di Python."""
-    testo = APP_JS.read_text(encoding="utf-8")
+    testo = APP_JS
     m = re.search(r"const OPT_CHAPTER_RE=/(.*?)/;", testo)
     assert m, "OPT_CHAPTER_RE non trovata in app.js"
     return re.compile(m.group(1).replace(chr(92) + "/", "/"))

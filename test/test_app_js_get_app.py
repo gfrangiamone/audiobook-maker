@@ -1,7 +1,9 @@
 import re
 from pathlib import Path
 
-APP_JS = Path("static/js/app.js").read_text(encoding="utf-8")
+from test.spa_js import spa_js
+
+APP_JS = spa_js()
 
 
 def test_transfer_qr_popup_links_to_get_app():
