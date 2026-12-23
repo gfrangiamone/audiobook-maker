@@ -164,8 +164,10 @@ CLOSE_SVG = (
 def brand_bar(logo_svg, brand_text, href="/", tools_html=""):
     """Riga del marchio: logo+nome a sinistra e, se ci sono, gli strumenti
     (X di chiusura, ritorno) a destra, allineati al logo. `brand_text` e
-    `tools_html` gia' escapati dal chiamante."""
-    brand = f'<a class="brand" href="{href}">{logo_svg}<span>{brand_text}</span></a>'
+    `tools_html` gia' escapati dal chiamante. Con `href` vuoto il marchio non
+    e' un link."""
+    tag, attr = ("a", f' href="{href}"') if href else ("span", "")
+    brand = f'<{tag} class="brand"{attr}>{logo_svg}<span>{brand_text}</span></{tag}>'
     if not tools_html:
         return brand
     return f'<div class="brandbar">{brand}<div class="tools">{tools_html}</div></div>'
@@ -288,17 +290,17 @@ def catalog_link(lang):
 
 
 def public_page(*, lang, title, crumb, body, footer, home="/", head="", css="", tools="",
-                catalog=True):
+                header="", catalog=True):
     """Pagina pubblica (guide, privacy, supporto) sulla shell unica
     templates/pages/public_shell.html: head SEO da `seo_head`, breadcrumb
     «Audiobook Maker › crumb», corpo, footer, CSS aggiuntivo della pagina.
     `title`, `crumb`, `body`, `footer` sono HTML gia' pronto; `tools` va a
-    destra del breadcrumb (es. il selettore della lingua del catalogo).
+    destra del breadcrumb, `header` prima (la testata fissa del catalogo).
     `catalog` aggiunge al footer il link al catalogo gratuito (spento sulle
     pagine del catalogo stesso)."""
     return render_page("public_shell", {
         "__LANG__": html_lang(lang), "__TITLE__": title, "__HEAD__": head, "__CSS__": css,
-        "__HOME__": home, "__CRUMB__": crumb, "__TOOLS__": tools, "__BODY__": body,
+        "__HEADER__": header, "__HOME__": home, "__CRUMB__": crumb, "__TOOLS__": tools, "__BODY__": body,
         "__FOOTER__": footer,
         "__SITE_LINKS__": f'<p class="site-links">{catalog_link(lang)}</p>' if catalog else "",
     })

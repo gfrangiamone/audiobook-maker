@@ -362,7 +362,8 @@ def free_catalog_root():
     if moved:
         return moved
     ui = free_catalog.ui_lang(_catalog_choice() + [_detect_lang_from_request()], "en")
-    return _catalog_page(free_catalog.index_html(ui, _base_url() or "", free_catalog.preset_lang([ui])),
+    return _catalog_page(free_catalog.index_html(ui, _base_url() or "", free_catalog.preset_lang([ui]),
+                                                 app=_catalog_app_platform()),
                          "Accept-Language, Cookie")
 
 
@@ -372,7 +373,8 @@ def free_catalog_hub(lang):
     if moved:
         return moved
     ui = free_catalog.ui_lang(_catalog_choice(), lang)
-    return _catalog_page(free_catalog.hub_html(lang, _base_url() or "", ui=ui), "Cookie")
+    return _catalog_page(free_catalog.hub_html(lang, _base_url() or "", ui=ui,
+                                               app=_catalog_app_platform()), "Cookie")
 
 
 @bp.route("/free-audiobooks/<lang>/<slug>/")
@@ -383,7 +385,8 @@ def free_catalog_book(lang, slug):
     ui = free_catalog.ui_lang(_catalog_choice(), lang)
     page = free_catalog.book_html(lang, slug, _base_url() or "", _qr_data_uri,
                                   app_url=_app_url_for_device,
-                                  stores_html=_install_buttons_html(ui), ui=ui)
+                                  stores_html=_install_buttons_html(ui), ui=ui,
+                                  app=_catalog_app_platform())
     # La pagina cambia col dispositivo (bottone dell'app al posto del QR) e
     # con la lingua scelta (cookie).
     return _catalog_page(page, "User-Agent, Cookie")

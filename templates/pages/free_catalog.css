@@ -1,26 +1,43 @@
-:root{--fc-ok:#2f7f4a;--fc-oks:rgba(58,158,92,.13);--fc-shadow:0 10px 30px rgba(60,40,20,.16),0 2px 6px rgba(60,40,20,.10);--fc-hero:linear-gradient(135deg,#fbf3e8 0%,#f3e3cf 55%,#ecd5b8 100%)}
+/* Accento e testo tenue piu' scuri di quelli della shell: qui fanno da testo piccolo
+   e da fondo dei bottoni (3,4:1 e 2,6:1 prima, ora almeno 4,5:1). --on-ac e' il
+   testo sopra l'accento; --fc-head-h l'altezza della testata fissa. */
+:root{--ac:#96570f;--ach:#7d480b;--on-ac:#fff;--txm:#706a62;--fc-head-h:52px;--fc-ok:#27703f;--fc-oks:rgba(58,158,92,.13);--fc-shadow:0 10px 30px rgba(60,40,20,.16),0 2px 6px rgba(60,40,20,.10);--fc-hero:linear-gradient(135deg,#fbf3e8 0%,#f3e3cf 55%,#ecd5b8 100%)}
 @media (prefers-color-scheme:dark){
-:root{--bg:#121116;--srf:#1c1b22;--srf2:#26252d;--brd:#34333d;--tx:#efebe5;--txd:#bdb7ae;--txm:#8f8a82;--ac:#eaa45c;--ach:#f3b878;--fc-ok:#7fd49b;--fc-oks:rgba(80,200,120,.14);--fc-shadow:0 10px 30px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.35);--fc-hero:linear-gradient(135deg,#221d1a 0%,#2a221b 55%,#33281d 100%)}
+:root{--bg:#121116;--srf:#1c1b22;--srf2:#26252d;--brd:#34333d;--tx:#efebe5;--txd:#bdb7ae;--txm:#8f8a82;--ac:#eaa45c;--ach:#f3b878;--on-ac:#1c1204;--fc-ok:#7fd49b;--fc-oks:rgba(80,200,120,.14);--fc-shadow:0 10px 30px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.35);--fc-hero:linear-gradient(135deg,#221d1a 0%,#2a221b 55%,#33281d 100%)}
 code{background:var(--srf2);color:var(--tx)}
 }
-body{max-width:960px}
+body{max-width:960px;padding-top:0}
 h1{margin:0 0 10px;line-height:1.15}
 h2{margin:0 0 12px}
 section,aside{margin:0 0 28px}
-/* Icone a tratto. I badge degli store (routes_pages._install_buttons_html) sono
-   l'artwork ufficiale con i propri fill: il tratto delle icone li impasta. */
-svg:not(.store-badge svg){fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* Icone a tratto. I badge degli store (routes_pages._install_buttons_html) e il
+   logo hanno i propri fill: il tratto delle icone li impasta. */
+svg:not(.store-badge svg,.brand svg){fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .fc-kicker{font-size:.75rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ac);margin:0 0 6px}
 .fc-chips{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
 .fc-chips li{margin:0;font-size:.82rem;font-weight:600;color:var(--tx);background:var(--srf);border:1px solid var(--brd);border-radius:999px;padding:5px 12px}
-.fc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:1rem;padding:13px 22px;border-radius:999px;border:1px solid var(--brd);background:var(--srf);color:var(--tx);text-decoration:none;min-height:48px;transition:transform .15s,box-shadow .15s,background .15s}
+.fc-btn{font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:1rem;padding:13px 22px;border-radius:999px;border:1px solid var(--brd);background:var(--srf);color:var(--tx);text-decoration:none;min-height:48px;transition:transform .15s,box-shadow .15s,background .15s}
 .fc-btn:hover{text-decoration:none;transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.12)}
 .fc-btn svg{width:20px;height:20px;flex:none}
-.fc-btn-primary{background:var(--ac);border-color:var(--ac);color:#fff}
-.fc-btn-primary:hover{background:var(--ach);color:#fff}
+.fc-btn-primary{background:var(--ac);border-color:var(--ac);color:var(--on-ac)}
+.fc-btn-primary:hover{background:var(--ach);color:var(--on-ac)}
 .fc-btn-ghost{background:transparent}
 .fc-hint{font-size:.82rem;color:var(--txm);margin:8px 0 0}
 .fc-small{font-size:.82rem;color:var(--txm)}
+
+/* Testata fissa: marchio e bottone verso la home sempre a portata. La fascia a
+   tutta larghezza e la sua linea sono due ombre: con margini a 100vw la barra di
+   scorrimento del PC lasciava 8 px di spostamento laterale. */
+.fc-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;height:var(--fc-head-h);margin:0 0 17px;background:var(--srf);box-shadow:0 -100vmax 0 100vmax var(--srf),0 calc(1px - 100vmax) 0 100vmax var(--brd)}
+.fc-head .brand{display:flex;align-items:center;gap:8px;min-height:44px;margin-right:auto;color:var(--tx);font-weight:700;line-height:1.1;text-decoration:none}
+.fc-head .brand svg{width:32px;height:32px;flex:none}
+.fc-head a.brand:hover{color:var(--ac)}
+.fc-head-back{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0 -4px 0 -12px;color:var(--ac)}
+.fc-head-back svg{width:24px;height:24px;stroke-width:2.2}
+.fc-head-cta{min-height:38px;padding:4px 16px;font-size:.92rem;line-height:1.15;text-align:center}
+/* Nell'app iOS il percorso avrebbe un link alla home che l'app blocca. */
+.fc-inapp+.topbar{display:none}
+:is(#fc-list,#fc-scheda,#fc-app){scroll-margin-top:calc(var(--fc-head-h) + 14px)}
 
 /* testata dell'indice */
 .fc-hero{position:relative;display:grid;grid-template-columns:1fr;gap:18px;padding:26px 22px;border-radius:22px;background:var(--fc-hero);overflow:hidden}
@@ -45,7 +62,7 @@ svg:not(.store-badge svg){fill:none;stroke:currentColor;stroke-width:1.8;stroke-
 .fc-shelf.fc-js .fc-shelf-row{scrollbar-width:none}
 .fc-shelf.fc-js .fc-shelf-row::-webkit-scrollbar{display:none}
 .fc-shelf-nav{position:absolute;top:60px;z-index:2;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1px solid var(--brd);border-radius:50%;background:var(--srf);color:var(--tx);box-shadow:var(--fc-shadow);cursor:pointer;transition:background .15s,border-color .15s,color .15s}
-.fc-shelf-nav:hover{background:var(--ac);border-color:var(--ac);color:#fff}
+.fc-shelf-nav:hover{background:var(--ac);border-color:var(--ac);color:var(--on-ac)}
 .fc-shelf-nav[hidden]{display:none}
 .fc-shelf-nav svg{width:22px;height:22px}
 .fc-shelf-prev{left:-8px}
@@ -69,13 +86,16 @@ svg:not(.store-badge svg){fill:none;stroke:currentColor;stroke-width:1.8;stroke-
 
 /* elenco completo */
 .fc-catalog h2{font-size:1.35rem}
-.fc-tools{position:sticky;top:0;z-index:3;background:var(--bg);padding:10px 0 12px;margin:0 0 8px}
-.fc-search label{display:block;font-size:.8rem;font-weight:600;color:var(--txd);margin-bottom:5px}
+/* Fissa resta la sola riga di ricerca: con etichetta e filtri copriva 151 px. */
+.fc-tools{position:sticky;top:var(--fc-head-h);z-index:3;background:var(--bg);padding:8px 0;margin:0 0 4px}
+#fc-list{scroll-margin-top:calc(var(--fc-head-h) + 70px)}
+.fc-search label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fc-search-box{position:relative}
 .fc-search-box svg{position:absolute;left:14px;top:50%;width:19px;height:19px;transform:translateY(-50%);color:var(--txm)}
 .fc-search input{width:100%;font:inherit;font-size:16px;padding:12px 14px 12px 42px;border:1px solid var(--brd);border-radius:999px;background:var(--srf);color:var(--tx)}
 .fc-search input:focus{outline:2px solid var(--ac);outline-offset:1px}
-.fc-filters{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.fc-filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.fc-filters[hidden]{display:none}
 .fc-search-row{display:flex;gap:10px;align-items:stretch}
 .fc-search-row .fc-search-box{flex:1;min-width:0}
 .fc-search-row select{flex:none;max-width:42%;font:inherit;font-size:16px;font-weight:600;padding:0 14px;border:1px solid var(--brd);border-radius:999px;background:var(--srf);color:var(--tx);cursor:pointer}
@@ -123,7 +143,8 @@ svg:not(.store-badge svg){fill:none;stroke:currentColor;stroke-width:1.8;stroke-
 .fc-card .fc-dur{margin-left:10px}
 .fc-card .fc-dur::before{content:"·";margin-right:6px;color:var(--brd)}
 .fc-card .fc-dur:empty::before{content:none}
-.fc-empty{text-align:center;color:var(--txm);margin:18px 0}
+.fc-empty{text-align:center;color:var(--txd);margin:18px 0}
+.fc-empty .fc-btn[hidden]{display:none}
 
 /* invito */
 .fc-cta{background:var(--srf);border:1px solid var(--brd);border-left:5px solid var(--ac);border-radius:18px;padding:20px 22px}
@@ -141,13 +162,13 @@ svg:not(.store-badge svg){fill:none;stroke:currentColor;stroke-width:1.8;stroke-
 .fc-cp{font-size:1.55rem;letter-spacing:-.03em;color:var(--tx)}
 .fc-cp i{font-style:normal;font-weight:500;color:#1e7a5a}
 .fc-cp b{font-weight:800}
-@media (prefers-color-scheme:dark){.fc-cp i{color:#4fb893}}
+@media (prefers-color-scheme:dark){.fc-cp i{color:#4fb893}.fc-bhero-bg{--fc-bg-o:.18}}
 .fc-promo-text{flex:1 1 260px}
 .fc-promo em{font-style:normal;font-weight:700;color:var(--ac);white-space:nowrap}
 
 /* pagina del libro */
 .fc-bhero{position:relative;border-radius:24px;overflow:hidden;background:var(--fc-hero);margin-bottom:22px}
-.fc-bhero-bg{position:absolute;inset:-40px;background-image:var(--cover);background-size:cover;background-position:center;filter:blur(38px) saturate(1.2);opacity:.45;transform:scale(1.1)}
+.fc-bhero-bg{position:absolute;inset:-40px;background-image:var(--cover);background-size:cover;background-position:center;filter:blur(38px) saturate(1.2);opacity:var(--fc-bg-o,.45);transform:scale(1.1)}
 .fc-bhero-in{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:18px;padding:26px 20px 24px}
 .fc-bcover{width:min(230px,62vw);height:auto;aspect-ratio:1;border-radius:14px;box-shadow:var(--fc-shadow);object-fit:cover}
 .fc-bcover.fc-noimg{font-size:3rem}
@@ -215,3 +236,58 @@ svg:not(.store-badge svg){fill:none;stroke:currentColor;stroke-width:1.8;stroke-
   .fc-sgrid{grid-template-columns:1fr 1fr}
   .fc-sgroup:last-child{grid-column:1/-1}
 }
+
+/* Telefono e WebView dell'app: caratteri e copertine piu' piccoli, i libri e il
+   bottone «Scarica» stanno nella prima schermata. */
+@media (max-width:639px){
+  body{padding:0 16px 20px;line-height:1.6}
+  h2,.fc-shelf h2,.fc-catalog h2{font-size:1.2rem;margin-bottom:8px}
+  section,aside{margin-bottom:20px}
+  p,li{font-size:.95rem}
+  .topbar,.fc-back-top,.fc-hero .fc-kicker,.fc-bhero .fc-kicker{display:none}
+  .fc-head{margin-bottom:12px}
+  .fc-head .brand{font-size:.9rem}
+  .fc-head .brand span{width:min-content}
+  .fc-head .fc-head-cta{min-height:36px;padding:3px 12px;font-size:.82rem}
+  .fc-uilang summary{gap:4px;padding:6px 10px}
+  .fc-uilang summary svg{display:none}
+  .fc-btn{font-size:.95rem;padding:10px 18px;min-height:46px}
+  .fc-hero{padding:14px 16px;border-radius:16px;margin-bottom:16px}
+  .fc-hero h1{font-size:1.4rem;margin:0}
+  .fc-shelf-row{gap:12px;padding-bottom:6px}
+  .fc-shelf-item,.fc-shelf-cover{width:128px}
+  .fc-shelf-cover{height:128px;margin-bottom:6px}
+  .fc-shelf-item strong{font-size:.88rem}
+  .fc-shelf-item .fc-dur{display:flex;margin:2px 0 0}
+  .fc-shelf-item .fc-dur::before{content:none}
+  .fc-search input,.fc-search-row select{padding-top:9px;padding-bottom:9px}
+  .fc-list{gap:8px}
+  .fc-card{gap:12px;padding:8px 10px 8px 8px;border-radius:14px}
+  .fc-thumb{width:64px;height:64px}
+  .fc-card h3{font-size:.95rem;line-height:1.25}
+  .fc-author{font-size:.85rem}
+  .fc-lang,.fc-shelf-item .fc-lang{font-size:.75rem;padding:3px 8px 3px 6px}
+  .fc-step{padding:10px 14px}
+  .fc-cta{padding:14px 16px}
+  .fc-bhero{border-radius:18px;margin-bottom:16px}
+  .fc-bhero-in{gap:12px;padding:16px 14px}
+  .fc-bcover{width:min(168px,46vw)}
+  .fc-bhero h1{font-size:1.5rem;margin-bottom:4px}
+  .fc-bhero .fc-author{font-size:.98rem}
+  .fc-bhero .fc-chips{gap:6px;margin-top:8px}
+  .fc-bhero .fc-chips li{font-size:.78rem;padding:3px 10px}
+  /* Primo bottone a tutta riga, gli altri due affiancati sotto. */
+  .fc-bactions{flex-flow:row wrap;gap:8px;margin-top:12px}
+  .fc-bactions .fc-btn{flex:1 1 40%;width:auto}
+  .fc-bactions .fc-btn-primary{flex-basis:100%}
+  .fc-bactions .fc-btn:not(.fc-btn-primary){min-height:42px;padding:6px 10px;font-size:.86rem}
+  .fc-player,.fc-app,.fc-scheda,.fc-ebook{border-radius:16px;padding:14px}
+  .fc-player-head h2,.fc-app h2,.fc-ebook h2{font-size:1.1rem}
+  .fc-desc p{font-size:.97rem}
+  .fc-sgroup dl>div{padding:6px 0}
+  .fc-sgroup dt{font-size:.8rem}
+  .fc-sgroup dd{font-size:.86rem}
+}
+/* Schermi strettissimi (320 px): del marchio resta il logo accanto alla freccia. */
+@media (max-width:359px){.fc-head-back+.brand span{display:none}}
+@media (min-width:640px){:root{--fc-head-h:60px}}
