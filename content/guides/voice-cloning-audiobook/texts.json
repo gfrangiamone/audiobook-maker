@@ -7,7 +7,7 @@
    "About <strong>5 minutes</strong> for the sampling and 1&ndash;4 minutes to wait for the test clips.",
    "A valid <strong>email address</strong>: you will receive the voice code and the link to manage or delete the voice.",
    "The book to convert, in <strong>EPUB, PDF or TXT</strong> format.",
-   "The sample can be recorded in English, Italian, French, Spanish, German, Portuguese, Dutch, Chinese and Hindi."
+   "The sample can be recorded in English, Italian, French, Spanish, German, Portuguese, Dutch, Chinese, Japanese, Korean and Hindi."
   ],
   "steps_h2": "Step by step: from your voice to the audiobook",
   "steps": [
@@ -98,7 +98,7 @@
    "Circa <strong>5 minuti</strong> per il campionamento e 1&ndash;4 minuti di attesa per le prove.",
    "Un <strong>indirizzo email</strong> valido: riceverai il codice-voce e il link per gestire o eliminare la voce.",
    "Il libro da convertire, in formato <strong>EPUB, PDF o TXT</strong>.",
-   "Il campione può essere registrato in italiano, inglese, francese, spagnolo, tedesco, portoghese, olandese, cinese e hindi."
+   "Il campione può essere registrato in italiano, inglese, francese, spagnolo, tedesco, portoghese, olandese, cinese, giapponese, coreano e hindi."
   ],
   "steps_h2": "Passo passo: dalla tua voce all'audiolibro",
   "steps": [
@@ -189,7 +189,7 @@
    "Environ <strong>5 minutes</strong> pour l'échantillonnage et 1&ndash;4 minutes d'attente pour les essais.",
    "Une <strong>adresse e-mail</strong> valide : vous recevrez le code-voix et le lien pour gérer ou supprimer la voix.",
    "Le livre à convertir, au format <strong>EPUB, PDF ou TXT</strong>.",
-   "L'échantillon peut être enregistré en français, anglais, italien, espagnol, allemand, portugais, néerlandais, chinois et hindi."
+   "L'échantillon peut être enregistré en français, anglais, italien, espagnol, allemand, portugais, néerlandais, chinois, japonais, coréen et hindi."
   ],
   "steps_h2": "Pas à pas : de votre voix au livre audio",
   "steps": [
@@ -280,7 +280,7 @@
    "Unos <strong>5 minutos</strong> para el muestreo y 1&ndash;4 minutos de espera para las pruebas.",
    "Una <strong>dirección de correo</strong> válida: recibirás el código de voz y el enlace para gestionar o eliminar la voz.",
    "El libro que quieres convertir, en formato <strong>EPUB, PDF o TXT</strong>.",
-   "La muestra puede grabarse en español, inglés, italiano, francés, alemán, portugués, neerlandés, chino e hindi."
+   "La muestra puede grabarse en español, inglés, italiano, francés, alemán, portugués, neerlandés, chino, japonés, coreano e hindi."
   ],
   "steps_h2": "Paso a paso: de tu voz al audiolibro",
   "steps": [
@@ -371,7 +371,7 @@
    "Etwa <strong>5 Minuten</strong> für die Aufnahme und 1&ndash;4 Minuten Wartezeit für die Hörproben.",
    "Eine gültige <strong>E-Mail-Adresse</strong>: Sie erhalten den Stimmcode und den Link zum Verwalten oder Löschen der Stimme.",
    "Das Buch, das Sie umwandeln möchten, im Format <strong>EPUB, PDF oder TXT</strong>.",
-   "Die Stimmprobe kann auf Deutsch, Englisch, Italienisch, Französisch, Spanisch, Portugiesisch, Niederländisch, Chinesisch und Hindi aufgenommen werden."
+   "Die Stimmprobe kann auf Deutsch, Englisch, Italienisch, Französisch, Spanisch, Portugiesisch, Niederländisch, Chinesisch, Japanisch, Koreanisch und Hindi aufgenommen werden."
   ],
   "steps_h2": "Schritt für Schritt: von Ihrer Stimme zum Hörbuch",
   "steps": [
@@ -462,7 +462,7 @@
    "大约 <strong>5 分钟</strong>用于录制样本，另需等待 1&ndash;4 分钟生成试听音频。",
    "一个有效的<strong>电子邮箱</strong>：你将收到语音代码以及管理或删除声音的链接。",
    "要转换的书籍，格式为 <strong>EPUB、PDF 或 TXT</strong>。",
-   "声音样本可以使用以下语言录制：中文、英语、意大利语、法语、西班牙语、德语、葡萄牙语、荷兰语和印地语。"
+   "声音样本可以使用以下语言录制：中文、英语、意大利语、法语、西班牙语、德语、葡萄牙语、荷兰语、日语、韩语和印地语。"
   ],
   "steps_h2": "分步操作：从你的声音到有声书",
   "steps": [
@@ -553,7 +553,7 @@
    "सैंपल के लिए लगभग <strong>5 मिनट</strong> और ट्रायल बनने के लिए 1&ndash;4 मिनट का इंतज़ार.",
    "एक मान्य <strong>ईमेल पता</strong>: आपको वॉइस कोड और आवाज़ को प्रबंधित करने या हटाने का लिंक मिलेगा.",
    "बदलने के लिए किताब, <strong>EPUB, PDF या TXT</strong> फ़ॉर्मैट में.",
-   "सैंपल इन भाषाओं में रिकॉर्ड किया जा सकता है: हिंदी, अंग्रेज़ी, इतालवी, फ़्रेंच, स्पेनिश, जर्मन, पुर्तगाली, डच और चीनी."
+   "सैंपल इन भाषाओं में रिकॉर्ड किया जा सकता है: हिंदी, अंग्रेज़ी, इतालवी, फ़्रेंच, स्पेनिश, जर्मन, पुर्तगाली, डच, चीनी, जापानी और कोरियाई."
   ],
   "steps_h2": "चरण-दर-चरण: आपकी आवाज़ से ऑडियोबुक तक",
   "steps": [

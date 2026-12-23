@@ -6,6 +6,7 @@ import warnings
 
 import pytest
 
+import voice_clone_audio as vca
 import voice_clone_prompts as vcp
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,8 +24,8 @@ def _scrivi(path, prompts):
         json.dump({"schema": "abm-voice-clone-prompts/1", "prompts": prompts}, fh)
 
 
-def test_file_reale_ha_le_nove_lingue():
-    assert vcp.languages() == ["de", "en", "es", "fr", "hi", "it", "nl", "pt", "zh"]
+def test_file_reale_ha_le_undici_lingue():
+    assert vcp.languages() == ["de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pt", "zh"]
 
 
 def test_prompt_for_testo_unico_ignora_il_genere():
@@ -41,6 +42,17 @@ def test_prompt_for_hindi_e_neutra_rispetto_al_genere():
     m, f = vcp.prompt_for("hi", "m"), vcp.prompt_for("hi", "f")
     assert m == f
     assert "टहलता" not in m and "टहलती" not in m
+
+
+def test_giapponese_e_coreano_si_tagliano_a_fine_frase():
+    """Il campione si accorcia alla fine di frase vicina agli 8 s
+    (`voice_clone_audio.choose_cut`): servono tre frasi col terminatore che
+    la regola riconosce, a larghezza piena in giapponese."""
+    for lang in ("ja", "ko"):
+        testo = vcp.prompt_for(lang, "f")
+        assert testo == vcp.prompt_for(lang, "m")
+        fini = [m.end() for m in vca._FINE_FRASE_RE.finditer(testo)]
+        assert len(fini) == 3 and fini[-1] == len(testo), (lang, fini)
 
 
 def test_lingua_sconosciuta_o_genere_sconosciuto():
