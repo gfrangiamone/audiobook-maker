@@ -47,6 +47,10 @@ def test_la_chiave_pocket_si_legge_batch():
     assert _model_display(_html())[pocket_catalog.MODEL_ID] == "Batch"
 
 
+def test_la_colonna_chiama_abm_tts_come_il_selettore():
+    assert _model_display(_html())[voxcpm_catalog.MODEL_ID] == voxcpm_catalog.MODEL_LABEL
+
+
 def test_filtro_modello_ha_abm_tts_batch():
     assert ('<option value="%s">ABM TTS (batch)</option>' % pocket_catalog.MODEL_ID) in _html()
 

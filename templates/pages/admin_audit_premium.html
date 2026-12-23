@@ -711,12 +711,12 @@
   }
   // Chiave modello persistita -> etichetta di colonna. "v2" e' la chiave
   // storica del catalogo VoxCPM (resta nel JSONL e nei filtri), ma a video
-  // il modello si chiama Fast, sia per le voci di catalogo sia campionate.
+  // il modello si chiama ABM TTS, sia per le voci di catalogo sia campionate.
   // "v1" e' la chiave delle voci Pocket (pocket:v1:<ll-CC>/<Nome>): Batch.
   // "batch" e' il modello batch servito da VoxCPM (voxcpm:batch:...).
   // "s3pro" e "drama3" sono lo studio (fish:s3pro:...) e Drama 3; il filtro
   // "drama3" trova anche i libri dello studio letti dal ripiego d'emergenza.
-  const MODEL_DISPLAY = {"v2": "Fast", "v1": "Batch", "batch": "Batch VoxCPM", "s3pro": "Studio", "drama3": "Drama"};
+  const MODEL_DISPLAY = {"v2": "ABM TTS", "v1": "Batch", "batch": "Batch VoxCPM", "s3pro": "Studio", "drama3": "Drama"};
   function modelLabel(k){ return MODEL_DISPLAY[k] || k; }
   // Chi ha letto il libro: il backend principale col dettaglio nel titolo, o
   // i modelli uno per uno quando il motore ne conta il costo (studio: quello
