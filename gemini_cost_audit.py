@@ -32,11 +32,19 @@ def append_record(record: dict):
     _store.append(record)
 
 
+def has_model(rec, model):
+    """Il record e' di `model`: quello del libro, o uno di quelli che ne hanno
+    letto dei blocchi (`usage_by_model`: Drama 3 nel ripiego dello studio)."""
+    return rec.get("model_key") == model or model in (rec.get("usage_by_model") or {})
+
+
 def iter_records(model=None, language=None, outcome=None,
                  date_from=None, date_to=None):
-    """Itera record applicando filtri. date_from/to: ISO date 'YYYY-MM-DD'."""
-    return _store.iter(filters={"model_key": model, "language": language},
+    """Itera record applicando filtri (`model`: vedi `has_model`).
+    date_from/to: ISO date 'YYYY-MM-DD'."""
+    recs = _store.iter(filters={"language": language},
                        outcome=outcome, date_from=date_from, date_to=date_to)
+    return (r for r in recs if not model or has_model(r, model))
 
 
 def aggregate(model=None, language=None, date_from=None, date_to=None):

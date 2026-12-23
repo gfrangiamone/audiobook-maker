@@ -190,6 +190,8 @@
           <option value="v2">ABM TTS</option>
           <option value="v1">ABM TTS (batch)</option>
           <option value="batch">ABM TTS (batch) VoxCPM</option>
+          <option value="s3pro">ABM TTS (studio) Fish S3 Pro</option>
+          <option value="drama3">ABM TTS (drama) Fish Drama 3</option>
         </select>
       </div>
       <div>
@@ -712,7 +714,9 @@
   // il modello si chiama Fast, sia per le voci di catalogo sia campionate.
   // "v1" e' la chiave delle voci Pocket (pocket:v1:<ll-CC>/<Nome>): Batch.
   // "batch" e' il modello batch servito da VoxCPM (voxcpm:batch:...).
-  const MODEL_DISPLAY = {"v2": "Fast", "v1": "Batch", "batch": "Batch VoxCPM"};
+  // "s3pro" e "drama3" sono lo studio (fish:s3pro:...) e Drama 3; il filtro
+  // "drama3" trova anche i libri dello studio letti dal ripiego d'emergenza.
+  const MODEL_DISPLAY = {"v2": "Fast", "v1": "Batch", "batch": "Batch VoxCPM", "s3pro": "Studio", "drama3": "Drama"};
   function modelLabel(k){ return MODEL_DISPLAY[k] || k; }
   // Chi ha letto il libro: il backend principale col dettaglio nel titolo, o
   // i modelli uno per uno quando il motore ne conta il costo (studio: quello

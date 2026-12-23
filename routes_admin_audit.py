@@ -742,7 +742,7 @@ def admin_api_gemini_cost_audit():
     out_filter = _norm(outcome)
     if out_filter in (None, "running"):
         for r in _synth_running_gemini_audit_records():
-            if _norm(model) and r.get("model_key") != _norm(model):
+            if _norm(model) and not gemini_cost_audit.has_model(r, _norm(model)):
                 continue
             if _norm(language) and r.get("language") != _norm(language):
                 continue

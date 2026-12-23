@@ -10,7 +10,11 @@ import subprocess
 
 import pytest
 
+import fish_tts
+import gemini_tts
 import pocket_catalog
+import speechify_tts
+import voxcpm_catalog
 
 ADMIN_HTML = pathlib.Path(__file__).resolve().parent.parent.joinpath(
     "templates", "pages", "admin_audit_premium.html")
@@ -45,6 +49,18 @@ def test_la_chiave_pocket_si_legge_batch():
 
 def test_filtro_modello_ha_abm_tts_batch():
     assert ('<option value="%s">ABM TTS (batch)</option>' % pocket_catalog.MODEL_ID) in _html()
+
+
+def test_filtro_modello_ha_ogni_modello_premium():
+    # Il menu e' scritto a mano: lo studio c'era da giorni e non compariva.
+    html = _html()
+    menu = html[html.index('id="tts_auditModelFilter"'):]
+    voci = re.findall(r'<option value="([^"]+)">', menu[:menu.index("</select>")])
+    modelli = {*gemini_tts.GEMINI_MODELS, speechify_tts.MODEL_ID, voxcpm_catalog.MODEL_ID,
+               voxcpm_catalog.BATCH_MODEL_ID, pocket_catalog.MODEL_ID, *fish_tts.MODELS}
+    assert modelli <= set(voci)
+    assert len(voci) == len(set(voci))
+    assert set(fish_tts.MODELS) <= set(_model_display(html))
 
 
 def test_righe_e_aggregati_usano_il_margine_netto_sul_prezzo():

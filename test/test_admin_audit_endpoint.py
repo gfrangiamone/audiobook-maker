@@ -253,3 +253,25 @@ def test_riga_live_porta_avanzamento_e_posto_in_coda():
     finally:
         for k in ("Jlivepct", "Jlivecoda", "Jliveturno"):
             audiobook_app.jobs.pop(k, None)
+
+
+def test_filtro_modello_studio_e_drama3(client, admin_headers, monkeypatch):
+    """Un libro dello studio letto in parte dal ripiego su Drama 3 resta
+    registrato come `s3pro`: esce con tutti e due i filtri, anche in corso."""
+    def rec(job_id, model, *served, outcome="completed"):
+        return {"job_id": job_id, "model_key": model, "language": "it", "outcome": outcome,
+                "user_price_eur_charged": 5.0, "usage_by_model": {m: {"calls": 1} for m in served}}
+    for r in (rec("solo_studio", "s3pro", "s3-pro-free", "s3-pro"),
+              rec("con_ripiego", "s3pro", "s3-pro-free", "drama3"), rec("altro", "v2")):
+        gemini_cost_audit.append_record(r)
+    monkeypatch.setattr(routes_admin_audit, "_synth_running_gemini_audit_records", lambda: [
+        rec("live_ripiego", "s3pro", "drama3", outcome="running"), rec("live_altro", "flash31", outcome="running")])
+
+    def ids(model):
+        d = client.get("/admin/api/gemini_cost_audit?model=" + model, headers=admin_headers).get_json()
+        assert d["aggregates"]["count"] == d["count"]
+        return {r["job_id"] for r in d["records"]}
+    assert ids("s3pro") == {"solo_studio", "con_ripiego", "live_ripiego"}
+    assert ids("drama3") == {"con_ripiego", "live_ripiego"}
+    assert ids("v2") == {"altro"}
+    assert len(ids("all")) == 5
