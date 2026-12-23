@@ -35,6 +35,13 @@ def test_elenco_buoni_admin_chiama_abm_tts_come_il_selettore():
     assert f"voxcpm:'{voxcpm_catalog.MODEL_LABEL}'," in src
 
 
+def test_nessuna_pagina_admin_dice_ancora_fast():
+    # «ABM TTS (fast)» e' diventato «ABM TTS» il 23/12/2026.
+    pagine = list((ROOT / "templates/pages").glob("admin_*.html"))
+    assert pagine
+    assert not [p.name for p in pagine if re.search(r"\bFast\b", p.read_text(encoding="utf-8"))]
+
+
 def test_spa_strings_never_name_the_engine():
     # Chiavi, classi CSS e commenti possono dire voxcpm: i testi no.
     src = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
