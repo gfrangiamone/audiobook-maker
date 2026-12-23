@@ -3723,9 +3723,9 @@ function fillPreview(d){
 }
 
 function updateSelection(){
-  // Clear any stale "selection too large" error: the user is changing the selection
-  // in response to it, so the previous message is no longer relevant.
-  const s3errEl=document.getElementById('s3err');if(s3errEl)s3errEl.innerHTML='';
+  // Clear any stale selection error (too large, no chapters): the user is changing the
+  // selection in response to it, so the previous message is no longer relevant.
+  ['s3err','p2info'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=''});
   let boxes=document.querySelectorAll('#chl .col-sel input[type=checkbox]');
   if(!boxes.length)boxes=document.querySelectorAll('#chapterRows .chapter-row input[type=checkbox]');
   let cnt=0,words=0,mins=0;

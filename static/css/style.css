@@ -39,10 +39,10 @@ body{font-family:'DM Sans','PingFang SC','Microsoft YaHei','Hiragino Sans GB','N
 @media(max-width:700px){.bg-deco svg{opacity:calc(var(--deco-opacity) * .5)}}
 
 /* ═══ LAYOUT ═══ */
-.app{display:block;width:100%;max-width:760px!important;margin:0 auto!important;padding:0 24px 80px;position:relative;z-index:1}
+.app{display:block;width:100%;max-width:760px!important;margin:0 auto!important;--app-x:24px;padding:0 var(--app-x) 80px;position:relative;z-index:1}
 
 /* ═══ HEADER ═══ */
-.hdr{display:flex;align-items:flex-start;justify-content:flex-start;gap:16px;padding:10px 24px 14px;margin:0 -24px 0;background:#F5EDE0;border-bottom:1px solid #E8D9C4;position:relative;z-index:10;flex-wrap:nowrap}
+.hdr{display:flex;align-items:flex-start;justify-content:flex-start;gap:16px;padding:10px var(--app-x) 14px;margin:0 calc(-1*var(--app-x)) 0;background:#F5EDE0;border-bottom:1px solid #E8D9C4;position:relative;z-index:10;flex-wrap:nowrap}
 [data-theme="dark"] .hdr{background:#1e1b17;border-bottom-color:#3a3228}
 .hdr h1{font-family:inherit;font-size:1.25rem;font-weight:650;letter-spacing:-.01em;color:#5C3D1E;background:none;-webkit-text-fill-color:unset;margin-bottom:0;display:block}
 [data-theme="dark"] .hdr h1{color:#e0c8a0}
@@ -90,7 +90,7 @@ body{font-family:'DM Sans','PingFang SC','Microsoft YaHei','Hiragino Sans GB','N
 .acct-btn.on::after{content:'';position:absolute;right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:#2ea043;border:2px solid var(--srf,#fff)}
 .acct-btn{position:relative}
 .acct-toast{background:#2ea043}
-.acct-menu{position:absolute;right:0;top:34px;min-width:200px;background:var(--srf);border:1px solid var(--brd);border-radius:var(--rs);box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;z-index:900;display:flex;flex-direction:column;gap:2px}
+.acct-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:200px;background:var(--srf);border:1px solid var(--brd);border-radius:var(--rs);box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;z-index:900;display:flex;flex-direction:column;gap:2px}
 .acct-menu-email{font-size:.78rem;color:var(--txm);padding:6px 10px;border-bottom:1px solid var(--brd);margin-bottom:4px;word-break:break-all}
 .acct-menu-item{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:6px;font:inherit;font-size:.88rem;color:var(--tx);cursor:pointer;text-decoration:none}
 .acct-menu-item:hover{background:var(--srf2)}
@@ -446,112 +446,6 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 .disc{display:none}
 ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--srf2)}::-webkit-scrollbar-thumb{background:var(--brd);border-radius:3px}
 
-/* ═══ MOBILE RESPONSIVE IMPROVEMENTS ═══ */
-@media(max-width:600px){
-  /* General app padding */
-  .app{padding:20px 12px 60px}
-  
-  /* Header */
-  .hdr{margin-bottom:4px}
-  .hdr h1{font-size:1.6rem;gap:8px}
-  .disc{margin-top:6px;margin-bottom:12px;padding:12px 14px}
-  .hdr-icon{width:32px;height:32px}
-  
-  /* Step headers */
-  .sh{padding:14px 16px;font-size:.92rem}
-  .step-body{padding:14px 16px}
-  
-  /* Buttons - larger touch targets */
-  .btn{padding:12px 20px;font-size:.95rem;min-height:48px}
-  .btn-g{padding:14px 24px;font-size:1rem;min-height:52px}
-  .btn-g:disabled{min-height:52px}
-  
-  /* Chapter list table */
-  .col-sel input[type=checkbox]{width:22px;height:22px}
-  .col-sel{width:40px!important;padding:8px 4px!important}
-  .col-title{min-width:0;font-size:.88rem}
-  .col-words,.col-chars{font-size:.78rem}
-  .ch-num{font-size:.75rem;min-width:28px}
-  
-  /* Book info in step 3 */
-  .bk-info{gap:12px;margin-bottom:12px}
-  .bk-meta{font-size:.88rem}
-  .sv{font-size:1rem}
-  
-  /* Stats boxes */
-  .sb{gap:16px;padding:12px 0}
-  .sl{font-size:.7rem}
-  .sv{font-size:1rem}
-  
-  /* Selection bar links */
-  .sel-bar a{padding:6px 8px;font-size:.82rem}
-  .cn{font-size:.75rem}
-}
-
-@media(max-width:480px){
-  /* Further compact for very small screens */
-  .app{padding:16px 10px 50px}
-  .hdr{margin-left:-10px;margin-right:-10px}
-
-  /* Chapter list - compact mode */
-  .col-sel input[type=checkbox]{width:24px;height:24px}
-  .col-title{font-size:.82rem}
-  .col-words,.col-chars{font-size:.72rem;display:none!important}
-  .ch-num{font-size:.7rem;min-width:24px}
-  
-  /* Selection links - tighter spacing on mobile */
-  .sel-bar{gap:4px;font-size:.75rem}
-  .sel-bar a{padding:6px 6px;font-size:.76rem}
-  .sel-bar .sel-info{font-size:.75rem}
-}
-@media(max-width:380px){
-  .sel-bar{gap:2px;font-size:.7rem}
-  .sel-bar a{padding:5px 4px;font-size:.7rem}
-  .sel-bar .sel-info{font-size:.7rem}
-}
-
-@media(max-width:380px){
-  /* Extra small screens */
-  .col-title{font-size:.78rem}
-  .col-sel input[type=checkbox]{width:26px;height:26px}
-}
-
-@media(max-width:600px){#s3err{margin-top:12px}}
-@media(max-width:400px){
-  #btnAbmInfo{width:26px;height:26px;min-width:26px;font-size:.75rem}
-  #btnTranslate .btn-icon{display:none}
-}
-
-/* Mobile improvements for voice chip and text wrapping */
-@media(max-width:600px){
-  /* Voice chip - ensure it wraps properly */
-  .voice-chip{margin-top:8px;gap:8px}
-  .vc-badge{font-size:.75rem;padding:4px 8px}
-  .vc-badge span.vc-label{font-size:.72rem}
-  .vc-link{margin-left:0;margin-top:4px}
-  
-  /* Book metadata and stats */
-  .sv{font-size:.95rem;word-break:break-word}
-  .sl{font-size:.68rem}
-  
-  /* Upload zone filename */
-  .uz .fn{word-break:break-all;font-size:.85rem}
-  
-  /* Voice selector in step 2 */
-  .fr select{font-size:.88rem;padding:10px 36px 10px 12px}
-  
-  /* Book info in step 3 */
-  .bk-meta{font-size:.82rem;word-break:break-word}
-  .bk-meta > div:first-child{font-size:.95rem}
-}
-
-/* Extra small screens */
-@media(max-width:380px){
-  .vc-badge{font-size:.7rem;padding:3px 6px}
-  .vc-badge span.vc-label{font-size:.68rem}
-  .bk-meta{font-size:.78rem}
-}
-
 /* ═══ COOKIE CONSENT BANNER (GDPR / Consent Mode v2) ═══ */
 #cookieBanner{position:fixed;left:16px;right:16px;bottom:16px;max-width:760px;margin:0 auto;background:var(--srf);border:1px solid var(--brd);border-radius:var(--r);box-shadow:0 8px 32px rgba(0,0,0,.18);padding:18px 20px;z-index:3000;display:none;font-size:.92rem;line-height:1.5}
 #cookieBanner.show{display:block}
@@ -847,73 +741,139 @@ html{scroll-padding:76px 0 92px}
 .share-btn:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.15)}
 .share-tw{background:#1DA1F2}.share-fb{background:#1877F2}.share-wa{background:#25D366}.share-tg{background:#26A5E4}.share-link-btn{background:var(--txm)}
 
-/* ═══ WIZARD RESPONSIVE ═══ */
+/* ═══ TELEFONO ═══
+   Tutto cio' che cambia su schermo stretto sta qui, con una soglia sola. Le
+   classi dichiarate piu' in basso nel file portano .wizard davanti, cosi'
+   vincono qualunque sia l'ordine. */
+/* Safari su iOS ingrandisce la pagina quando si tocca un campo sotto i 16px.
+   !important perche' molti campi hanno la misura in una regola con id o inline. */
+@media(max-width:640px),(pointer:coarse){
+  :is(input,select,textarea){font-size:16px!important}
+}
 @media(max-width:640px){
-  .wizard{--card-x:18px;--card-y:24px}
-  .main-card{margin:0 auto 8px}
-  .wizard-step-dot .label{display:none}
+  html{scroll-padding:50px 0 68px}
+  .app{--app-x:12px;padding-bottom:48px}
+  label{font-size:.75rem;letter-spacing:.04em;margin-bottom:4px}
+  .btn{padding:10px 16px;font-size:.92rem;min-height:44px}
+  .al{padding:10px 12px;font-size:.82rem;margin-bottom:12px}
+
+  /* Testata: la toolbar sta in riga, non sovrapposta, e si prende il suo spazio
+     anche quando compare il bottone dell'account. */
+  .hdr{align-items:center;gap:10px;padding-top:7px;padding-bottom:7px}
+  .hdr-icon{width:34px;height:34px}
+  .hdr .hdr-inner{flex:1;gap:0;padding-right:0}
+  .hdr h1{font-size:1rem;line-height:1.25}
+  .hdr .tagline{font-size:.68rem;line-height:1.3}
+  .toolbar{position:static;transform:none;flex-shrink:0;gap:6px}
+  .toolbar .lang-current{min-width:64px;height:36px;padding:0 8px}
+  .toolbar .theme-btn{width:36px;height:36px}
+  .theme-sep{display:none}
+
+  /* Wizard: la scheda riempie lo schermo sotto l'indicatore (alto --nav-h),
+     cosi' la barra dei pulsanti tocca il fondo anche nei passi corti. */
+  .wizard{--card-x:14px;--card-y:16px;--nav-h:42px}
+  .main-card{min-height:0;margin:0 auto 8px}
+  .wizard:is([data-step="2"],[data-step="3"],[data-step="4"]) .main-card{min-height:calc(100vh - var(--nav-h));min-height:calc(100dvh - var(--nav-h))}
   .wizard-steps{gap:4px;padding:6px 12px 8px}
-  .wizard-connector{width:20px}
-  /* nowrap: in colonna con wrap la riga si allarga al testo piu' lungo ed esce dallo schermo. */
-  .form-row{flex-direction:column;flex-wrap:nowrap;gap:14px}
-  .panel-head{gap:14px}
-  .panel-head>.book-lang-row{flex:1 1 100%;justify-content:flex-start}
-  /* Una riga sola: «Indietro» diventa un'icona (il testo resta per gli screen
-     reader), il pulsante principale prende il resto, le azioni secondarie del
-     passo 2 stanno nel menu «Altro». */
-  .panel-footer{gap:8px;min-height:68px}
-  .panel-footer .btn{width:auto;min-height:48px;padding:10px 14px;margin:0;white-space:nowrap}
+  .wizard-step-dot .circle{width:28px;height:28px}
+  .wizard-step-dot .label{display:none}
+  .wizard-connector{width:20px;margin-bottom:0}
+  .panel h2{font-size:1.12rem;margin-bottom:2px}
+  .panel>.subtitle,.panel-head-main>.subtitle{font-size:.78rem}
+  .panel>.subtitle{margin-bottom:14px}
+  .panel-head{gap:6px;margin-bottom:12px}
+  .panel-head>.book-lang-row{flex:1 1 100%;justify-content:flex-start;gap:4px 5px;font-size:.76rem}
+
+  /* Passo 1 */
+  .uz{padding:24px 14px}
+  .uz .upload-icon-svg{width:40px;height:40px;margin-bottom:8px}
+  .uz .main-text{font-size:.9rem}
+  .uz .fn{font-size:.85rem}
+  .uz .upload-disclaimer{font-size:.72rem;margin-top:12px;padding-top:10px}
+
+  /* Passo 2: i capitoli li scorre la pagina, non un riquadro dentro la pagina.
+     Conteggio e «Seleziona tutti» restano fissi sotto l'indicatore; l'errore
+     sta sopra la barra dei pulsanti, senza portare in fondo all'elenco. */
+  .book-info-bar{gap:12px;padding:10px 12px;margin-bottom:12px}
+  .book-info-bar .cover{width:46px;height:64px}
+  .book-info-bar .cover .no-cover{font-size:1.5rem}
+  .book-info-bar .meta h3{font-size:.9rem;line-height:1.3}
+  .book-info-bar .meta .author{font-size:.78rem}
+  .book-info-bar .meta .stats{gap:6px;margin-top:6px}
+  .book-info-bar .meta .stats span{font-size:.7rem;padding:1px 8px}
+  .sel-bar{position:sticky;top:var(--nav-h);z-index:4;gap:0 2px;margin-top:0;padding:3px 8px;font-size:.75rem}
+  .sel-bar a{padding:7px 3px}
+  .chapter-list-wiz{max-height:none;overflow:visible}
+  .chapter-row{gap:8px;min-height:40px;padding:6px 10px;font-size:.82rem}
+  .chapter-row input{scroll-margin-top:76px}
+  .chapter-row .ch-num{min-width:22px}
+  .chapter-row .ch-chars{font-size:.7rem;padding:2px 7px}
+  #p2info:not(:empty){position:sticky;bottom:68px;z-index:4;margin-bottom:12px}
+  #p2info .al{margin:0;background:linear-gradient(var(--errs),var(--errs)),var(--srf)}
+
+  /* Passi 3 e 4. nowrap: in colonna con wrap la riga si allarga al testo piu'
+     lungo ed esce dallo schermo. */
+  .form-row{flex-direction:column;flex-wrap:nowrap;gap:10px;margin-bottom:12px}
+  .speed-slider-wrap{gap:8px;padding:2px 0}
+  .speed-labels{padding:0 calc(1.1rem + 8px);margin-top:0}
+  .preview-section{padding:12px 14px}
+  .preview-cost-row{gap:10px;margin-top:12px}
+  .ai-opt-card{padding:12px 14px;margin-bottom:12px}
+  .ai-opt-card .toggle-label{font-size:.88rem}
+  .ai-opt-card .toggle-desc{font-size:.76rem;margin-top:2px}
+  .summary-box{padding:8px 12px;font-size:.8rem}
+  .summary-box .summary-row{gap:12px;padding:5px 0}
+  .summary-box .summary-value{text-align:right}
+  .wizard .tab-bar{gap:2px}
+  .wizard .tab-panel{padding-top:12px}
+  .wizard .adv-options{margin:0 0 10px}
+  .wizard .adv-options>summary{padding:8px 12px;font-size:.8rem}
+  .wizard .cost-preview-box{padding:8px 12px}
+  .wizard .cost-preview-box .cost-value{font-size:18px}
+  .wizard .voxcpm-listen-box{padding:10px 12px;gap:8px}
+
+  /* Barra dei pulsanti su una riga: «Indietro» diventa un'icona, il pulsante
+     principale prende il resto, le azioni secondarie del passo 2 stanno nel
+     menu «Altro». */
+  .panel-footer{gap:8px;min-height:60px;padding-top:7px;padding-bottom:7px}
+  .panel-footer .btn{width:auto;padding:8px 14px;margin:0;white-space:nowrap}
   .panel-footer .left{flex:0 0 auto}
   .panel-footer .right{flex:1;min-width:0;gap:8px}
   .panel-footer .right .btn-p{flex:1}
-  .panel-footer .left>.btn-g>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .foot-more-btn{display:inline-flex;font-size:1.3rem;line-height:1}
   .panel-footer .foot-more{display:none;position:absolute;left:var(--card-x);bottom:calc(100% + 6px);flex-direction:column;align-items:stretch;
                            min-width:230px;padding:8px;background:var(--srf);border:1px solid var(--brd);border-radius:var(--rs);box-shadow:var(--shadow)}
   .panel-footer .foot-more.open{display:flex}
-  .book-info-bar{gap:14px}
-  .book-info-bar .cover{width:60px;height:84px}
-  .book-info-bar .meta h3{font-size:.92rem}
-  .book-info-bar .meta .stats{flex-wrap:wrap;gap:6px}
-  .book-info-bar .meta .stats span{font-size:.7rem;padding:2px 8px}
-  .speed-slider-wrap{gap:8px}
-  .speed-labels{padding:0 calc(1.1rem + 8px)}
-  .resources-grid{grid-template-columns:1fr}
-  .faq-card{order:-1}
-  .hdr{padding:12px 14px;gap:10px;min-height:60px;margin-left:-12px;margin-right:-12px}
-  .hdr .hdr-icon{width:40px;height:40px}
-  .hdr .hdr-inner{flex:1;min-width:0;gap:3px;padding-right:130px}
-  .hdr h1{font-size:1.2rem}
-  .hdr .tagline{font-size:.7rem;max-width:280px}
-  .toolbar{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:auto}
-  .toolbar .lang-current{min-width:78px;padding:5px 8px;font-size:.78rem}
-  .toolbar .theme-btn{width:30px;height:26px}
-  .completion-result .download-buttons .btn{max-width:none}
-  .completion-result #transferDoneArea .btn{max-width:none}
+  /* Testi tolti alla vista ma non agli screen reader. */
+  .panel-footer .left>.btn-g>span,.sel-bar .sel-info>[data-t]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+  /* Avanzamento e passo 5 */
+  .gen-details{margin-top:12px;padding:10px 14px;font-size:.82rem}
+  .completion-result{padding:4px 0}
+  .completion-result .success-icon{width:48px;height:48px;font-size:1.5rem;margin-bottom:10px}
+  .completion-result h3{font-size:1.1rem;margin-bottom:4px}
+  .completion-result .download-buttons{gap:10px;margin-top:16px}
+  .completion-result .actions-row{margin-top:16px}
+  .completion-result :is(.download-buttons,#transferDoneArea,.actions-row) .btn{max-width:none;padding:11px 16px;font-size:.94rem}
   .email-late-area.visible{flex-direction:column;align-items:stretch}
-  /* Schermo stretto: il bottone "Trasferisci" va sotto, stessa larghezza del box email. */
+  .email-late-area input[type=email]{min-width:auto}
+  /* Il bottone «Trasferisci» va sotto, stessa larghezza del box email; annulla e
+     trasferimento impilati, entrambi a tutta larghezza. */
   .email-transfer-row>.email-late-area.visible,
   .email-transfer-row>#transferStartArea{flex:1 1 100%}
   .email-transfer-row>#transferStartArea .btn{width:100%}
-  /* Schermo stretto: annulla e trasferimento impilati, entrambi a tutta larghezza. */
   .cancel-transfer-row{flex-direction:column;gap:0}
   .cancel-transfer-row>#transferCancelSlot .btn{width:100%}
-  .email-late-area input[type=email]{min-width:auto}
+
+  /* Sotto il wizard */
+  .resources-grid{grid-template-columns:1fr}
+  .faq-card{order:-1}
 }
 @media(max-width:400px){
-  .chapter-row{gap:8px;padding:10px 12px;font-size:.82rem}
-  .chapter-row .ch-title{font-size:.78rem}
-  .chapter-row .ch-chars{font-size:.68rem;padding:2px 7px}
-  .ai-opt-card{padding:16px 14px}
-  .ai-opt-card .toggle-row{flex-direction:column;align-items:flex-start}
-  .ai-opt-card .toggle-label{font-size:.88rem}
-  .summary-box{padding:12px 14px;font-size:.78rem}
+  #btnAbmInfo{width:26px;height:26px;min-width:26px;font-size:.75rem}
+  #btnTranslate .btn-icon{display:none}
+  .panel-footer .btn{padding:8px 10px}
   .cost-estimate.visible{flex-direction:column;align-items:flex-start;gap:10px}
-  .hdr h1{font-size:1.1rem}
-  .hdr .hdr-inner{padding-right:130px}
-  .toolbar{gap:6px}
-  .toolbar .lang-current{min-width:68px;padding:4px 6px;font-size:.72rem}
-  .toolbar .theme-btn{width:28px;height:24px;font-size:.9rem}
 }
 
 /* ─── LIVE STATS & MODAL ─── */
