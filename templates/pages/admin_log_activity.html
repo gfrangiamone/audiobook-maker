@@ -146,6 +146,8 @@ body{font-family:'JetBrains Mono','Fira Code','SF Mono',monospace;background:var
   <span style="color:var(--border)">→</span>
   <span style="font-size:.82rem"><span style="color:var(--text-dim)">Pagamenti</span> <b style="color:var(--green)">__P28__</b> <small style="color:var(--text-dim)">(__P29__A/__P30__iOS)</small></span>
   <span style="font-size:.82rem;margin-left:auto"><span style="color:var(--text-dim)">Conv.</span> <b style="color:var(--orange)">__P31__</b></span>
+  <span style="color:var(--border)">|</span>
+  <span style="font-size:.82rem" title="Aperture del catalogo gratuito dall'app, al massimo una ogni 30 minuti per dispositivo"><span style="color:var(--text-dim)">Catalogo dall'app</span> <b style="color:var(--accent)">__P39__</b> <small style="color:var(--text-dim)">(__P40__A/__P41__iOS)</small></span>
 </div>
 
 <div class="cards-container">
@@ -641,7 +643,7 @@ function lsRender(d) {
         lsOne('Timeout coda', f.timeouts || 0, '', (f.timeouts || 0) > 0 ? 'crit' : 'ok'),
         lsOne('Slot tutti occupati', (f.slots_full_pct || 0) + '%',
               (d.meta.assembly_slots || 0) + ' slot', lsLevel(f.slots_full_pct || 0, 20, 50)),
-    ]) + lsSec('Worker GPU (Fast)', [
+    ]) + lsSec('Worker GPU (ABM TTS)', [
         // >= 90% stabile: conviene tenere un worker sempre attivo
         // (niente avviamento a freddo). 'warn' qui e' un segnale, non un guasto.
         lsOne('Tempo con worker in running',

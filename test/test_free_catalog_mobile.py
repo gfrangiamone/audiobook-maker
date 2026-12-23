@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import free_catalog
+import metrics_store
 import page_brand
 from test.test_free_catalog import _COMING, _book, catalog, client  # noqa: F401  (fixture)
 
@@ -89,6 +90,44 @@ def test_dentro_l_app_nessun_invito_a_installarla(catalog, client, plat):
     page = client.get(BOOK).get_data(as_text=True)
     assert 'id="fc-app"' not in page and 'href="#fc-app"' not in page and "store-badge\"" not in page
     assert 'class="fc-player"' in page
+
+
+@pytest.fixture
+def aperture(monkeypatch):
+    """Gli incrementi chiesti a `metrics_store`, senza toccare il file."""
+    seen = []
+    monkeypatch.setattr(metrics_store, "incr", lambda e, p, day=None: seen.append((e, p)))
+    return seen
+
+
+@pytest.mark.parametrize("plat", ["android", "ios"])
+@pytest.mark.parametrize("url", ["/free-audiobooks/", BOOK])
+def test_l_apertura_dall_app_si_conta_una_volta(catalog, client, aperture, url, plat):
+    # L'app apre con ?lang=: il 301 all'URL pulito non deve contare. Il tasto
+    # indietro della WebView richiede di nuovo la pagina d'ingresso (no-store).
+    entry = f"{url}?lang=it&utm_source=app&utm_campaign=free_catalog&app_platform={plat}"
+    assert client.get(entry).status_code == 301 and aperture == []
+    assert client.get(entry, follow_redirects=True).status_code == 200
+    client.get(BOOK)
+    client.get(entry, follow_redirects=True)
+    assert aperture == [("catalog_open_from_app", plat)]
+
+
+def test_scaduta_la_finestra_l_apertura_torna_a_contare(catalog, client, aperture):
+    entry = "/free-audiobooks/?app_platform=ios"
+    r = client.get(entry)
+    window = [c for c in r.headers.getlist("Set-Cookie") if c.startswith("abm_app_open=")]
+    assert len(window) == 1 and "Max-Age=1800" in window[0] and "Path=/free-audiobooks" in window[0]
+    client.delete_cookie("abm_app_open", path="/free-audiobooks")
+    client.get(entry)
+    assert aperture == [("catalog_open_from_app", "ios")] * 2
+
+
+@pytest.mark.parametrize("url", ["/free-audiobooks/", "/free-audiobooks/?app_platform=web",
+                                 "/free-audiobooks/it/non-esiste/?app_platform=ios"])
+def test_il_web_e_i_404_non_contano_come_app(catalog, client, aperture, url):
+    r = client.get(url)
+    assert aperture == [] and not any("abm_app_open=" in c for c in r.headers.getlist("Set-Cookie"))
 
 
 def test_fuori_dall_app_la_scheda_resta_completa(catalog, client):

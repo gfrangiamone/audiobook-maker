@@ -229,7 +229,7 @@ def _last_n_days(n):
 def _funnel_data(days):
     raw = metrics_store.read_range(days)
     out = {}
-    for event in ("app_open", "web_visit_from_app", "payment_from_app"):
+    for event in ("app_open", "web_visit_from_app", "payment_from_app", "catalog_open_from_app"):
         ev = raw.get(event, {})
         a, i, u = int(ev.get("android", 0)), int(ev.get("ios", 0)), int(ev.get("unknown", 0))
         out[event] = {"android": a, "ios": i, "unknown": u, "total": a + i + u}
@@ -805,8 +805,9 @@ def admin_logs():
     _f_pay_a = _funnel["payment_from_app"]["android"]
     _f_pay_i = _funnel["payment_from_app"]["ios"]
     _f_conv = f"{_funnel['conversion_rate'] * 100:.1f}%"
+    _f_cat = _funnel["catalog_open_from_app"]
 
-    html = _render_page("admin_log_activity", {"__P0__": (FAVICON_B64), "__P1__": (ym), "__P2__": ("<span class='label'>" + t["months"] + ":</span>" + months_nav if months_nav else ""), "__P3__": (t["collapse"]), "__P4__": (total_sessions), "__P5__": (t["sessions"]), "__P6__": (gen_completed), "__P7__": (t["gen_completed"]), "__P8__": (gen_in_progress), "__P9__": (t["in_progress"]), "__P10__": (gen_cancelled), "__P11__": (t["cancelled"]), "__P12__": (unique_clients), "__P13__": (t["unique_clients"]), "__P14__": (returning_clients), "__P15__": (t["recurring"]), "__P16__": (tr_count), "__P17__": (t["translations"]), "__P18__": (gemini_started), "__P19__": (t["gemini_started"]), "__P20__": (mobile_count), "__P21__": (transferred_count), "__P22__": (_f_open), "__P23__": (_f_open_a), "__P24__": (_f_open_i), "__P25__": (_f_web), "__P26__": (_f_web_a), "__P27__": (_f_web_i), "__P28__": (_f_pay), "__P29__": (_f_pay_a), "__P30__": (_f_pay_i), "__P31__": (_f_conv), "__P32__": (cards_html if cards_html else "<div class='empty'><div class='icon'>📮</div><p>" + t["no_activity"] + " <strong>" + ym + "</strong></p></div>"), "__P33__": (us_months_nav), "__P34__": (t["expand"]), "__P35__": (t["eta_label"]), "__P36__": (premium_sub), "__P37__": (tr_sub), "__P38__": (ai_opt_sub)})
+    html = _render_page("admin_log_activity", {"__P0__": (FAVICON_B64), "__P1__": (ym), "__P2__": ("<span class='label'>" + t["months"] + ":</span>" + months_nav if months_nav else ""), "__P3__": (t["collapse"]), "__P4__": (total_sessions), "__P5__": (t["sessions"]), "__P6__": (gen_completed), "__P7__": (t["gen_completed"]), "__P8__": (gen_in_progress), "__P9__": (t["in_progress"]), "__P10__": (gen_cancelled), "__P11__": (t["cancelled"]), "__P12__": (unique_clients), "__P13__": (t["unique_clients"]), "__P14__": (returning_clients), "__P15__": (t["recurring"]), "__P16__": (tr_count), "__P17__": (t["translations"]), "__P18__": (gemini_started), "__P19__": (t["gemini_started"]), "__P20__": (mobile_count), "__P21__": (transferred_count), "__P22__": (_f_open), "__P23__": (_f_open_a), "__P24__": (_f_open_i), "__P25__": (_f_web), "__P26__": (_f_web_a), "__P27__": (_f_web_i), "__P28__": (_f_pay), "__P29__": (_f_pay_a), "__P30__": (_f_pay_i), "__P31__": (_f_conv), "__P32__": (cards_html if cards_html else "<div class='empty'><div class='icon'>📮</div><p>" + t["no_activity"] + " <strong>" + ym + "</strong></p></div>"), "__P33__": (us_months_nav), "__P34__": (t["expand"]), "__P35__": (t["eta_label"]), "__P36__": (premium_sub), "__P37__": (tr_sub), "__P38__": (ai_opt_sub), "__P39__": (_f_cat["total"]), "__P40__": (_f_cat["android"]), "__P41__": (_f_cat["ios"])})
     return html, 200, {"Content-Type": "text/html; charset=utf-8"}
 
 

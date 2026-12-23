@@ -24,6 +24,7 @@ from flask import Blueprint, current_app, jsonify, redirect, request, send_file,
 import free_catalog
 import i18n as _i18n
 import indexnow
+import metrics_store
 import page_brand
 import privacy_content
 import routes_tokens
@@ -323,6 +324,10 @@ def _catalog_lang_redirect():
 
 _APP_COOKIE = "abm_app"
 _APP_PLATFORMS = ("android", "ios")
+# Finestra entro cui il ritorno alla pagina d'ingresso non e' una nuova
+# apertura del catalogo dall'app (contatore `catalog_open_from_app`).
+_APP_OPEN_COOKIE = "abm_app_open"
+_APP_OPEN_WINDOW_SEC = 1800
 
 
 def _catalog_app_platform():
@@ -341,13 +346,21 @@ def _catalog_page(page, vary):
     """Risposta di una pagina del catalogo. Aperta dall'app (`?app_platform=`)
     posa il cookie `abm_app`, limitato al catalogo; quella risposta resta
     privata, niente cache condivise per un Set-Cookie. Un 404 non resta in
-    cache: il libro puo' uscire fra un minuto."""
+    cache: il libro puo' uscire fra un minuto.
+
+    Conta anche l'apertura per il funnel admin, una per dispositivo ogni
+    `_APP_OPEN_WINDOW_SEC`: la risposta e' `no-store`, quindi il tasto
+    indietro della WebView la richiede di nuovo con gli stessi parametri."""
     if not page:
         return "Not found", 404, {"Cache-Control": "no-store"}
     resp = current_app.make_response((page, 200, {**_HTML_TYPE, "Vary": vary}))
     plat = (request.args.get("app_platform") or "").strip().lower()
     if plat in _APP_PLATFORMS:
         resp.set_cookie(_APP_COOKIE, plat, max_age=31536000, path=free_catalog.PATH,
+                        samesite="Lax", secure=request.is_secure, httponly=True)
+        if not request.cookies.get(_APP_OPEN_COOKIE):
+            metrics_store.incr("catalog_open_from_app", plat)
+        resp.set_cookie(_APP_OPEN_COOKIE, "1", max_age=_APP_OPEN_WINDOW_SEC, path=free_catalog.PATH,
                         samesite="Lax", secure=request.is_secure, httponly=True)
         resp.headers["Cache-Control"] = "private, no-store"
     return resp

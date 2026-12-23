@@ -64,3 +64,22 @@ def test_funnel_endpoint_accepts_admin_token(app_mod, monkeypatch):
     assert data["web_visit_from_app"]["total"] == 2
     assert data["payment_from_app"]["total"] == 1
     assert round(data["conversion_rate"], 4) == round(1 / 2, 4)
+
+
+def test_funnel_counts_catalog_opens_apart_from_conversion(app_mod, monkeypatch):
+    """Le aperture del catalogo dall'app stanno nel funnel (endpoint e pagina
+    admin) senza entrare nella conversione arrivi web -> pagamenti."""
+    monkeypatch.setattr(app_mod.metrics_store, "read_range", lambda days: {
+        "app_open": {"android": 3, "ios": 1, "unknown": 0},
+        "web_visit_from_app": {"android": 2, "ios": 0, "unknown": 0},
+        "payment_from_app": {"android": 1, "ios": 0, "unknown": 0},
+        "catalog_open_from_app": {"android": 41, "ios": 17, "unknown": 0}})
+    client = app_mod.app.test_client()
+    data = client.get("/api/admin/funnel", headers={"X-Admin-Token": TOKEN}).get_json()
+    assert data["catalog_open_from_app"] == {"android": 41, "ios": 17, "unknown": 0, "total": 58}
+    assert data["conversion_rate"] == 0.5
+    page = client.get("/admin/log-activity", headers={"X-Admin-Token": TOKEN})
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert "Catalogo dall'app</span>" in html and ">58</b>" in html and "(41A/17iOS)" in html
+    assert "__P39__" not in html and "__P41__" not in html
