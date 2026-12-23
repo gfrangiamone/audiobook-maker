@@ -30,6 +30,11 @@ def test_model_labels():
     assert not [v for v in email_service._VOUCHER_SERVICE_LABELS.values() if ENGINE.search(v)]
 
 
+def test_elenco_buoni_admin_chiama_abm_tts_come_il_selettore():
+    src = (ROOT / "templates/pages/admin_vouchers.html").read_text(encoding="utf-8")
+    assert f"voxcpm:'{voxcpm_catalog.MODEL_LABEL}'," in src
+
+
 def test_spa_strings_never_name_the_engine():
     # Chiavi, classi CSS e commenti possono dire voxcpm: i testi no.
     src = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
