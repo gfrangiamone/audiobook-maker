@@ -196,6 +196,14 @@ def _running_key(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"\d+", "N", text)).strip()
 
 
+# Legature tipografiche ("ﬁ", "ﬂ", "ﬀ"...) sciolte in lettere. Le scioglie il
+# parser e non PyMuPDF: senza TEXT_PRESERVE_LIGATURES, con certi font, mette uno
+# spazio dopo le lettere e la voce legge "fi ve" (ticket 23/12/2026, "Iron
+# Rider": oltre 600 parole spezzate).
+_LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi",
+                            "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st"})
+
+
 def _page_dict_blocks(page: fitz.Page) -> list:
     """Blocchi di `get_text("dict")` senza i doppioni sovrastampati.
 
@@ -203,11 +211,15 @@ def _page_dict_blocks(page: fitz.Page) -> list:
     (stessi blocchi, stesse coordinate): La guerra e la pace usciva da 5,75
     milioni di caratteri invece di 2,84, ogni pagina letta e pagata due volte
     (catalogo gratuito, 21/11/2026). Un blocco uguale per posizione e testo a
-    uno gia' visto nella pagina si scarta."""
+    uno gia' visto nella pagina si scarta. Le legature escono sciolte."""
     seen = set()
     out = []
-    for b in page.get_text("dict", flags=fitz.TEXT_PRESERVE_WHITESPACE)["blocks"]:
+    flags = fitz.TEXT_PRESERVE_WHITESPACE | fitz.TEXT_PRESERVE_LIGATURES
+    for b in page.get_text("dict", flags=flags)["blocks"]:
         if b.get("type") == 0:
+            for ln in b.get("lines", []):
+                for s in ln.get("spans", []):
+                    s["text"] = s.get("text", "").translate(_LIGATURES)
             key = (tuple(round(v) for v in b["bbox"]),
                    tuple("".join(s.get("text", "") for s in ln.get("spans", []))
                          for ln in b.get("lines", [])))
@@ -344,7 +356,7 @@ def _get_pdf_outline(doc: fitz.Document) -> list:
         for level, title, page in toc:
             # Spazi doppi dagli a-capo del titolo e asterischi di nota
             # ("Capitolo 1 * L'Odissea") non vanno nel nome del capitolo.
-            title = " ".join(_OUTLINE_NOTE_MARK_RE.sub(" ", title).split())
+            title = " ".join(_OUTLINE_NOTE_MARK_RE.sub(" ", title).split()).translate(_LIGATURES)
             if title and page >= 1:
                 outline.append((level, title, page - 1))  # 0-based
     except Exception:
