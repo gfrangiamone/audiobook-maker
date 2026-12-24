@@ -377,6 +377,28 @@ def _outline_is_file_names(outline: list) -> bool:
     return hits / len(outline) > _FILE_NAME_OUTLINE_SHARE
 
 
+# Segnalibro che e' un paragrafo del testo: gli strumenti di grafica che
+# esportano in PDF (Canva) mettono un segnalibro per ogni blocco di testo.
+# Ticket 23/12/2026 ("Iron Rider"): 398 segnalibri in 70 pagine, 65 capitoli
+# e 35 paragrafi letti come titolo, fuori posto. I titoli descrittivi dei
+# romanzi antichi sono lunghi ma stanno in una o due frasi.
+_PROSE_TITLE_MIN_CHARS = 150
+_PROSE_TITLE_MIN_BREAKS = 2     # frasi chiuse e seguite da altro testo
+_PROSE_BREAK_RE = re.compile(r"[.!?…][\"'”’»)]*\s+\S")
+_PROSE_OUTLINE_SHARE = 0.5
+
+
+def _outline_is_prose(outline: list) -> bool:
+    """True se la maggioranza delle voci dell'outline sono paragrafi di testo:
+    quei segnalibri non sono capitoli e non vanno letti."""
+    if not outline:
+        return False
+    hits = sum(1 for _, title, _ in outline
+               if len(title) > _PROSE_TITLE_MIN_CHARS
+               and len(_PROSE_BREAK_RE.findall(title)) >= _PROSE_TITLE_MIN_BREAKS)
+    return hits / len(outline) > _PROSE_OUTLINE_SHARE
+
+
 # ── Ricomposizione righe → paragrafi ──
 # Nel PDF ogni riga visiva è una "line" a sé: unirle con "\n\n" trasforma ogni
 # a-capo tipografico in un paragrafo, e la sintesi si ferma a metà frase
@@ -858,6 +880,26 @@ def _adaptive_heading_threshold(raw_lines: list, body_font_size: float) -> float
     return body_font_size * 1.2  # fallback: nessun livello-titolo distinto
 
 
+def _heading_group_title(parts: list) -> str:
+    """Titolo di un gruppo di righe-titolo consecutive, `parts` = [(pagina, riga)].
+
+    Il frontespizio senza testo si fonde col titolo della pagina dopo: con una
+    riga di apparato ("Copyright 2026", "Dedication") il titolo unito faceva
+    scartare la sezione intera (ticket 23/12/2026, "Iron Rider": prologo mai
+    letto). Se l'ultima pagina del gruppo porta un marcatore di suddivisione e
+    da sola non e' apparato, il titolo e' quello di quella pagina.
+    """
+    title = " ".join(text for _, text in parts).strip()
+    if not _title_is_non_content(title):
+        return title
+    last = [text for page, text in parts if page == parts[-1][0]]
+    own = " ".join(last).strip()
+    if (len(last) < len(parts) and any(map(_line_is_chapter_marker, last))
+            and not _title_is_non_content(own)):
+        return own
+    return title
+
+
 def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
                                     repeated_headers: set) -> list:
     """Fallback: rileva capitoli dallo stile del titolo (font size, grassetto o
@@ -882,6 +924,7 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
     singolarmente il titolo resta distinguibile anche se condivide il blocco.
     """
     # ── Pass unico: raccogli (max_size, is_all_bold, testo) per ogni riga ──
+    line_pages = []  # pagina di ogni riga di raw_lines
     raw_lines = []
     # Confine che precede ogni riga di raw_lines (vedi _lines_to_paragraphs):
     # serve a ricomporre i paragrafi invece di fare di ogni riga un paragrafo.
@@ -932,6 +975,7 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
 
                 is_all_bold = total_spans > 0 and bold_spans == total_spans
                 raw_lines.append((max_size, is_all_bold, line_text))
+                line_pages.append(page_num)
                 if geo[li]:
                     pending_brk = "hard"
                 line_breaks.append(pending_brk)
@@ -986,9 +1030,9 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
     while i < n:
         title_parts = []
         while i < n and lines_seq[i][0]:
-            title_parts.append(lines_seq[i][1])
+            title_parts.append((line_pages[i], lines_seq[i][1]))
             i += 1
-        title = " ".join(title_parts).strip()
+        title = _heading_group_title(title_parts)
 
         content_parts = []
         while i < n and not lines_seq[i][0]:
@@ -1352,9 +1396,13 @@ def parse_pdf(pdf_path: str) -> BookInfo:
 
     strategies = []
 
-    # Strategia 1: outline/bookmarks (non quello fatto di nomi di file immagine)
+    # Strategia 1: outline/bookmarks (non quello fatto di nomi di file immagine
+    # o di paragrafi)
     if outline and _outline_is_file_names(outline):
         print(f"[pdf] Outline di nomi di file immagine ({outline[0][1]!r}...): ignorato")
+        outline = []
+    if outline and _outline_is_prose(outline):
+        print("[pdf] Outline fatto di paragrafi di testo: ignorato")
         outline = []
     if outline:
         raw = _detect_chapters_from_outline(doc, outline, body_font_size, repeated_headers)
