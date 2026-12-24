@@ -70,6 +70,32 @@ toggleFootMore();goToStep(3);o.push(s());console.log(JSON.stringify(o));""")
     assert got == [[True, "true"], [False, "false"], [False, "false"]]
 
 
+GUARD = """
+const on={},raf=[];
+globalThis.document={addEventListener:(e,f)=>on[e]=f};
+globalThis.window={scrollX:0,scrollY:300,innerWidth:400,innerHeight:800,
+  scrollTo(x,y){this.scrollX=x;this.scrollY=y}};
+globalThis.requestAnimationFrame=f=>raf.push(f);
+const btn={closest:()=>null,getBoundingClientRect:()=>({top:500,left:10,bottom:540,right:200})};
+"""
+
+
+@node
+@pytest.mark.parametrize("cambia_passo, atteso", [(True, 83), (False, 300)])
+def test_la_guardia_non_annulla_il_riallineamento_di_un_tocco(tmp_path, cambia_passo, atteso):
+    # Sul telefono mousedown, focus e click arrivano insieme: la guardia sul
+    # focus riportava la pagina dov'era prima del tocco, due frame dopo.
+    guard = APP[APP.index("  var _gsx=0"):APP.index("  // Safe DOM element setup")]
+    sposta = "window.scrollY=83;"
+    body = (f"window._bypassScrollGuard(()=>{{{sposta}}});" if cambia_passo else sposta)
+    script = tmp_path / "guard.js"
+    script.write_text(GUARD + guard + "on.mousedown();on.focusin({target:btn});" + body
+                      + "while(raf.length)raf.shift()();console.log(window.scrollY);", encoding="utf-8")
+    res = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8")
+    assert res.returncode == 0, res.stderr
+    assert int(res.stdout) == atteso
+
+
 def test_indicatore_e_barra_restano_fissi():
     steps = CSS[CSS.index("\n.wizard-steps{"):]
     foot = CSS[CSS.index("\n.panel-footer,.gen-bar{"):]

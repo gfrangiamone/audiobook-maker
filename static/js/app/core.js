@@ -393,6 +393,10 @@ document.addEventListener('DOMContentLoaded',()=>{
       var sx=_gsx,sy=_gsy;
       requestAnimationFrame(function(){
         requestAnimationFrame(function(){
+          // Un tocco manda mousedown, focus e click nello stesso istante: se nel
+          // frattempo il click ha cambiato passo, la posizione salvata e' vecchia
+          // e ripristinarla annullerebbe _alignWizard().
+          if(Date.now()<_skipUntil)return;
           if(window.scrollX!==sx||window.scrollY!==sy)window.scrollTo(sx,sy);
         });
       });
