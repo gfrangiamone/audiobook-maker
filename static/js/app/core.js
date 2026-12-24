@@ -380,7 +380,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Global scroll guard: Chrome loses scroll position on focus when page CSS
   // creates complex overflow/position context. Save on mousedown, restore if
   // focused element was already fully visible (no legitimate scroll needed).
-  var _gsx=0,_gsy=0,_skipUntil=0;
+  var _gsx=0,_gsy=0,_skipUntil=0,_bypassN=0;
   function _saveScroll(){_gsx=window.scrollX;_gsy=window.scrollY}
   document.addEventListener("mousedown",_saveScroll);
   document.addEventListener("keydown",function(e){if(e.key==="Tab")_saveScroll()});
@@ -390,13 +390,14 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(e.target.closest('.modal-overlay.open'))return;
     var r=e.target.getBoundingClientRect();
     if(r.top>=0&&r.left>=0&&r.bottom<=window.innerHeight&&r.right<=window.innerWidth){
-      var sx=_gsx,sy=_gsy;
+      var sx=_gsx,sy=_gsy,n=_bypassN;
       requestAnimationFrame(function(){
         requestAnimationFrame(function(){
           // Un tocco manda mousedown, focus e click nello stesso istante: se nel
           // frattempo il click ha cambiato passo, la posizione salvata e' vecchia
-          // e ripristinarla annullerebbe _alignWizard().
-          if(Date.now()<_skipUntil)return;
+          // e ripristinarla annullerebbe _alignWizard(). Si guarda se e' successo,
+          // non quanto tempo fa: un telefono carico disegna anche dopo un secondo.
+          if(n!==_bypassN)return;
           if(window.scrollX!==sx||window.scrollY!==sy)window.scrollTo(sx,sy);
         });
       });
@@ -404,7 +405,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   // Allow intentional scrollIntoView calls to bypass the guard for 600ms.
   window._bypassScrollGuard=function(fn){
-    _skipUntil=Date.now()+600; fn();
+    _skipUntil=Date.now()+600;_bypassN++; fn();
   };
   // Safe DOM element setup with null checks
   const themeBtn=document.getElementById('themeBtn');

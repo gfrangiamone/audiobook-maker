@@ -81,15 +81,19 @@ const btn={closest:()=>null,getBoundingClientRect:()=>({top:500,left:10,bottom:5
 
 
 @node
+@pytest.mark.parametrize("ritardo_ms", [0, 1000])
 @pytest.mark.parametrize("cambia_passo, atteso", [(True, 83), (False, 300)])
-def test_la_guardia_non_annulla_il_riallineamento_di_un_tocco(tmp_path, cambia_passo, atteso):
+def test_la_guardia_non_annulla_il_riallineamento_di_un_tocco(
+        tmp_path, cambia_passo, atteso, ritardo_ms):
     # Sul telefono mousedown, focus e click arrivano insieme: la guardia sul
-    # focus riportava la pagina dov'era prima del tocco, due frame dopo.
+    # focus riportava la pagina dov'era prima del tocco, due frame dopo. Su un
+    # telefono carico quei due frame possono arrivare anche dopo un secondo.
     guard = APP[APP.index("  var _gsx=0"):APP.index("  // Safe DOM element setup")]
     sposta = "window.scrollY=83;"
     body = (f"window._bypassScrollGuard(()=>{{{sposta}}});" if cambia_passo else sposta)
     script = tmp_path / "guard.js"
     script.write_text(GUARD + guard + "on.mousedown();on.focusin({target:btn});" + body
+                      + f"const t=Date.now();Date.now=()=>t+{ritardo_ms};"
                       + "while(raf.length)raf.shift()();console.log(window.scrollY);", encoding="utf-8")
     res = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8")
     assert res.returncode == 0, res.stderr
