@@ -1107,6 +1107,24 @@ def test_presynth_runs_preflight_on_chunks_to_do(fish_env, monkeypatch, tmp_path
     assert job["fish_actual"]["model_key"] == "s3pro" and job["fish_actual"]["audio_seconds"] == 3.0
 
 
+def test_presynth_marks_silent_chunks_before_a_restart(fish_env, monkeypatch, tmp_path):
+    """Un riavvio in mezzo alla pre-sintesi non riusa il silenzio di ripiego:
+    i chunk falliti sono segnati subito, prima dell'assemblaggio."""
+    monkeypatch.setattr(fish_tts, "preflight", lambda n, voice=None: None)
+
+    def _fake(text, voice, path, emotion=None, rate="+0%", failure_info=None):
+        pathlib.Path(path).write_bytes(_pcm(1.0))
+        return False if text == "muto" else {"success": True, "bytes_written": SR * 2, "sample_rate": SR,
+                                             "billable_chars": len(text)}
+
+    monkeypatch.setattr(ge, "generate_chunk_pcm_fish", _fake)
+    plan = [{"text": t} for t in ("uno", "muto", "due", "tre")]
+    ge._direct_presynth({}, "fish", plan, tmp_path, VOICE, emotion=None, rate="+0%",
+                        check_cancelled=lambda: False, start_time=0.0)
+    assert ge.chunk_reuse.read_failed(tmp_path) == {1}
+    assert ge.chunk_reuse._good_chunks(tmp_path, 4, "pcm") == {0, 2}      # l'ultimo si rifa' sempre
+
+
 def test_presynth_stops_before_any_chunk_when_quota_is_short(fish_env, monkeypatch, tmp_path):
     monkeypatch.setattr(gt, "openrouter_free_requests_left", lambda: 1)
     monkeypatch.setattr(ge, "generate_chunk_pcm_fish", lambda *a, **k: pytest.fail("nessun chunk"))

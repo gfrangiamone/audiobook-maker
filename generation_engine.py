@@ -5775,6 +5775,11 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
             if check_cancelled():
                 raise _CancelledError("Job cancelled")
             raise
+        if res is False:
+            # Segnato subito, non all'assemblaggio: un riavvio in mezzo alla
+            # pre-sintesi riuserebbe il silenzio di ripiego come audio buono
+            # (25/12/2026, 120 chunk muti di un libro dello studio).
+            chunk_reuse.mark_failed(work_dir, idx)
         with done_lock:
             done += 1
             d = done
