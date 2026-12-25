@@ -633,12 +633,13 @@ def test_senza_modello_la_voce_resta_com_era(catalog):
     assert "Bruno (voce sintetica)" in page and "TTS PREMIUM" not in page
 
 
-def test_la_scheda_ha_il_ritorno_al_catalogo_in_testa_e_in_fondo(catalog):
+def test_la_scheda_ha_la_scritta_di_ritorno_solo_in_fondo(catalog):
+    # In testa c'e' la freccia nella barra fissa: la scritta la ripeteva.
     page = free_catalog.book_html("it", "storia-di-una-capinera", "https://abm.test",
                                   lambda text: "data:image/png;base64,QR")
     link = '<a href="/free-audiobooks/it/">← Torna al catalogo</a>'
-    assert page.count(link) == 2
-    assert page.index(link) < page.index('class="fc-bhero"')
+    assert page.count(link) == 1
+    assert page.index(link) > page.index('id="fc-scheda"') and 'class="fc-head-back"' in page
 
 
 def test_l_invito_apre_abm_con_la_voce_del_libro(catalog):

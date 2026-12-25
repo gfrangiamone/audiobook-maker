@@ -637,13 +637,6 @@ def _chips(values):
     return "".join(f"<li>{_esc(v)}</li>" for v in values if v)
 
 
-def _site_links(app):
-    """Se la pagina puo' portare al resto del sito. Nell'app iOS no: li' i
-    tocchi verso la home e verso i file sono ignorati di proposito (App Store
-    3.1.1, `webPremiumEntryVisible` nell'app) e i bottoni sembravano rotti."""
-    return app != "ios"
-
-
 def _header(ui, t, path, app="", back=""):
     """Testata fissa delle pagine: marchio e bottone verso la home di Audiobook
     Maker sempre a portata di mano (prima c'erano il percorso in piccolo e
@@ -656,27 +649,23 @@ def _header(ui, t, path, app="", back=""):
         "__BACK__": (f'<a class="fc-head-back" href="{_esc(back)}" aria-label="{label}" title="{label}">'
                      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>'
                      if back else ""),
-        "__BRAND__": page_brand.brand_bar(page_brand.LOGO_SVG, "Audiobook Maker",
-                                          "/" if _site_links(app) else ""),
+        "__BRAND__": page_brand.brand_bar(page_brand.LOGO_SVG, "Audiobook Maker"),
         "__CTA__": (f'<a class="fc-btn fc-btn-primary fc-head-cta" href="/?utm_source=catalog&amp;'
-                    f'utm_campaign=header">{_esc(t["home_btn"])}</a>' if _site_links(app) else ""),
+                    f'utm_campaign=header">{_esc(t["home_btn"])}</a>'),
         "__TOOLS__": _ui_switch(ui, path, t),
     })
 
 
-def _cta(t, key, href, app):
+def _cta(t, key, href):
     """Riquadro d'invito a usare Audiobook Maker (testi `<key>_title/_text/_button`)."""
-    if not _site_links(app):
-        return ""
     return page_brand.render_page("free_catalog_cta.html", {
         "__TITLE__": _esc(t[key + "_title"]), "__TEXT__": _esc(t[key + "_text"]),
         "__HREF__": _esc(href), "__BTN__": _esc(t[key + "_button"]),
     })
 
 
-def _footer(t, app=""):
-    link = f' <a href="/">{_esc(t["footer_link"])}</a>' if _site_links(app) else ""
-    return f'<p>{_esc(t["footer"])}{link}</p>'
+def _footer(t):
+    return f'<p>{_esc(t["footer"])} <a href="/">{_esc(t["footer_link"])}</a></p>'
 
 
 def _promo(href, brand, text, link, label, hreflang="", lang=""):
@@ -787,8 +776,9 @@ def _catalog_html(ui_lang, base_url, *, preset, canonical_path, path=None, promo
         "__F_HIDDEN__": " hidden" if len(pubs) == len(items) else "",
         "__LANG_ALL__": _esc(t["lang_all"]),
         "__CARDS__": "\n".join(_card(l, b, t) for l, b in items),
-        "__CTA__": _cta(t, "cta", "/?utm_source=catalog&utm_campaign=hub", app),
-        "__PROMO__": _citypulse_promo(promo_lang or preset or ui_lang, t),
+        "__CTA__": _cta(t, "cta", "/?utm_source=catalog&utm_campaign=hub"),
+        # Gli sponsor restano al sito: dentro l'app non ci sono.
+        "__PROMO__": "" if app else _citypulse_promo(promo_lang or preset or ui_lang, t),
     })
     # Le pagine per lingua sono alternative fra loro; x-default e' l'indice unico.
     alternates = page_brand.hreflang_links(
@@ -807,7 +797,7 @@ def _catalog_html(ui_lang, base_url, *, preset, canonical_path, path=None, promo
         ld=[seo_ld.ld_json(x) for x in ld])
     return page_brand.public_page(
         lang=ui_lang, title=_esc(t["hub_title"]), crumb=_esc(t["crumb"]), body=body,
-        footer=_footer(t, app), head=head, css=_css(),
+        footer=_footer(t), head=head, css=_css(),
         header=_header(ui_lang, t, path or canonical_path, app), catalog=False)
 
 
@@ -1032,20 +1022,19 @@ def book_html(lang, slug, base_url, qr_data_uri, *, app_url=None, stores_html=""
                              _size(f["bytes"], t)]),
         "__APP_BTN__": _app_button(app_href, t, "fc-btn-primary") if app_href else "",
         # Dal telefono il primo bottone e' quello dell'app, il file viene dopo.
-        "__DL_BTN__": (_file_button(lang, b, t, "" if app_href else "fc-btn-primary")
-                       if _site_links(app) else ""),
+        "__DL_BTN__": _file_button(lang, b, t, "" if app_href else "fc-btn-primary"),
         "__DL_HINT__": "" if app else f'<p class="fc-hint">{_esc(t["download_hint"])}</p>',
         "__SCHEDA_LINK__": _esc(t["scheda_link"]),
         # Sopra l'anteprima (richiesta utente 18/11/2026): nei libri italiani
         # il banner di un prodotto italiano, negli altri CityPulse con il
-        # testo nella lingua dell'interfaccia.
-        "__PROMO__": _it_promo() if lang == "it" else _citypulse_promo(lang, t),
+        # testo nella lingua dell'interfaccia. Dentro l'app nessuno sponsor.
+        "__PROMO__": "" if app else _it_promo() if lang == "it" else _citypulse_promo(lang, t),
         "__PREVIEW__": _preview_html(b, t, app),
         "__APP__": "" if app else _app_html(t, qr, app_href, stores_html),
         "__ABOUT__": _esc(t["about"]), "__DESCRIPTION__": _paragraphs(b["description"]),
         "__SYNTHETIC__": _esc(t["synthetic"]), "__EBOOK__": _ebook_html(b, t),
         "__SCHEDA_TITLE__": _esc(t["scheda_title"]), "__SCHEDA__": _scheda_html(lang, b, t),
-        "__CTA__": _cta(t, "cta_voice", cta, app),
+        "__CTA__": _cta(t, "cta_voice", cta),
         "__RELATED__": _related_html(lang, b, t),
         "__MORE__": _shelf([(lang, x) for x in more], t, t["shelf_more"]),
         "__BACK_HREF__": hub, "__BACK__": _esc(t["back"]),
@@ -1073,5 +1062,5 @@ def book_html(lang, slug, base_url, qr_data_uri, *, app_url=None, stores_html=""
     title = _esc(t["book_title"].format(title=b["title"], author=b["author"]["name"]))
     crumb = f'<a href="{hub}">{_esc(t["crumb"])}</a> &rsaquo; {_esc(b["title"])}'
     return page_brand.public_page(
-        lang=ui, title=title, crumb=crumb, body=body, footer=_footer(t, app), head=head, css=_css(),
+        lang=ui, title=title, crumb=crumb, body=body, footer=_footer(t), head=head, css=_css(),
         header=_header(ui, t, f"{PATH}/{lang}/{b['slug']}/", app, back=hub), catalog=False)

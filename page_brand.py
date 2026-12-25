@@ -164,10 +164,8 @@ CLOSE_SVG = (
 def brand_bar(logo_svg, brand_text, href="/", tools_html=""):
     """Riga del marchio: logo+nome a sinistra e, se ci sono, gli strumenti
     (X di chiusura, ritorno) a destra, allineati al logo. `brand_text` e
-    `tools_html` gia' escapati dal chiamante. Con `href` vuoto il marchio non
-    e' un link."""
-    tag, attr = ("a", f' href="{href}"') if href else ("span", "")
-    brand = f'<{tag} class="brand"{attr}>{logo_svg}<span>{brand_text}</span></{tag}>'
+    `tools_html` gia' escapati dal chiamante."""
+    brand = f'<a class="brand" href="{href}">{logo_svg}<span>{brand_text}</span></a>'
     if not tools_html:
         return brand
     return f'<div class="brandbar">{brand}<div class="tools">{tools_html}</div></div>'

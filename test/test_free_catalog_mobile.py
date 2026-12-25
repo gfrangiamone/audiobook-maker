@@ -2,8 +2,8 @@
 """Consultazione del catalogo gratuito da telefono e dentro l'app (23/12/2026).
 
 Prima il solo invito verso la home stava in fondo all'elenco (7.700 px su
-telefono), la ricerca a pagina scorsa lasciava i risultati sopra lo schermo e
-nell'app iOS, che blocca i link al resto del sito, restavano bottoni morti.
+telefono) e la ricerca a pagina scorsa lasciava i risultati sopra lo schermo.
+Dentro l'app la pagina e' la stessa su Android e su iOS (24/12/2026).
 """
 import json
 import re
@@ -53,35 +53,35 @@ def test_la_freccia_di_ritorno_c_e_solo_nella_scheda(catalog, client):
     assert "fc-head-back" not in _head(client.get("/free-audiobooks/it/").get_data(as_text=True))
 
 
-def _site_hrefs(page):
-    """Link del corpo che escono dal catalogo ma restano sul sito: nell'app iOS
-    il tocco non fa niente (`_openExternal` in free_catalog_screen.dart)."""
-    body = page[page.index("<body>"):]
-    body = re.sub(r'<div class="topbar">.*?</div>', "", body, flags=re.S)   # nascosto nell'app
-    return [h for h in re.findall(r'<a [^>]*href="([^"]+)"', body)
-            if h.startswith("/") and (not h.startswith("/free-audiobooks/") or "/dl/" in h)]
+def _in_app(client, url, plat):
+    client.set_cookie("abm_app", plat, path="/free-audiobooks")
+    return client.get(url).get_data(as_text=True)
 
 
 @pytest.mark.parametrize("url", ["/free-audiobooks/", "/free-audiobooks/it/", BOOK])
-def test_nell_app_ios_nessun_link_morto(catalog, client, url):
-    client.set_cookie("abm_app", "ios", path="/free-audiobooks")
-    page = client.get(url).get_data(as_text=True)
-    assert _site_hrefs(page) == []
-    assert '<span class="brand">' in _head(page)
-    assert ".fc-inapp+.topbar{display:none}" in CSS and 'class="fc-head fc-inapp"' in page
+def test_nell_app_ios_la_pagina_e_quella_di_android(catalog, client, url):
+    # Cambia solo il deep link del bottone «Scarica nella libreria».
+    ios, android = (re.sub(r'href="(?:abm|intent)://[^"]*"', "", _in_app(client, url, p))
+                    for p in ("ios", "android"))
+    assert ios == android
+    assert HOME_BTN in _head(ios) and '<a class="brand" href="/">' in _head(ios)
+    assert "utm_source=catalog" in ios[ios.index("</header>"):]   # riquadro d'invito in fondo
+    assert ".fc-inapp+.topbar{display:none}" in CSS and 'class="fc-head fc-inapp"' in ios
 
 
-def test_nell_app_ios_si_scarica_nella_libreria(catalog, client):
-    client.set_cookie("abm_app", "ios", path="/free-audiobooks")
-    page = client.get(BOOK).get_data(as_text=True)
-    assert page.count('href="abm://localhost:5601/s/fc-it-capinera"') == 1
+@pytest.mark.parametrize("plat", ["android", "ios"])
+@pytest.mark.parametrize("url", ["/free-audiobooks/", "/free-audiobooks/it/", BOOK])
+def test_dentro_l_app_nessuno_sponsor(catalog, client, url, plat):
+    assert 'class="fc-promo' in client.get(url).get_data(as_text=True)   # sul sito resta
+    assert 'class="fc-promo' not in _in_app(client, url, plat)
+
+
+@pytest.mark.parametrize("plat,schema", [("ios", "abm"), ("android", "intent")])
+def test_nell_app_si_scarica_nella_libreria(catalog, client, plat, schema):
+    page = _in_app(client, BOOK, plat)
+    assert page.count(f'href="{schema}://localhost:5601/s/fc-it-capinera') == 1
+    assert "/free-audiobooks/dl/it/" in page
     assert "fc-head-back" in page   # l'app iOS non ha un tasto indietro
-
-
-def test_nell_app_android_la_home_si_apre_nel_browser(catalog, client):
-    client.set_cookie("abm_app", "android", path="/free-audiobooks")
-    page = client.get(BOOK).get_data(as_text=True)
-    assert HOME_BTN in page and "/free-audiobooks/dl/it/" in page
 
 
 @pytest.mark.parametrize("plat", ["android", "ios"])

@@ -212,7 +212,6 @@ svg:not(.store-badge svg,.brand svg){fill:none;stroke:currentColor;stroke-width:
 .fc-related ul{padding-left:20px}
 .fc-back{margin-top:6px}
 .fc-back a{font-weight:600}
-.fc-back-top{margin:0 0 14px}
 
 @media (min-width:640px){
   .fc-hero{grid-template-columns:1.25fr .75fr;align-items:center;padding:38px 36px}
@@ -244,7 +243,7 @@ svg:not(.store-badge svg,.brand svg){fill:none;stroke:currentColor;stroke-width:
   h2,.fc-shelf h2,.fc-catalog h2{font-size:1.2rem;margin-bottom:8px}
   section,aside{margin-bottom:20px}
   p,li{font-size:.95rem}
-  .topbar,.fc-back-top,.fc-hero .fc-kicker,.fc-bhero .fc-kicker{display:none}
+  .topbar,.fc-hero .fc-kicker,.fc-bhero .fc-kicker{display:none}
   .fc-head{margin-bottom:12px}
   .fc-head .brand{font-size:.9rem}
   .fc-head .brand span{width:min-content}
