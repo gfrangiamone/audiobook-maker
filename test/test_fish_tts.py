@@ -175,15 +175,15 @@ def test_direct_call_sends_msgpack_reference(fish_env, monkeypatch):
 
     monkeypatch.setattr(fish_tts.requests, "post", _post)
     ref = {"data": "QUJD", "format": "flac", "transcript": "Testo del campione."}
-    pcm, sr = fish_tts._call_direct("Ciao.", ref, 1.2, 90, "s3-pro-free")
+    pcm, sr = fish_tts._call_direct("Ciao.", ref, 1.2, 90, "s3-pro")
     assert pcm == _pcm(1.0) and sr == SR and seen["url"] == fish_tts.DIRECT_API_URL
-    assert seen["headers"]["model"] == "s3-pro-free"
+    assert seen["headers"]["model"] == "s3-pro"
     assert seen["headers"]["Content-Type"] == "application/msgpack"
     body = seen["body"]
     assert body["references"] == [{"audio": b"ABC", "text": "Testo del campione."}]
     assert body["format"] == "pcm" and body["sample_rate"] == SR and body["prosody"] == {"speed": 1.2}
-    fish_tts._call_direct("Ciao.", ref, 1.0, 90, "s3-pro")
-    assert "prosody" not in seen["body"] and seen["headers"]["model"] == "s3-pro"
+    fish_tts._call_direct("Ciao.", ref, 1.0, 90, "s3-pro-free")
+    assert "prosody" not in seen["body"] and seen["headers"]["model"] == "s3-pro-free"
 
 
 @pytest.mark.parametrize("status,message,kind", [
@@ -669,7 +669,7 @@ def test_synthesize_sends_fixed_reference_and_writes_pcm(fish_env, monkeypatch, 
     calls = _Calls(_ok(2.0))
     monkeypatch.setattr(gt, "openrouter_call", calls)
     out = tmp_path / "c.pcm"
-    res = fish_tts.synthesize("Disse [piano] di no.", VOICE, str(out), rate="+20%")
+    res = fish_tts.synthesize("Disse [piano] di no.", VOICE, str(out))
     assert res["success"] and res["sample_rate"] == SR and res["voice_name"] == "Alessia"
     assert res["bytes_written"] == out.stat().st_size == len(_pcm(2.0))
     kw = calls.seen[0]
@@ -679,7 +679,7 @@ def test_synthesize_sends_fixed_reference_and_writes_pcm(fish_env, monkeypatch, 
     assert extra["input_references"][0] == {"type": "input_audio",
                                             "input_audio": {"data": "QUJD", "format": "flac"}}
     assert extra["input_references"][1] == {"type": "text", "text": "Testo del campione."}
-    assert extra["provider"] == {"data_collection": "deny"} and extra["speed"] == 1.2
+    assert extra["provider"] == {"data_collection": "deny"}
     assert kw["timeout_ms"] == 90000
 
 
@@ -688,6 +688,54 @@ def test_synthesize_normal_speed_omits_speed(fish_env, monkeypatch, tmp_path):
     monkeypatch.setattr(gt, "openrouter_call", calls)
     fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"))
     assert "speed" not in calls.seen[0]["extra"]
+
+
+@pytest.fixture
+def tempo(monkeypatch):
+    """`pcm_apply_tempo` finta: segna il fattore e accorcia o allunga il file."""
+    seen = []
+
+    def _tempo(path, factor, rate, **kw):
+        seen.append((factor, rate))
+        if abs(factor - 1.0) < 0.005:
+            return None
+        pcm = pathlib.Path(path).read_bytes()
+        pathlib.Path(path).write_bytes(_pcm(len(pcm) / (2 * SR) / factor))
+        return True
+
+    monkeypatch.setattr(fish_tts.ffmpeg_tools, "pcm_apply_tempo", _tempo)
+    return seen
+
+
+def test_free_model_never_gets_the_speed(fish_env, tempo, monkeypatch, tmp_path):
+    """Dal 25/12/2026 `s3-pro-free` risponde 400 a ogni velocita' diversa da 1:
+    le voci del catalogo con un passo proprio (Tommaso 0,95) uscivano mute."""
+    monkeypatch.setattr(fish_tts.voxcpm_catalog, "voices", lambda: [dict(_rec(), speed=0.95)])
+    calls = _Calls(_ok(2.0), _ok(2.0))
+    monkeypatch.setattr(gt, "openrouter_call", calls)
+    out = tmp_path / "c.pcm"
+    for preview, rate, atteso in ((True, "+0%", 0.95), (False, "+20%", 0.95 * 1.2)):
+        res = fish_tts.synthesize("Ciao.", VOICE, str(out), rate=rate, preview=preview)
+        assert tempo.pop() == (pytest.approx(atteso), SR) and not tempo
+        assert res["bytes_written"] == out.stat().st_size == len(_pcm(2.0 / atteso))
+    assert all("speed" not in kw["extra"] for kw in calls.seen)
+
+
+def test_free_model_speed_failure_keeps_the_audio(fish_env, monkeypatch, tmp_path):
+    monkeypatch.setattr(fish_tts.ffmpeg_tools, "pcm_apply_tempo", lambda *a, **kw: False)
+    monkeypatch.setattr(gt, "openrouter_call", _Calls(_ok(2.0)))
+    out = tmp_path / "c.pcm"
+    res = fish_tts.synthesize("Ciao.", VOICE, str(out), rate="+20%")
+    assert res["bytes_written"] == out.stat().st_size == len(_pcm(2.0))
+
+
+def test_paid_model_keeps_the_native_speed(chain, tempo, tmp_path):
+    """Il gratuito legge a passo normale; il ripiego a credito riceve la
+    velocita' e il suo audio non si stira una seconda volta."""
+    chain.outcomes = [TransportError("502", kind="retryable", http_status=502), _ok(2.0)]
+    res = fish_tts.synthesize("Ciao.", VOICE, str(tmp_path / "c.pcm"), rate="+20%", sleep=lambda s: None)
+    assert res["model"] == PAID and not tempo
+    assert [(kw["model"], kw["speed"]) for kw in chain.seen] == [(FREE, 1.0), (PAID, 1.2)]
 
 
 def test_daily_quota_marks_engine_dead_until_midnight(fish_env, monkeypatch, tmp_path):

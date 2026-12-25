@@ -127,6 +127,8 @@ def test_sintesi_col_campione_la_frase_e_la_velocita_del_proprietario(tmp_path, 
         return {"pcm": b"\x00\x00" * SR, "sample_rate": SR}
 
     monkeypatch.setattr(gt, "openrouter_call", _call)
+    tempo = []
+    monkeypatch.setattr(fish_tts.ffmpeg_tools, "pcm_apply_tempo", lambda path, factor, rate, **kw: tempo.append(factor))
     out = tmp_path / "c.pcm"
     res = fish_tts.synthesize("Ciao a tutti.", _studio_id(rec), str(out), rate="+10%")
     assert res["success"] and res["voice_name"] == fish_tts.CLONE_VOICE_NAME
@@ -135,8 +137,9 @@ def test_sintesi_col_campione_la_frase_e_la_velocita_del_proprietario(tmp_path, 
     extra = seen[0]["extra"]
     # ...la trascrizione e' la frase guidata letta dall'utente...
     assert extra["input_references"][1] == {"type": "text", "text": rec["prompt_text"]}
-    # ...e la velocita' del proprietario si somma a quella del libro.
-    assert extra["speed"] == round(1.1 * 1.1, 3)
+    # ...e la velocita' del proprietario si somma a quella del libro (sul PCM:
+    # il modello gratuito non la accetta nella richiesta).
+    assert "speed" not in extra and tempo == [pytest.approx(1.1 * 1.1)]
     assert TOK not in str(res)
 
 

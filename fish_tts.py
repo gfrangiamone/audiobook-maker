@@ -35,7 +35,9 @@ Collaudo del 15/12/2026 (memoria `project_fish_s3pro_eval`):
   48.000 caratteri in una chiamata sono 57 minuti stabili (volume, F0, pause,
   timbro), quindi il chunk e' un blocco di frasi da ~3000 caratteri
   (`chunk_max_chars`), non la frase breve di VoxCPM;
-- PCM s16le mono a 44,1 kHz (`SAMPLE_RATE`), velocita' nativa (`speed`);
+- PCM s16le mono a 44,1 kHz (`SAMPLE_RATE`), velocita' nativa (`speed`) solo
+  sui modelli a credito: dal 25/12/2026 il gratuito risponde 400 a
+  `prosody.speed` e la velocita' si applica al PCM ricevuto (`_native_speed`);
 - il testo fra quadre non viene letto (e' una direzione di regia): le quadre
   che arrivano fin qui le ha volute l'utente e diventano tonde;
 - l'italiano non e' fra le lingue normalizzate: numeri e romani li legge come
@@ -369,6 +371,12 @@ def direct_models(now=None, preview=False):
 def _model_free(model):
     """Modello a costo zero: `:free` su OpenRouter, `-free` sull'API diretta."""
     return model.endswith((":free", "-free"))
+
+
+def _native_speed(model, speed):
+    """La velocita' da chiedere a `model`: il gratuito rifiuta (HTTP 400) ogni
+    valore diverso da 1.0, il resto lo fa `synthesize` sul PCM."""
+    return 1.0 if _model_free(model) else speed
 
 
 def _channel_models(channel, now=None, preview=False):
@@ -1273,7 +1281,9 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
 
     Ritorna dict success/bytes_written/sample_rate/channels/billable_chars/
     voice_name/channel/model/usage. `emotion` e' ignorata; `rate` ("+10%")
-    diventa la velocita' nativa del modello (0,5-2,0). `usage` conta per
+    diventa la velocita' nativa del modello (0,5-2,0), o uno stiramento del PCM
+    sul modello gratuito, che non ce l'ha (se ffmpeg fallisce il chunk resta a
+    velocita' normale). `usage` conta per
     modello TUTTE le chiamate servite per il chunk, anche quelle con l'audio
     scartato (`_note_usage`); sugli errori e' l'attributo `usage`
     dell'eccezione, se qualcosa e' stato servito.
@@ -1386,12 +1396,14 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             left = _left()
             if _paid_behind(ch, model, preview):
                 left -= left // _PREVIEW_PAID_SHARE
-            return _backend_call(ch)(prepared, ref, speed, max(1, min(_timeout_s(prepared), left)), model)
+            return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
+                                     max(1, min(_timeout_s(prepared), left)), model)
         with slot():
             where["ch"] = ch = _take_channel(sleep)
             try:
                 where["model"] = model = _pick_model(ch)
-                return _backend_call(ch)(prepared, ref, speed, _timeout_s(prepared), model)
+                return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
+                                         _timeout_s(prepared), model)
             finally:
                 _gate_for(ch).release()
 
@@ -1494,9 +1506,14 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             raise _chunk_error(problem)
         with open(output_path, "wb") as fh:
             fh.write(pcm)
+        n_bytes = len(pcm)
+        if not drama and _native_speed(model, speed) != speed and ffmpeg_tools.pcm_apply_tempo(
+                output_path, speed, SAMPLE_RATE, tag="fish speed"):
+            # La durata dell'audio (marker, audit) si legge dai byte scritti.
+            n_bytes = os.path.getsize(output_path)
         return {
             "success": True,
-            "bytes_written": len(pcm),
+            "bytes_written": n_bytes,
             "sample_rate": SAMPLE_RATE,
             "channels": CHANNELS,
             "billable_chars": len(prepared),
