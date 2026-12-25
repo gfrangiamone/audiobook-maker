@@ -299,3 +299,53 @@ def test_capitoli_senza_indice_forma_ignota():
     class _C:
         pass
     assert book_outro.book_shape({"info": type("I", (), {"chapters": [_C()]})()}) == (0, None)
+
+
+# --- libro dichiarato dalla richiesta (catalogo gratuito) ------------------
+
+NOMI = {"title": "Anna Karenina", "author": "Lev Tolstoj"}
+
+
+@pytest.fixture
+def catalogo(acceso, monkeypatch):
+    monkeypatch.setenv("ABM_BASE_URL", "http://localhost:5621")
+
+
+def test_il_catalogo_dichiara_il_libro_senza_i_capitoli_in_fondo(catalogo, monkeypatch, tmp_path):
+    """Colophon e note esclusi in fondo: la frase c'e' lo stesso, coi nomi
+    della scheda e non quelli dell'EPUB."""
+    job, info, voci, concat = _monta(monkeypatch, tmp_path)
+    job["info"] = _libro_di((0, 1, 2, 3, 4))
+    book_outro.declare(job, NOMI, [1, 2])
+    _run(info, "mp3")
+    assert concat[-1][1][-1] == b"\x03"
+    assert any(t.startswith("You have listened to Anna Karenina by Lev Tolstoj, ") for t in voci)
+
+
+def test_una_correzione_del_catalogo_non_la_legge(catalogo, monkeypatch, tmp_path):
+    job, info, voci, concat = _monta(monkeypatch, tmp_path)
+    job["info"] = _libro_di((1, 2))
+    book_outro.declare(job, False, [1, 2])
+    _run(info, "mp3")
+    assert concat[-1][1][-1] == b"\x01" and "book_outro" not in job
+
+
+def test_dichiarazione_assente_malformata_o_in_produzione(catalogo, monkeypatch):
+    job = {}
+    for value, scelti in ((None, [1]), ("si", [1]), (NOMI, None), (NOMI, ["x"])):
+        book_outro.declare(job, value, scelti)
+    assert job == {}
+    monkeypatch.setenv("ABM_BASE_URL", "https://audiobook-maker.com")
+    for value in (NOMI, False):
+        book_outro.declare(job, value, [1])
+    assert job == {}
+
+
+def test_la_dichiarazione_passa_dal_descrittore_al_recovery(catalogo):
+    import audiobook_app
+    import recovery
+    job = {"info": _libro_di(range(1, 8)), "selected_chapters": [1, 2]}
+    book_outro.declare(job, NOMI, [1, 2])
+    rec = audiobook_app._build_job_descriptor(job, "generate")
+    ripreso = recovery._book_shape_for_job(rec, None, True)
+    assert book_outro.book_shape(ripreso) == (2, 2) and ripreso[book_outro.NAMES_KEY] == NOMI

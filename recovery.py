@@ -403,7 +403,7 @@ def interrupted_by_restart(job_id, client_id):
 
 
 def _book_shape_for_job(rec, full_info, from_abm):
-    """Chiavi `book_outro.TOTAL_KEY`/`LAST_KEY` del job ricostruito. Dal
+    """Chiavi `book_outro.TOTAL_KEY`/`LAST_KEY`/`NAMES_KEY` del job ricostruito. Dal
     descrittore; se manca (descrittori prima del v3.239.0), dal file
     ri-parsato solo se e' quello caricato: un .abm puo' avere i soli capitoli
     scelti. Altrimenti ignote, cioe' niente frase di chiusura."""
@@ -413,7 +413,8 @@ def _book_shape_for_job(rec, full_info, from_abm):
         total, last = 0, None
     else:
         total, last = book_outro.book_shape({"info": full_info})
-    return {book_outro.TOTAL_KEY: total, book_outro.LAST_KEY: last}
+    return {book_outro.TOTAL_KEY: total, book_outro.LAST_KEY: last,
+            book_outro.NAMES_KEY: rec.get(book_outro.NAMES_KEY)}
 
 
 def _reenqueue_orphan(job_id, rec):

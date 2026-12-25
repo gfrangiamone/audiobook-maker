@@ -1663,6 +1663,7 @@ Dal 21/12/2026 (v3.239.0). Ogni audiolibro, gratuito o PREMIUM, ZIP compreso, fi
 
 | Nome | Default | Effetto | File | Riga |
 |---|---|---|---|---|
+| `book_outro` (campo di `/api/generate` e `/api/optimize`) | assente | Solo fuori produzione (catalogo gratuito, `declare`): `{"title", "author"}` = i capitoli scelti sono il libro intero, coi nomi della scheda al posto di quelli dell'EPUB; `false` = niente frase. | `book_outro.py` | 55 |
 | `ABM_BOOK_OUTRO_ENABLE` | `1` | `0` toglie la frase dai libri nuovi (i test la spengono in `conftest`). | `book_outro.py` | 44 |
 | `CHAPTER_TITLE` | `audiobook-maker.com` | Titolo del capitolo della frase nel piano (mai letto, mai nei metadati). | `book_outro.py` | 30 |
 | `_PLACEHOLDERS` | `sconosciuto`, `unknown`, `anonimo`, `anonymous` | Autori/titoli dei parser che non si leggono. | `book_outro.py` | 39 |

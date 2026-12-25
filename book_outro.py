@@ -19,12 +19,17 @@ vera e non su quella della prima parte di un libro generato a pezzi): chi genera
 deve sentire la frase in coda a ogni capitolo. Nel dubbio (capitoli del libro
 non noti) la frase non si mette: meglio una volta di meno che una di troppo
 (decisione utente 21/12/2026).
+
+Il catalogo gratuito sceglie i capitoli uno a uno (fuori colophon, indici e
+note, spesso proprio in fondo) e ha titolo e autore curati in scheda, mentre
+gli EPUB dicono «graf Leo Tolstoy» o «Der Prozess: Roman»: la sua istanza
+dichiara il libro nella richiesta (`declare`), mai in produzione.
 """
 import re
 
 import i18n
 from book_model import Chapter
-from env_utils import env_bool
+from env_utils import env_bool, env_str, is_public_https_url
 
 # Titolo del capitolo nel piano (mai letto: `synthetic_title`).
 CHAPTER_TITLE = "audiobook-maker.com"
@@ -35,6 +40,8 @@ PLAN_KEY = "outro"
 TOTAL_KEY = "book_chapters_total"
 # Chiave del job: indice dell'ultimo capitolo del libro intero, come sopra.
 LAST_KEY = "book_last_chapter"
+# Chiave del job: titolo e autore da leggere al posto di quelli del file.
+NAMES_KEY = "book_outro_names"
 # Segnaposto dei parser per metadati mancanti: non si leggono.
 _PLACEHOLDERS = {"", "sconosciuto", "unknown", "anonimo", "anonymous"}
 # Un titolo o un autore piu' lungo si taglia a parola intera.
@@ -43,6 +50,22 @@ _MAX_FIELD_CHARS = 200
 
 def enabled():
     return env_bool("ABM_BOOK_OUTRO_ENABLE", True)
+
+
+def declare(job, value, selected):
+    """Campo `book_outro` di una richiesta di generazione, scritto sul job:
+    `{"title", "author"}` = i capitoli `selected` sono il libro intero e si
+    chiama cosi'; `False` = niente frase (correzione di pochi capitoli).
+    Assente, malformato o in produzione: valgono le regole di `covers_book`."""
+    if is_public_https_url(env_str("ABM_BASE_URL")):
+        return
+    if value is False:
+        job.update({TOTAL_KEY: 0, LAST_KEY: None, NAMES_KEY: None})
+        return
+    indici = {i for i in (selected or []) if _int(i) is not None}
+    if isinstance(value, dict) and indici:
+        job.update({TOTAL_KEY: len(indici), LAST_KEY: max(indici),
+                    NAMES_KEY: {k: _field(value.get(k)) for k in ("title", "author")}})
 
 
 def _field(value):
@@ -74,14 +97,16 @@ def text(lang, title, author, engine=""):
     return tpl.format(title=title, author=author) if tpl else ""
 
 
-def chapter(info, langs, engine=""):
+def chapter(info, langs, engine="", names=None):
     """Il capitolo della frase da mettere dopo l'ultimo di `info`, nella
     prima lingua di `langs` che ha un testo, con le grafie del motore
-    `engine`; None se non va messo."""
+    `engine`; None se non va messo. `names`: titolo e autore dichiarati
+    (`declare`), al posto di quelli di `info`."""
     if not enabled() or not getattr(info, "chapters", None):
         return None
+    names = names or {"title": getattr(info, "title", ""), "author": getattr(info, "author", "")}
     for lang in langs:
-        t = text(lang, getattr(info, "title", ""), getattr(info, "author", ""), engine)
+        t = text(lang, names.get("title"), names.get("author"), engine)
         if t:
             return Chapter(index=max(c.index for c in info.chapters) + 1,
                            title=CHAPTER_TITLE, text=t, synthetic_title=True)

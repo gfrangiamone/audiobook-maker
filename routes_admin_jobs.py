@@ -226,7 +226,7 @@ def admin_api_job_copy_qr(job_id):
 _GENERATION_FIELDS = ("status", "voice", "rate", "gen_lang", "gemini_accent", "output_format",
                       "ai_optimized", "failed_chunks", "failed_chunks_ratio", "m4b_failed", "engine_unavailable",
                       "gemini_edge_fallback_chunks", "gemini_model_fallback_chunks",
-                      "gemini_resplit_chunks", "catalog_intro", "gemini_actual", "voxcpm_actual", "fish_actual",
+                      "gemini_resplit_chunks", "catalog_intro", "book_outro", "gemini_actual", "voxcpm_actual", "fish_actual",
                       "start_time", "assembly_started_at", "completed_at")
 
 

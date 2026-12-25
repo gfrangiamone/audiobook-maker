@@ -1763,6 +1763,7 @@ def _build_job_descriptor(job, phase):
         # Capitoli del libro intero (frase di chiusura): il recovery rilegge
         # anche .abm che contengono solo i capitoli scelti.
         **dict(zip((book_outro.TOTAL_KEY, book_outro.LAST_KEY), book_outro.book_shape(job))),
+        book_outro.NAMES_KEY: job.get(book_outro.NAMES_KEY),
         # Passo VoxCPM congelato al primo avvio (velocita' della voce
         # campionata): il recovery non deve rileggere quella corrente.
         "voxcpm_voice_pace": job.get("voxcpm_voice_pace"),
@@ -4967,6 +4968,7 @@ def api_generate():
     job["selected_chapters"] = selected_chapters
     job["read_round_parens"] = read_round_parens
     job["read_square_brackets"] = read_square_brackets
+    book_outro.declare(job, data.get("book_outro"), selected_chapters)
     if podcast_base_url:
         job["podcast_base_url"] = podcast_base_url
     if output_format == "zip_rss":
@@ -8153,6 +8155,7 @@ def api_optimize():
         # userebbe sempre il default (rimozione), ignorando la scelta utente.
         job["read_round_parens"] = reads_round_parens(data)
         job["read_square_brackets"] = reads_square_brackets(data)
+        book_outro.declare(job, data.get("book_outro"), data.get("selected_chapters"))
         # Stesso motivo per stile e accento Gemini ed emozione Speechify:
         # run_generation li legge dal job. Senza, il wizard perdeva l'accento.
         _stash_voice_options(job, data)
