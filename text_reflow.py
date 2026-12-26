@@ -904,6 +904,10 @@ def _normalize_for_title_match(s):
     return s.strip()
 
 
+# Fra il nome della parte e il titolo del capitolo, nel titolo che il TTS legge.
+PART_TITLE_SEP = " – "
+
+
 def _title_already_in_text(title, text, lookahead_chars=300):
     """True se il titolo del capitolo compare gia` in testa al testo del capitolo,
     a meno di diacritici/punteggiatura/quote/prefissi numerici.
@@ -914,6 +918,14 @@ def _title_already_in_text(title, text, lookahead_chars=300):
     """
     if not title or not text:
         return False
+    # "Parte prima – Risotto e tartufi" sopra "Parte prima. CAPITOLO I. Risotto
+    # e tartufi.": il nome della parte apre il testo e il titolo lo segue.
+    # Con piu' livelli ("Volume – Libro – Capitolo") vale per tutti, in ordine.
+    *parts, name = title.split(PART_TITLE_SEP)
+    lead = _normalize_for_title_match(" ".join(parts))
+    if lead and _normalize_for_title_match(text[:lookahead_chars]).startswith(lead + " ") \
+            and _title_already_in_text(name, text, lookahead_chars):
+        return True
     # Stesso verdetto col testo preparato (romani gia' in cifre o in ordinali)
     # e con quello grezzo della stima.
     title = _ordinal_numbering_to_digits(_roman_numbering_to_spoken(title))

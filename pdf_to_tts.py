@@ -51,6 +51,7 @@ except ImportError:
 
 # Regole testuali di ricomposizione righe/paragrafi, comuni a EPUB e TXT.
 from text_reflow import (
+    PART_TITLE_SEP,
     TERMINAL_RE as _PDF_LINE_TERMINAL_RE,
     dehyphenate_breaks,
     join_lines as _join_pdf_line,
@@ -781,7 +782,7 @@ def _detect_chapters_from_outline(doc: fitz.Document, outline: list,
             part_carry = (title, chapter_text)
             continue
         if part_carry:
-            title = f"{part_carry[0]} – {title}"
+            title = f"{part_carry[0]}{PART_TITLE_SEP}{title}"
             chapter_text = _join_sections(part_carry[1], chapter_text)
             part_carry = None
         if chapter_text.strip():

@@ -116,15 +116,15 @@ def test_capitoli_generici_ripetuti_prendono_il_nome_della_parte(tmp_path):
                       "Parte seconda – Capitolo 1", "Parte seconda – Capitolo 2"]
 
 
-def test_titoli_distinti_la_parte_si_legge_in_testa(tmp_path):
+def test_titoli_distinti_la_parte_apre_il_primo_titolo(tmp_path):
     p = tmp_path / "parti.epub"
     _write_parts_epub(p, [("Parte prima", [("Risotto e tartufi", "Uno."), ("Il gran passo", "Due.")]),
                           ("Parte seconda", [("Pescatori", "Tre.")])])
     chapters = E.parse_epub(str(p)).chapters
-    assert [c.title for c in chapters] == ["Risotto e tartufi", "Il gran passo", "Pescatori"]
-    assert chapters[0].text.startswith("Parte prima.\n\n")
-    assert not chapters[1].text.startswith("Parte")
-    assert chapters[2].text.startswith("Parte seconda.\n\n")
+    assert [c.title for c in chapters] == ["Parte prima – Risotto e tartufi", "Il gran passo",
+                                           "Parte seconda – Pescatori"]
+    # Il nome della parte sta nel titolo, che il TTS legge: non anche nel testo.
+    assert not any(c.text.startswith("Parte") for c in chapters)
 
 
 def test_la_firma_dell_autore_nell_indice_non_e_una_parte():

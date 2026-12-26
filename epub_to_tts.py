@@ -22,10 +22,10 @@ import sys
 import unicodedata
 from collections import Counter
 from pathlib import Path
-from typing import Optional
+from typing import NamedTuple, Optional
 
 import text_reflow
-from text_reflow import _title_already_in_text, dehyphenate_breaks, reflow_book, strip_soft_hyphens
+from text_reflow import PART_TITLE_SEP, _title_already_in_text, dehyphenate_breaks, reflow_book, strip_soft_hyphens
 from book_model import (BookInfo, Chapter, WORDS_PER_MINUTE, NON_CONTENT_FILENAMES_EXACT,
                         NON_CONTENT_FILENAMES_SUBSTR, NON_CONTENT_TITLE_PHRASES, NON_CONTENT_TITLE_EXACT,
                         COLOPHON_TITLE_PHRASES, title_is_non_content as _title_is_non_content,
@@ -1818,6 +1818,7 @@ def parse_epub(epub_path: str, include_toc_chapters: bool = False) -> BookInfo:
     #   contenuto reale arrivi dal file orfano successivo dello spine.
     seen_toc_anchor = False
     pending_toc_title = None
+    pending_toc_file = ""  # il file della sua voce d'indice
     # Sezioni tolte dalle euristiche: fin qui sparivano in silenzio, senza
     # arrivare nemmeno alla lista dei capitoli in pagina. Le si tiene da parte
     # perche' il giudizio semantico possa rivederle (_apply_section_judgement);
@@ -1984,7 +1985,7 @@ def parse_epub(epub_path: str, include_toc_chapters: bool = False) -> BookInfo:
                         index=chapter_index,
                         title=pending_toc_title,
                         text=clean.strip(),
-                        source_file=file_name,
+                        source_file=pending_toc_file,
                     ))
                     pending_toc_title = None
                 elif info.chapters:
@@ -2069,7 +2070,7 @@ def parse_epub(epub_path: str, include_toc_chapters: bool = False) -> BookInfo:
             if salvaged_any:
                 pending_toc_title = None
             elif is_toc_anchored and _is_title_content(title):
-                pending_toc_title = title
+                pending_toc_title, pending_toc_file = title, file_name
             else:
                 pending_toc_title = None
 
@@ -2128,7 +2129,11 @@ def parse_epub(epub_path: str, include_toc_chapters: bool = False) -> BookInfo:
     reflow_broken_paragraphs(info)
 
     # ── Parti del libro (indice annidato: "Parte seconda" > "Capitolo 1") ──
-    _name_parts(info.chapters, *_build_toc_parts(book, info.author))
+    toc_paths, toc_wrappers = _build_toc_paths(book, info.title, info.author)
+    book_names = (info.title, info.author)
+    info.chapters, toc_heads = _merge_numbered_scenes(info.chapters, toc_paths, book_names)
+    _name_parts(info.chapters, *_build_toc_parts(book, info.author), toc_wrappers,
+                book_names, toc_heads)
     _retitle_author_chapters(info)
     _localize_lead_titles(info)
 
@@ -2168,10 +2173,6 @@ def _localize_lead_titles(info) -> None:
                 ch.title = label
 
 
-# Fra il nome della parte e il titolo del capitolo, nel titolo che il TTS legge.
-PART_TITLE_SEP = " – "
-
-
 def _entry_matches(key: str, entry_key: str) -> bool:
     """Il titolo del capitolo (chiave normalizzata) e' quello della voce
     d'indice, o la contiene come primo o ultimo pezzo: "Dritter Teil. 1."
@@ -2180,13 +2181,11 @@ def _entry_matches(key: str, entry_key: str) -> bool:
                                 or key.startswith(entry_key + " "))
 
 
-def _part_of(ch, parents, entries, cursor):
-    """Parte del capitolo: quella della sua voce d'indice, cercata in ordine
-    fra le voci del suo file (`cursor`: file -> prima voce non ancora usata).
-    Gutenberg spezza i file a misura, non a capitolo: in Anna Karenina di
-    Hans Moser un file chiude la seconda parte e apre la terza, e i capitoli
-    2-4 della terza si leggevano "Zweiter Teil – 2." (catalogo, 16/11/2026).
-    Senza una voce col suo titolo vale la parte del file, come prima."""
+def _toc_entry_of(ch, entries, cursor):
+    """Voce d'indice del capitolo fra quelle del suo file, `entries`: file ->
+    [(titolo normalizzato, valore)] in ordine d'indice. Ritorna il valore, None
+    senza una voce col suo titolo. `cursor`: file -> prima voce non ancora
+    usata."""
     file_ = ch.source_file or ""
     todo = entries.get(file_) or []
     key = _norm_title_key(ch.title)
@@ -2194,15 +2193,241 @@ def _part_of(ch, parents, entries, cursor):
     while i < len(todo) and not _entry_matches(key, todo[i][0]):
         i += 1
     if i == len(todo):
-        return parents.get(file_)
+        return None
     # Voci consecutive che il titolo unisce: vale l'ultima ("1." dopo "Dritter Teil.").
-    while i + 1 < len(todo) and _entry_matches(key, todo[i + 1][0]):
+    while key != todo[i][0] and i + 1 < len(todo) and _entry_matches(key, todo[i + 1][0]):
         i += 1
     cursor[file_] = i + 1
-    return todo[i][1] or parents.get(file_)
+    return todo[i][1]
 
 
-def _name_parts(chapters, parents, entries=None):
+def _part_of(ch, parents, entries, cursor):
+    """Parte del capitolo: quella della sua voce d'indice, cercata in ordine
+    fra le voci del suo file (`_toc_entry_of`).
+    Gutenberg spezza i file a misura, non a capitolo: in Anna Karenina di
+    Hans Moser un file chiude la seconda parte e apre la terza, e i capitoli
+    2-4 della terza si leggevano "Zweiter Teil – 2." (catalogo, 16/11/2026).
+    Senza una voce col suo titolo vale la parte del file, come prima."""
+    part = _toc_entry_of(ch, entries, cursor)
+    return parents.get(ch.source_file or "") if part is None else part
+
+
+class _TocNode(NamedTuple):
+    """Una voce dell'indice annidato; `num` distingue le voci omonime."""
+    num: int
+    title: str
+    file: str
+    is_branch: bool
+
+
+def _title_words(s) -> set:
+    return set(re.findall(r"\w+", (s or "").casefold()))
+
+
+def _is_name_of(words: set, author_words: set) -> bool:
+    """Il titolo e' il nome dell'autore, anche con lo pseudonimo o senza un
+    secondo nome ("Leopoldo Alas «Clarín»")."""
+    return min(len(words), len(author_words)) >= 2 and (
+        words <= author_words or author_words <= words and len(words - author_words) <= 2)
+
+
+def _build_toc_paths(book: epub.EpubBook, title: str = "", author: str = ""):
+    """(file -> [(titolo normalizzato, cammino)] in ordine d'indice, titoli
+    normalizzati delle voci-contenitore).
+
+    Il cammino e' la tupla di `_TocNode` dal primo livello alla voce. Una
+    voce-contenitore non e' un livello del libro, e le sue figlie salgono di un
+    posto: e' il titolo del libro o la firma dell'autore, oppure la sola voce
+    con delle figlie ("DELITTO E CASTIGO" > "PARTE PRIMA" > "I": i livelli
+    sono parte e capitolo), se non e' lei stessa una parte o un capitolo."""
+    paths, wrappers = {}, set()
+    title_words, author_words = _title_words(title), _title_words(author)
+    counter = iter(range(1 << 30))
+
+    def is_wrapper(name, alone, all_book_names):
+        words = _title_words(name)
+        if _is_author_byline(name, author) or _is_name_of(words, author_words):
+            return True
+        # Un pezzo solo del titolo ("Os Maias" di "Os Maias: episodios da vida
+        # romantica") non basta se accanto ci sono dei volumi veri.
+        if words and words <= title_words | author_words and (
+                all_book_names or len(words & title_words) * 2 >= len(title_words)):
+            return True
+        return alone and not _is_generic_title(name)
+
+    def read(items):
+        nodes = []
+        for item in items or []:
+            entry, kids = item if isinstance(item, tuple) and len(item) == 2 else (item, [])
+            name = clean_toc_title(getattr(entry, "title", ""))
+            # Come in _toc_entries: le figlie di un colophon non sono capitoli.
+            if _title_is_non_content(name, COLOPHON_TITLE_PHRASES):
+                kids = []
+            nodes.append(((getattr(entry, "href", "") or "").split("#")[0], name, read(kids)))
+        return nodes
+
+    def unwrap(nodes):
+        branches = [name for _, name, kids in nodes if kids and not _title_is_non_content(name)]
+        all_book_names = all(_title_words(n) <= title_words | author_words for n in branches)
+        out = []
+        for file_, name, kids in nodes:
+            if kids and is_wrapper(name, len(branches) == 1, all_book_names):
+                wrappers.add(_norm_title_key(name))
+                out.append((file_, name, []))
+                out.extend(unwrap(kids))
+            else:
+                out.append((file_, name, kids))
+        # Tolto un contenitore puo' restarne un altro ("Libro" > "Autore" > capitoli).
+        return unwrap(out) if len(out) != len(nodes) else out
+
+    def walk(nodes, path):
+        for file_, name, kids in nodes:
+            here = path + (_TocNode(next(counter), name, file_, bool(kids)),)
+            paths.setdefault(file_, []).append((_norm_title_key(name), here))
+            walk(kids, here)
+
+    walk(unwrap(read(book.toc)), ())
+    return paths, wrappers
+
+
+def _is_title_page(ch, title: str, author: str) -> bool:
+    """Capitolo breve intitolato col libro o con l'autore: il frontespizio, che
+    Gutenberg ripete in testa a ogni volume."""
+    words = _title_words(ch.title)
+    return len(ch.text) < AUTHOR_TITLE_MIN_CHARS and bool(words) and (
+        words == _title_words(title) or _is_name_of(words, _title_words(author)))
+
+
+def _only_titles(text: str, titles) -> bool:
+    """Il testo ripete soltanto i titoli dati: e' una pagina-titolo."""
+    return _title_words(text) <= set().union(*map(_title_words, titles))
+
+
+# Titolo d'indice fatto del solo numero, romano o arabo, senza altro.
+_ONLY_NUMBER_RE = re.compile(r"[IVXLCDM]{1,8}|\d{1,3}")
+
+
+def _is_numbered_scene(title: str) -> bool:
+    """"1", "XII.", "— 3 —": un numero senza titolo e senza "Capitolo"."""
+    return bool(_ONLY_NUMBER_RE.fullmatch(title.strip(" .:()[]*–—-")))
+
+
+def _chapter_path(path: tuple) -> tuple:
+    """Cammino della voce che fa capitolo: dal terzo livello in giu' le scene
+    col solo numero stanno nella voce che le contiene."""
+    while len(path) > 2 and _is_numbered_scene(path[-1].title):
+        path = path[:-1]
+    return path
+
+
+def _merge_numbered_scenes(chapters: list, paths: dict, book_names=('', '')):
+    """Unisce alla voce che le contiene le scene numerate dal terzo livello
+    dell'indice in giu'. Ritorna (capitoli, {indice: (livelli superiori da
+    annunciare, la parte e' gia' stata annunciata)}) per `_name_parts`.
+
+    Il ciclo della Fondazione (7 romanzi > parti > scene "1", "2", 26/12/2026)
+    usciva in 458 capitoli: "Matematico" ne fa uno, con dentro le sue scene
+    precedute dal numero. Una voce con un titolo o "Capitolo N" resta un
+    capitolo a ogni livello: in Zwei Staedte (volume > libro > capitolo) il
+    terzo livello sono i 45 capitoli del romanzo.
+
+    La pagina col solo titolo di una voce che contiene dei capitoli non fa
+    capitolo: il nome lo porta il primo di loro, insieme all'epigrafe se ce
+    n'e' una."""
+    out, heads, cursor, seen = [], {}, {}, set()
+    # Le voci che si aprono con una scena numerata (`num` segue l'ordine d'indice).
+    scene_owners = {path[-2] for entries in paths.values() for _, path in entries
+                    if _chapter_path(path) != path and path[-1].num == path[-2].num + 1}
+    group = None        # voce del capitolo aperto, che raccoglie le sue scene
+    carry = None        # (voce, testo) della pagina-titolo da portare avanti
+
+    def emit(ch, path):
+        out.append(ch)
+        ch.index = len(out)
+        if path and not _is_title_page(ch, *book_names):
+            heads[ch.index] = (tuple(n.title for n in path[:-2] if n not in seen),
+                               len(path) > 1 and path[-2] in seen)
+            seen.update(path)
+
+    def flush():
+        nonlocal carry
+        if carry and carry[1]:
+            emit(carry[2], carry[3])
+        carry = None
+
+    for ch in chapters:
+        file_ = ch.source_file or ""
+        path = _toc_entry_of(ch, paths, cursor)
+        if path is None and paths.get(file_):
+            # Senza una voce col suo titolo sta con l'ultima voce letta del file.
+            path = paths[file_][max(0, cursor.get(file_, 0) - 1)][1]
+            path = path if _chapter_path(path)[-1] in scene_owners else path[:-1]
+            matched = False
+        else:
+            matched = path is not None
+        path = path or ()
+        if carry and carry[0] not in path:
+            flush()
+        names = [n.title for n in path] + [ch.title]
+        owner = _chapter_path(path)
+        if not owner or owner[-1] not in scene_owners:
+            group = None
+            node = path[-1] if path and matched else None
+            if node and node.is_branch and not ch.synthetic_title:
+                bare = _only_titles(ch.text, names)
+                if bare or not is_content_chapter(ch.text, ch.title):
+                    # L'epigrafe del livello sopra resta davanti a questa.
+                    text = "\n\n".join(t for t in (carry[1] if carry else "", "" if bare else ch.text) if t)
+                    carry = (node, text, ch, path)
+                    continue
+            if carry:
+                _prepend_chapter_text(ch, carry[1])
+                carry = None
+            emit(ch, path if matched else path + (None,) if path else ())
+            continue
+        if owner[-1] != group:
+            if owner[-1] in seen and len(path) > len(owner):
+                # Una scena dopo un capitolo con titolo della stessa parte: la
+                # parte e' gia' chiusa, resta col suo numero.
+                emit(ch, path)
+                continue
+            group = owner[-1]
+            emit(Chapter(index=0, title=group.title, text=carry[1] if carry else "",
+                         source_file=group.file), owner)
+            carry = None
+        text = "" if _only_titles(ch.text, names) else ch.text
+        if not out[-1].text:
+            text = _drop_title_heading(text, group.title)
+        if len(path) > len(owner) and not ch.synthetic_title:
+            sub = _without_part_name(ch.title, group.title)
+            if sub and not _title_already_in_text(sub, text):
+                text = f"{_as_sentence(sub)}\n\n{text}"
+        if text.strip():
+            _append_chapter_text(out[-1], text)
+    flush()
+    return out, heads
+
+
+def _is_generic_title(title: str) -> bool:
+    return bool(_BARE_CHAPTER_NUMBER_RE.match(title) or is_chapter_marker_line(title))
+
+
+def _as_sentence(title: str) -> str:
+    """Il titolo col punto che da' la pausa, se non ha gia' una chiusura sua."""
+    return title if title[-1:] in ".!?…" else f"{title}."
+
+
+def _without_part_name(title: str, part: str) -> str:
+    """"Erster Teil. 1." senza "Erster Teil." davanti; "" se e' lo stesso titolo."""
+    title, part = title.strip(), part.strip()
+    if part and title.casefold().startswith(part.casefold()):
+        rest = title[len(part):]
+        if not rest or not rest[0].isalnum():
+            return rest.strip(" .:–—-")
+    return title
+
+
+def _name_parts(chapters, parents, entries=None, wrappers=(), book_names=('', ''), heads=None):
     """Porta la parte del libro dove l'indice annidato la lascerebbe cadere.
 
     `parents`: file -> titolo della voce d'indice che lo contiene. Un titolo
@@ -2210,32 +2435,76 @@ def _name_parts(chapters, parents, entries=None):
     davanti il nome della parte: e' il titolo dei marcatori M4B e quello che
     il TTS legge. Se i titoli sono gia' distinti e la pagina della parte non e'
     rimasta come capitolo (solo titolo e indice: scartata), il nome della
-    parte si legge in testa al suo primo capitolo. Senza indice annidato
-    non cambia niente. `entries` (file -> [(titolo normalizzato, parte)] in
-    ordine d'indice) da' la parte di ogni capitolo nei file con piu' parti.
+    parte apre il titolo del suo primo capitolo, come nei PDF: si vede
+    nell'elenco e si legge una volta sola. Una voce-contenitore (`wrappers`:
+    il titolo del libro, vedi `_build_toc_paths`) o di apparato ("Copertina")
+    si legge e basta. Senza indice annidato non cambia niente. `entries`
+    (file -> [(titolo normalizzato, parte)] in ordine d'indice) da' la parte
+    di ogni capitolo nei file con piu' parti. `heads` (indice ->
+    (livelli sopra la parte da annunciare, parte gia' annunciata), da
+    `_merge_numbered_scenes`): "Erster Theil – Erstes Buch – Erstes Kapitel".
     """
     if not parents:
         return
+    title, author = book_names
     counts = Counter(c.title for c in chapters)
     kept = {_norm_title_key(c.title) for c in chapters}
     prev = None
     cursor = {}
     for ch in chapters:
         parent = _part_of(ch, parents, entries or {}, cursor)
+        if _is_title_page(ch, title, author):
+            continue
+        if parent == "" and counts[ch.title] > 1 and _is_generic_title(ch.title):
+            # Indici difettosi: nella Anna Karenina di pg13214 solo "I." sta
+            # sotto "EERSTE BOEK.", "II." e' gia' di primo livello.
+            parent = parents.get(ch.source_file or "")
+        outer, announced = (heads or {}).get(ch.index, ((), False))
+        above = ""          # la parte e' finita in testa al testo, non al titolo
         # La voce d'indice del capitolo stesso, con le sue sottovoci, non e'
         # una parte: "Drittes Kapitel – Drittes Kapitel".
         if parent and _norm_title_key(parent) == _norm_title_key(ch.title):
             parent = None
         if parent and not ch.synthetic_title:
-            generic = bool(_BARE_CHAPTER_NUMBER_RE.match(ch.title) or is_chapter_marker_line(ch.title))
-            if generic and counts[ch.title] > 1:
+            if _is_generic_title(ch.title) and counts[ch.title] > 1:
                 ch.title = f"{parent}{PART_TITLE_SEP}{ch.title}"
-            elif (parent != prev and _norm_title_key(parent) not in kept
+            elif ((parent != prev or outer) and not announced and _norm_title_key(parent) not in kept
                     and not _entry_matches(_norm_title_key(ch.title), _norm_title_key(parent))
                     and not _title_already_in_text(parent, ch.text)):
-                ch.text = f"{parent}.\n\n{ch.text}"
-                ch.word_count, ch.char_count = len(ch.text.split()), len(ch.text)
+                body = _drop_title_heading(ch.text, ch.title)
+                if _norm_title_key(parent) in wrappers or _title_is_non_content(parent):
+                    _prepend_chapter_text(ch, _as_sentence(parent))
+                elif body == ch.text and _title_already_in_text(ch.title, ch.text):
+                    # Il titolo e' gia' in testa al testo, in una forma che non si
+                    # toglie: la parte gli va davanti, e il titolo non si rilegge.
+                    above = parent
+                    ch.title = f"{parent}{PART_TITLE_SEP}{ch.title}"
+                else:
+                    ch.text = body
+                    ch.__post_init__()
+                    ch.title = f"{parent}{PART_TITLE_SEP}{ch.title}"
+        if above:
+            _prepend_chapter_text(ch, "\n\n".join(map(_as_sentence, (*outer, above))))
+        if outer:
+            ch.title = PART_TITLE_SEP.join((*outer, ch.title))
         prev = parent
+
+
+def _drop_title_heading(text: str, title: str) -> str:
+    """Toglie dalla testa del testo il titolo del capitolo, col suo numero o
+    senza e anche su piu' righe ("13. Via da Solaria" / "Via da Solaria"):
+    col nome della parte davanti al titolo la voce non lo riconoscerebbe piu'
+    come gia' presente e lo leggerebbe due volte."""
+    key = _norm_title_key(title)
+    first, _, rest = key.partition(" ")
+    keys = {key, rest if _BARE_CHAPTER_NUMBER_RE.match(first.upper()) else key}
+    head = ""
+    lines = text.split("\n")
+    for i, line in enumerate(lines[:8]):
+        head = f"{head} {line}".strip()
+        if _norm_title_key(head) in keys - {""}:
+            return "\n".join(lines[i + 1:]).strip()
+    return text
 
 
 # Voce d'indice che e' la firma del frontespizio ("von Johann Wolfgang von
@@ -2500,6 +2769,13 @@ def _append_chapter_text(chapter, text: str) -> None:
     chapter.text = (chapter.text.rstrip() + "\n\n" + text).strip()
     chapter.word_count = len(chapter.text.split())
     chapter.char_count = len(chapter.text)
+
+
+def _prepend_chapter_text(chapter, text: str) -> None:
+    """Mette `text` in testa al capitolo."""
+    if text:
+        chapter.text = f"{text}\n\n{chapter.text}".strip()
+        chapter.__post_init__()
 
 
 def _take_toc_lead(lead_html: str, chapters: list, continues_toc: bool, lang: str = "") -> str:
