@@ -1325,6 +1325,21 @@ def test_drama3_call_sends_inline_wav_reference_with_token(drama_env, monkeypatc
     fish_tts.preflight(10 ** 6, voice=DRAMA)                         # nessuna quota da controllare
 
 
+@pytest.mark.parametrize("preview", [False, True])
+def test_drama3_never_gets_the_speed(drama_env, tempo, monkeypatch, tmp_path, preview):
+    """Il suo server ricampiona e sposta il tono: velocita' della voce e del
+    libro si applicano al PCM ricevuto."""
+    bodies = []
+    monkeypatch.setattr(fish_tts.requests, "post",
+                        lambda url, json, **k: bodies.append(json) or _DirectResp(200, _wav(2.0)))
+    record = fish_tts.voice_record
+    monkeypatch.setattr(fish_tts, "voice_record", lambda v: dict(record(v), speed=0.9))
+    out = tmp_path / "c.pcm"
+    res = fish_tts.synthesize("Ciao.", DRAMA, str(out), rate="+20%", preview=preview)
+    assert "speed" not in bodies[0] and tempo == [(pytest.approx(1.08), SR)]
+    assert res["bytes_written"] == out.stat().st_size == len(_pcm(2.0 / 1.08))
+
+
 @pytest.mark.parametrize("status,message,kind", [
     (503, "nessun pod", "rate_limited"),
     (502, "bad gateway", "rate_limited"),

@@ -35,7 +35,7 @@ import drama3_pod
 import fish_tts
 import retry_util
 from tts_split import split_text_into_chunks
-from voice_utils import is_cloned_voice, is_fish_voice, rate_speed_factor
+from voice_utils import is_cloned_voice, is_fish_voice
 
 FAILS_TO_DECLARE = 3
 HOLD_S = 1800
@@ -148,26 +148,24 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", cancelled=
     return _read_on_pod(text, voice_id, output_path, rate, cancelled, spent)
 
 
-def _voice_speed(voice_id, sleep):
-    """Velocita' propria della voce (quella campionata ha la sua). Il campione
-    fuori portata su R2 si riprova; se non torna, o la voce non c'e' piu',
-    FishUnavailable: il libro si ferma, mai un buco."""
+def _require_sample(voice_id, sleep):
+    """Il campione della voce fuori portata su R2 si riprova; se non torna, o
+    la voce non c'e' piu', FishUnavailable: il libro si ferma, mai un buco."""
     try:
-        rec = retry_util.retry_call(lambda _a: fish_tts.voice_record(voice_id), attempts=_SAMPLE_TRIES,
+        retry_util.retry_call(lambda _a: fish_tts.voice_record(voice_id), attempts=_SAMPLE_TRIES,
                                     wait=_SAMPLE_WAIT_S, sleep=sleep,
                                     is_retryable=lambda e: not isinstance(e, (ValueError, fish_tts.FishUnavailable)))
     except fish_tts.FishUnavailable:
         raise
     except Exception as e:
         raise fish_tts.FishVoiceUnavailable(f"voice sample not available: {e}") from e
-    return float(rec.get("speed") or 1.0)
 
 
-def _pieces(text, rate, voice_speed=1.0):
+def _pieces(text):
     """Pezzi entro il tetto d'audio del server: 700 byte, non caratteri (un
-    ideogramma dura circa tre lettere), meno se la lettura e' rallentata dal
-    libro o dal proprietario della voce."""
-    cap = int(fish_tts.DRAMA3_CHUNK_CHARS * min(1.0, max(0.5, rate_speed_factor(rate) * voice_speed)))
+    ideogramma dura circa tre lettere). La velocita' non conta: il server legge
+    sempre a passo normale, il passo si da' dopo (`fish_tts._native_speed`)."""
+    cap = fish_tts.DRAMA3_CHUNK_CHARS
     return [p for p in split_text_into_chunks(fish_tts.prepare_text(text), max_chars=cap, max_bytes=cap)
             if p.strip()]
 
@@ -185,7 +183,8 @@ def _read_on_pod(text, voice_id, output_path, rate, cancelled, spent):
 
     pieces = []
     try:
-        pieces = _pieces(text, rate, _voice_speed(voice_id, _sleep))
+        _require_sample(voice_id, _sleep)
+        pieces = _pieces(text)
         with concurrent.futures.ThreadPoolExecutor(max_workers=_PIECES_AT_ONCE) as ex:
             results = list(ex.map(_one, enumerate(pieces)))
         written = 0

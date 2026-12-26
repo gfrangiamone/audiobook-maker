@@ -170,11 +170,9 @@ def test_permanent_outage_reads_the_block_on_the_pod(env, fish_api, tmp_path):
     assert _chunk(tmp_path)[0]["model"] == "drama3" and len(fish_api.models) == n
 
 
-def test_pieces_are_cut_by_bytes_and_speed(env):
+def test_pieces_are_cut_by_bytes(env):
     zh = "这是一个很长的句子。" * 100
-    assert max(len(p.encode()) for p in fish_emergency._pieces(zh, "+0%")) <= 700
-    slow = fish_emergency._pieces("Una frase breve. " * 100, "-50%")
-    assert max(map(len, slow)) <= 350
+    assert max(len(p.encode()) for p in fish_emergency._pieces(zh)) <= 700
 
 
 def test_isolated_failure_stays_a_gap_and_three_in_a_row_declare_the_outage(env, fish_api, tmp_path):
@@ -308,8 +306,6 @@ def clones(env, monkeypatch, tmp_path):
     env.record = lambda: {"id": MINE, "name": "user-voice", "lang": "it", "locale": "it-IT", "clone": True,
                           "wav_path": str(tmp_path / "s.wav"), "transcript": "Frase guidata.", "speed": 0.5}
     monkeypatch.setattr(fish_tts, "_clone_record", lambda v: env.record())
-    # A meta' velocita' l'audio dura il doppio.
-    env.answer = lambda body: _Resp(200, _wav(len(body["input"]) / 14 / body["speed"]))
     return env
 
 
@@ -337,12 +333,27 @@ def test_excluded_clone_never_leaves_for_the_pod(clones, fish_api, tmp_path, mon
     assert not clones.bodies
 
 
-def test_clone_is_read_on_the_pod_with_its_sample_and_speed(clones, fish_api, tmp_path):
+def test_clone_is_read_on_the_pod_with_its_sample_and_our_tempo(clones, fish_api, tmp_path, monkeypatch):
+    """Il server ricampiona: la voce cambierebbe tono. Legge a passo normale e
+    la velocita' del proprietario si applica qui, una volta per pezzo."""
+    factors = []
+
+    def _tempo(path, factor, rate, **kw):
+        factors.append(factor)
+        with open(path, "rb") as fh:
+            pcm = fh.read()
+        with open(path, "wb") as fh:
+            fh.write(pcm * 2)                                    # a meta' velocita' dura il doppio
+        return True
+
+    monkeypatch.setattr(fish_tts.ffmpeg_tools, "pcm_apply_tempo", _tempo)
     fish_api.answer = lambda m: _err(402, "backend_down")
     res = _clone_chunk(tmp_path, "Una frase breve. " * 100)
     assert res["model"] == "drama3" and res["voice_name"] == "user-voice"
-    assert all(b["speed"] == 0.5 and b["references"][0]["text"] == "Frase guidata." for b in clones.bodies)
-    assert max(len(b["input"]) for b in clones.bodies) <= 350    # voce lenta: pezzi piu' corti
+    assert all("speed" not in b and b["references"][0]["text"] == "Frase guidata." for b in clones.bodies)
+    assert factors == [0.5] * len(clones.bodies)
+    read = sum(int(SR * (len(b["input"]) / 14)) * 2 for b in clones.bodies)
+    assert res["bytes_written"] == (tmp_path / "m.pcm").stat().st_size == pytest.approx(read * 2, rel=0.01)
     assert "a" * 32 not in str(clones.bodies)                    # il token resta qui
 
 

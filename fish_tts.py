@@ -37,7 +37,8 @@ Collaudo del 15/12/2026 (memoria `project_fish_s3pro_eval`):
   (`chunk_max_chars`), non la frase breve di VoxCPM;
 - PCM s16le mono a 44,1 kHz (`SAMPLE_RATE`), velocita' nativa (`speed`) solo
   sui modelli a credito: dal 25/12/2026 il gratuito risponde 400 a
-  `prosody.speed` e la velocita' si applica al PCM ricevuto (`_native_speed`);
+  `prosody.speed` e la velocita' si applica al PCM ricevuto (`_native_speed`).
+  Lo stesso per Drama 3, il cui server ricampiona e sposterebbe il tono;
 - il testo fra quadre non viene letto (e' una direzione di regia): le quadre
   che arrivano fin qui le ha volute l'utente e diventano tonde;
 - l'italiano non e' fra le lingue normalizzate: numeri e romani li legge come
@@ -374,9 +375,10 @@ def _model_free(model):
 
 
 def _native_speed(model, speed):
-    """La velocita' da chiedere a `model`: il gratuito rifiuta (HTTP 400) ogni
-    valore diverso da 1.0, il resto lo fa `synthesize` sul PCM."""
-    return 1.0 if _model_free(model) else speed
+    """La velocita' da chiedere a `model`; quando e' 1.0 il passo lo da'
+    `synthesize` sul PCM. Il gratuito rifiuta (HTTP 400) ogni altro valore, il
+    server di Drama 3 lo ottiene ricampionando: la voce cambierebbe tono."""
+    return 1.0 if _model_free(model) or model == DRAMA3_CHANNEL else speed
 
 
 def _channel_models(channel, now=None, preview=False):
@@ -1201,11 +1203,11 @@ def _wav_pcm(content):
                                         kind="retryable") from e
 
 
-def _call_selfhosted(text, ref, speed, timeout_s, post=None):
+def _call_selfhosted(text, ref, timeout_s, post=None):
     """(pcm, sample_rate) dal server Drama 3 in proprio; `TransportError` su
-    errore. `post(corpo, timeout)` sostituisce la chiamata HTTP all'URL
-    configurato (pod d'emergenza). Il token, se c'e', non compare mai in un
-    messaggio."""
+    errore, sempre a velocita' normale (`_native_speed`). `post(corpo,
+    timeout)` sostituisce la chiamata HTTP all'URL configurato (pod
+    d'emergenza). Il token, se c'e', non compare mai in un messaggio."""
     url = selfhosted_url()
     if not url and post is None:
         raise _transport.TransportError("canale Drama 3 non configurato "
@@ -1213,8 +1215,6 @@ def _call_selfhosted(text, ref, speed, timeout_s, post=None):
     body = {"input": text, "response_format": "wav",
             "references": [{"data": ref["data"], "media_type": f"audio/{ref['format']}",
                             "text": ref.get("transcript") or ""}]}
-    if abs(speed - 1.0) > 1e-3:
-        body["speed"] = round(speed, 3)
     headers = {"Content-Type": "application/json"}
     token = _selfhosted_token()
     if token:
@@ -1381,9 +1381,9 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             # Canale suo: niente quote ne' limite al minuto, i posti del server.
             where["ch"] = where["model"] = DRAMA3_CHANNEL
             if preview:
-                return _call_selfhosted(prepared, ref, speed, preview_timeout_sec())
+                return _call_selfhosted(prepared, ref, preview_timeout_sec())
             with _drama3_gate.slot(what="Drama 3 slot"):
-                return _call_selfhosted(prepared, ref, speed, _DRAMA3_TIMEOUT_S, drama_post)
+                return _call_selfhosted(prepared, ref, _DRAMA3_TIMEOUT_S, drama_post)
         if preview:
             # Niente fila: il canale vivo meno carico, contato nel limite al minuto.
             alive = _alive_channels(preview=True)
@@ -1507,7 +1507,7 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         with open(output_path, "wb") as fh:
             fh.write(pcm)
         n_bytes = len(pcm)
-        if not drama and _native_speed(model, speed) != speed and ffmpeg_tools.pcm_apply_tempo(
+        if _native_speed(model, speed) != speed and ffmpeg_tools.pcm_apply_tempo(
                 output_path, speed, SAMPLE_RATE, tag="fish speed"):
             # La durata dell'audio (marker, audit) si legge dai byte scritti.
             n_bytes = os.path.getsize(output_path)
