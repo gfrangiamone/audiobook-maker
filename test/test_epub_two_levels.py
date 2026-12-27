@@ -122,6 +122,15 @@ def test_titolo_gia_nel_testo_con_due_livelli_sopra():
     assert _spoken(ch).count("Volume primo") == _spoken(ch).count("Risotto e tartufi") == 1
 
 
+def test_pagina_di_parte_accanto_ai_suoi_capitoli_non_resta_vuota():
+    # Les Miserables (pg135): "BOOK FIRST" e' una voce accanto ai capitoli, non sopra.
+    ch = E.Chapter(1, "BOOK FIRST. A JUST MAN", "BOOK FIRST. A JUST MAN", source_file="a.x")
+    E._name_parts([ch], {"a.x": "VOLUME I. FANTINE"}, None)
+    assert ch.title == "VOLUME I. FANTINE – BOOK FIRST. A JUST MAN"
+    assert ch.char_count > 0
+    assert _spoken(ch).count("VOLUME I") == _spoken(ch).count("BOOK FIRST") == 1
+
+
 @pytest.mark.parametrize("titolo,scena", [
     ("1", True), ("XII.", True), ("— 3 —", True), ("1. Arcadia", False), ("Capitolo 1", False),
     ("Prologo", False), ("Mix", False), ("1984 e dopo", False)])

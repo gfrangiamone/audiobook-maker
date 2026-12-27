@@ -2474,9 +2474,10 @@ def _name_parts(chapters, parents, entries=None, wrappers=(), book_names=('', ''
                 body = _drop_title_heading(ch.text, ch.title)
                 if _norm_title_key(parent) in wrappers or _title_is_non_content(parent):
                     _prepend_chapter_text(ch, _as_sentence(parent))
-                elif body == ch.text and _title_already_in_text(ch.title, ch.text):
+                elif body in ('', ch.text) and _title_already_in_text(ch.title, ch.text):
                     # Il titolo e' gia' in testa al testo, in una forma che non si
-                    # toglie: la parte gli va davanti, e il titolo non si rilegge.
+                    # toglie, o e' tutto il testo ("BOOK FIRST", pagina accanto ai suoi
+                    # capitoli): la parte gli va davanti, e il titolo non si rilegge.
                     above = parent
                     ch.title = f"{parent}{PART_TITLE_SEP}{ch.title}"
                 else:
