@@ -42,10 +42,10 @@ VOUCHER_MODELS = f"{voxcpm_catalog.MODEL_LABEL}, {pocket_catalog.MODEL_LABEL}"
 # - cancelled: disdetto, benefici fino alla fine del periodo pagato;
 # - ended: chiuso (scaduto, sospeso dal fornitore, disdetto e finito);
 # - abandoned: checkout mai approvato, o sostituito da un altro checkout;
-# - switching: passaggio a 10 GB con il periodo successivo pagato in anticipo,
+# - switching: passaggio a un piano piu' grande con il periodo successivo pagato in anticipo,
 #   in attesa della conferma del pagamento (la riga vecchia resta viva);
 # - scheduled: abbonamento che parte alla fine del periodo in corso (passaggio a
-#   5 GB, ripresa dopo una disdetta): approvato, nessun addebito fino a `start_at`;
+#   un piano piu' piccolo, ripresa dopo una disdetta): approvato, nessun addebito fino a `start_at`;
 # - replaced: abbonamento sostituito da un cambio di piano (riga `replaced_by`).
 # `switching` e `scheduled` stanno fuori dall'indice "un solo vivo": convivono con
 # la riga che sostituiranno, una per account.
@@ -118,7 +118,7 @@ SCHEMA_V1 = [
 # Cambi di piano (fase 2b): la riga nuova punta a quella che sostituisce
 # (`replaces`, e la vecchia a lei con `replaced_by`); `start_at` e' l'inizio
 # programmato presso il fornitore; `change_kind` upgrade | downgrade | resume.
-# Un pagamento `prepaid` (la setup fee del passaggio a 10 GB) paga un periodo che
+# Un pagamento `prepaid` (la setup fee del passaggio a un piano piu' grande) paga un periodo che
 # comincia piu' tardi: il suo voucher nasce a `voucher_due_at`, non al pagamento.
 SCHEMA_V2 = [
     "ALTER TABLE subscriptions ADD COLUMN replaces TEXT",
@@ -151,8 +151,10 @@ def _ready():
 
 PROVIDERS = {"paypal": billing_paypal}      # i test sostituiscono la voce
 DEFAULT_PROVIDER = "paypal"
-PRICE_ENV = {"sub_5": ("ABM_SUB5_PRICE_EUR", 5.0), "sub_10": ("ABM_SUB10_PRICE_EUR", 10.0)}
-VOUCHER_ENV = {"sub_5": ("ABM_SUB5_VOUCHER_EUR", 5.0), "sub_10": ("ABM_SUB10_VOUCHER_EUR", 10.0)}
+PRICE_ENV = {"sub_5": ("ABM_SUB5_PRICE_EUR", 5.0), "sub_10": ("ABM_SUB10_PRICE_EUR", 10.0),
+             "sub_50": ("ABM_SUB50_PRICE_EUR", 20.0)}
+VOUCHER_ENV = {"sub_5": ("ABM_SUB5_VOUCHER_EUR", 5.0), "sub_10": ("ABM_SUB10_VOUCHER_EUR", 10.0),
+               "sub_50": ("ABM_SUB50_VOUCHER_EUR", 20.0)}
 SWEEP_BATCH = 50                 # righe controllate per giro
 ARCHIVE_NEAR_FULL_PCT = 80       # libreria quasi piena: proposta in pagina, email ad abbonati e gratuiti
 ARCHIVE_WARN_REARM_PCT = 70      # sotto questa occupazione l'email si riarma
@@ -221,10 +223,18 @@ def enabled():
                 and _provider().available())
 
 
-def plan_offer():
-    """Piani in vendita: canone, voucher e spazio."""
+def plans_for_sale():
+    """Piani di spazio che il fornitore puo' vendere, dal piu' piccolo al piu' grande."""
+    return tuple(p for p in accounts.SPACE_PLANS if _provider().sells(p))
+
+
+def plan_offer(current_plan=""):
+    """Piani in vendita, piu' `current_plan` (quello dell'abbonato, che deve poterlo
+    vedere e disdire comunque): canone, voucher e spazio."""
+    on_sale = plans_for_sale()
     return [{"plan": p, "price_eur": price_eur(p), "voucher_eur": voucher_eur(p),
-             "quota_bytes": accounts.plan_quota_bytes(p)} for p in accounts.SPACE_PLANS]
+             "quota_bytes": accounts.plan_quota_bytes(p)}
+            for p in accounts.SPACE_PLANS if p in on_sale or p == current_plan]
 
 
 def _log(op, detail=""):
@@ -349,7 +359,7 @@ def _project(sub):
         if other is not None:
             return
         if nxt is not None and nxt["status"] == "scheduled" and nxt["approved_at"] and nxt["start_at"]:
-            # ponte fino al primo canone del piano programmato (10 -> 5 GB, ripresa)
+            # ponte fino al primo canone del piano programmato (piano piu' piccolo, ripresa)
             accounts.set_paid_plan(sub["account_id"], nxt["plan"],
                                    int(nxt["start_at"]) + _past_due_sec())
         else:
@@ -403,7 +413,7 @@ def start_checkout(account, plan, *, accepted_terms, waived_withdrawal, return_u
     diverso il vecchio diventa `abandoned`. `return_url` riceve `sid=<id>`."""
     if not enabled():
         return "disabled", None
-    if plan not in accounts.SPACE_PLANS:
+    if plan not in plans_for_sale():
         return "bad_plan", None
     if not (accepted_terms is True and waived_withdrawal is True):
         return "terms_required", None
@@ -443,27 +453,27 @@ def start_checkout(account, plan, *, accepted_terms, waived_withdrawal, return_u
 
 def _change_shape(old, plan, now):
     """(stato, start_at, setup fee, tipo) del cambio da `old` a `plan`: il
-    passaggio a 10 GB paga oggi il periodo che comincia alla fine di quello in
-    corso (spec §3, verificato in sandbox); il passaggio a 5 GB e la ripresa
-    dello stesso piano partono alla fine del periodo, senza addebito oggi."""
+    passaggio a un piano piu' grande paga oggi il periodo che comincia alla fine
+    di quello in corso (spec §3, verificato in sandbox); il passaggio a uno piu'
+    piccolo e la ripresa dello stesso piano partono alla fine del periodo, senza addebito oggi."""
     resume = old["status"] == "cancelled" or bool(old["cancel_requested_at"])
     end = int(old["period_end"] or now)
-    if plan == "sub_10" and old["plan"] == "sub_5":
-        return "switching", _add_month(max(end, now)), price_eur("sub_10"), \
+    if accounts.SPACE_PLANS.index(plan) > accounts.SPACE_PLANS.index(old["plan"]):
+        return "switching", _add_month(max(end, now)), price_eur(plan), \
             "resume" if resume else "upgrade"
     return "scheduled", max(end, now + 3600), None, "resume" if resume else "downgrade"
 
 
 def change_plan(account, plan, *, accepted_terms, waived_withdrawal, return_url, cancel_url,
                 now=None):
-    """Passaggio fra 5 e 10 GB o ripresa di un abbonamento disdetto (stesso piano
+    """Passaggio fra due piani o ripresa di un abbonamento disdetto (stesso piano
     o un altro) con un nuovo abbonamento presso il fornitore (anche `revise`
     chiede una nuova approvazione). Ritorna (esito, approve_url): ok | disabled |
     bad_plan | terms_required | no_subscription | change_pending | past_due |
     same_plan | error."""
     if not enabled():
         return "disabled", None
-    if plan not in accounts.SPACE_PLANS:
+    if plan not in plans_for_sale():
         return "bad_plan", None
     if not (accepted_terms is True and waived_withdrawal is True):
         return "terms_required", None
@@ -633,7 +643,7 @@ def _insert_payment(c, sub, pay, start, end, state, now, kind="regular", voucher
 
 def _payment_period(c, sub, pay, remote):
     """(inizio, fine, tipo, voucher_due_at) del periodo pagato da `pay`. La setup
-    fee di un passaggio a 10 GB (`switching`) paga il periodo che comincia alla
+    fee di un passaggio a un piano piu' grande (`switching`) paga il periodo che comincia alla
     fine di quello in corso: e' `prepaid` e il suo voucher nasce a quella data.
     La fine del periodo e' il prossimo addebito dato dal fornitore (alle 10:00
     UTC del giorno), altrimenti un mese di calendario."""
@@ -1032,7 +1042,7 @@ def poke(account, now=None):
         nxt = _next_row(c, account["id"])
     if (nxt is not None and nxt["status"] == "switching" and nxt["external_id"]
             and now - int(nxt["updated_at"]) >= POKE_MIN_SEC):
-        reconcile_one(nxt["id"], now)       # passaggio a 10 GB in attesa del pagamento
+        reconcile_one(nxt["id"], now)       # passaggio in attesa del pagamento
     sub = current(account["id"], now)
     if not sub or sub["status"] != "activating" or now - int(sub["updated_at"]) < POKE_MIN_SEC:
         return sub
@@ -1079,8 +1089,8 @@ def _space_offer(acct, now):
     """Chi riceve l'email «libreria quasi piena» e con quale proposta: (None,
     offer) per un gratuito, (riga, offer) per un abbonato attivo senza disdetta,
     None per gli altri o con un cambio in corso (si riguarda al giro dopo).
-    `offer` e' il piano piu' piccolo per il gratuito e quello piu' grande per
-    l'abbonato (la stessa regola del popup), None se adesso non si puo'
+    `offer` e' il piano piu' piccolo per il gratuito e il primo piu' grande del
+    suo per l'abbonato (la stessa regola del popup), None se adesso non si puo'
     sottoscrivere (vendita spenta, gia' il piu' grande, rinnovo non riuscito)."""
     with db.tx() as c:
         sub = _live_row(c, acct["id"])
@@ -1088,14 +1098,13 @@ def _space_offer(acct, now):
     if acct["origin"] == "free":
         if sub is not None or pending:
             return None                       # abbonamento in attivazione
-        first = min(accounts.SPACE_PLANS, key=accounts.plan_quota_bytes)
-        return None, (_plan_values(first) if enabled() else None)
+        return None, (_plan_values(plans_for_sale()[0]) if enabled() else None)
     if acct["origin"] != "paid" or sub is None or pending:
         return None
     if sub["status"] not in ARCHIVE_WARN_STATUSES or sub["cancel_requested_at"]:
         return None
     if enabled():
-        for plan in accounts.SPACE_PLANS:
+        for plan in plans_for_sale():
             preview = _change_preview(sub, plan, now)
             if preview and preview["kind"] == "upgrade":
                 return sub, _plan_values(plan)
@@ -1242,16 +1251,22 @@ def status_for(account, *, for_app=False, now=None):
         out["change"] = {"kind": nxt["change_kind"], "plan": nxt["plan"], "status": nxt["status"],
                          "start_at": nxt["start_at"], "approved": bool(nxt["approved_at"])}
     if not for_app:
+        on_sale = plans_for_sale()
+        out["plans"] = plan_offer(sub["plan"] if sub else "")
         for p in out["plans"]:
-            p["change"] = None if nxt is not None else _change_preview(live, p["plan"], now)
+            p["change"] = (None if nxt is not None or p["plan"] not in on_sale
+                           else _change_preview(live, p["plan"], now))
     return out
 
 
 def archive_nudge(archive):
     """Proposta a libreria quasi piena (spec §9.3 punto 2): "full" dal 100%,
     "near_full" da ARCHIVE_NEAR_FULL_PCT, "" altrimenti, con la vendita spenta o
-    se il piano e' gia' il piu' grande."""
-    if not archive or not enabled() or archive.get("plan") == "sub_10":
+    se nessun piano in vendita da' piu' spazio di quello in vigore."""
+    if not archive or not enabled():
+        return ""
+    largest = max(accounts.plan_quota_bytes(p) for p in plans_for_sale())
+    if accounts.plan_quota_bytes(archive.get("plan")) >= largest:
         return ""
     pct = archive.get("fill_pct")
     if pct is None:
@@ -1401,8 +1416,8 @@ def admin_stats(now=None):
         abandoned = c.execute("SELECT COUNT(*) FROM subscriptions WHERE external_id IS NOT NULL "
                               "AND status='abandoned' AND created_at>=?", (since,)).fetchone()[0]
     return {"live": sum(live.values()), "live_sub_5": live.get("sub_5", 0),
-            "live_sub_10": live.get("sub_10", 0), "checkouts_30d": started,
-            "abandoned_30d": abandoned}
+            "live_sub_10": live.get("sub_10", 0), "live_sub_50": live.get("sub_50", 0),
+            "checkouts_30d": started, "abandoned_30d": abandoned}
 
 
 def live_account_ids():

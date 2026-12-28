@@ -539,8 +539,9 @@
         <select id="accPlanFilter">
           <option value="">Tutti</option>
           <option value="free">Gratuito</option>
-          <option value="sub_5">5 GB</option>
-          <option value="sub_10">10 GB</option>
+          <option value="sub_5">7 GB</option>
+          <option value="sub_10">15 GB</option>
+          <option value="sub_50">50 GB</option>
         </select>
       </div>
       <div>
@@ -593,7 +594,7 @@
       <div class="agg-box" data-acc-agg="gift" role="button" tabindex="0"><div class="agg-label" title="Account vivi con un piano regalato dall'admin e ancora attivo.">Regalati</div><div class="agg-value">-</div></div>
       <div class="agg-box" data-acc-agg="free_active" role="button" tabindex="0"><div class="agg-label" title="Account vivi senza piano pagato o regalato attivo, con il consenso al piano gratuito.">Gratuito attivo</div><div class="agg-value">-</div></div>
       <div class="agg-box" data-acc-agg="in_tolerance" role="button" tabindex="0"><div class="agg-label" title="Account vivi con l'archivio oltre la quota: il periodo di tolleranza e' aperto.">In tolleranza</div><div class="agg-value">-</div></div>
-      <div class="agg-box" data-acc-agg="sub_live" role="button" tabindex="0"><div class="agg-label" title="Abbonamenti PayPal vivi (attivi, in rinnovo, disdetti fino a fine periodo, in attivazione): 5 GB / 10 GB.">Abbonamenti vivi</div><div class="agg-value" id="accSubLive">-</div></div>
+      <div class="agg-box" data-acc-agg="sub_live" role="button" tabindex="0"><div class="agg-label" title="Abbonamenti PayPal vivi (attivi, in rinnovo, disdetti fino a fine periodo, in attivazione): 7 GB / 15 GB / 50 GB.">Abbonamenti vivi</div><div class="agg-value" id="accSubLive">-</div></div>
       <div class="agg-box"><div class="agg-label" title="Checkout di abbonamento avviati negli ultimi 30 giorni e mai approvati (misura dell'attrito: chi non ha un conto PayPal deve aprirlo).">Checkout abbandonati 30 gg</div><div class="agg-value" id="accSubAbandoned">-</div></div>
     </div>
   </div>
@@ -1636,9 +1637,9 @@
     "free": "Gratuito attivo",
     "none": "Nessun piano",
   };
-  const ACC_PLAN_LABEL = {"free": "Gratuito", "sub_5": "5 GB", "sub_10": "10 GB"};
+  const ACC_PLAN_LABEL = {"free": "Gratuito", "sub_5": "7 GB", "sub_10": "15 GB", "sub_50": "50 GB"};
   // Dall'admin si assegna un piano solo come regalo, sempre con scadenza.
-  const ACC_GIFT_PLANS = {"sub_5": "5 GB (regalo)", "sub_10": "10 GB (regalo)"};
+  const ACC_GIFT_PLANS = {"sub_5": "7 GB (regalo)", "sub_10": "15 GB (regalo)", "sub_50": "50 GB (regalo)"};
   const ACC_ERR = {
     "paid_plan_active": "L'account ha un piano pagato attivo: non si sovrascrive.",
     "not_gift": "L'account non ha un regalo attivo (gia' revocato o scaduto).",
@@ -1692,7 +1693,7 @@
   const ACC_SUB_STATUS = {
     "pending": "checkout aperto", "activating": "in attivazione", "active": "attivo",
     "past_due": "rinnovo non riuscito", "cancelled": "disdetto (fino a fine periodo)",
-    "ended": "chiuso", "abandoned": "checkout abbandonato", "switching": "passaggio a 10 GB in corso",
+    "ended": "chiuso", "abandoned": "checkout abbandonato", "switching": "passaggio a un piano più grande in corso",
     "scheduled": "passaggio programmato", "replaced": "sostituito da un cambio di piano",
   };
   const ACC_SUB_LIVE = ["activating", "active", "past_due", "cancelled", "switching", "scheduled"];
@@ -1919,7 +1920,7 @@
     const a = d.aggregates||{};
     accLast30Since = d.last30_since||"";
     const ss = d.subscriptions||{};
-    const subLive = `${ss.live ?? 0} (${ss.live_sub_5 ?? 0} / ${ss.live_sub_10 ?? 0})`;
+    const subLive = `${ss.live ?? 0} (${ss.live_sub_5 ?? 0} / ${ss.live_sub_10 ?? 0} / ${ss.live_sub_50 ?? 0})`;
     accAggBoxes().forEach(b => {
       const key = b.dataset.accAgg;
       b.querySelector(".agg-value").textContent = key === "sub_live" ? subLive : a[key] ?? 0;

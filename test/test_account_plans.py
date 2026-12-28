@@ -105,10 +105,10 @@ def test_quota_follows_consent_and_plan(env, monkeypatch):
     a = _login("a@b.it")
     assert accounts.archive_quota_for(accounts.get(a["id"]), T0) == 0
     _gift(a, "sub_10", T0 + 86400)
-    assert accounts.archive_quota_for(accounts.get(a["id"]), T0) == 10 * GIB   # regalo senza consenso
+    assert accounts.archive_quota_for(accounts.get(a["id"]), T0) == 15 * GIB   # regalo senza consenso
     assert accounts.archive_quota_for(accounts.get(a["id"]), T0 + 86400) == 0  # scaduto, senza consenso
     _consent(a)
-    assert accounts.archive_quota_for(accounts.get(a["id"]), T0) == 10 * GIB
+    assert accounts.archive_quota_for(accounts.get(a["id"]), T0) == 15 * GIB
     assert accounts.archive_quota_for(accounts.get(a["id"]), T0 + 86400) == 512 * accounts.MIB
     monkeypatch.setenv("ABM_PLAN_FREE_MB", "100")
     assert accounts.archive_quota_for(accounts.get(a["id"]), T0 + 86400) == 100 * accounts.MIB
@@ -116,12 +116,12 @@ def test_quota_follows_consent_and_plan(env, monkeypatch):
 
 
 def test_plan_quota_bytes_reads_env_each_call(env, monkeypatch):
-    assert [accounts.plan_quota_bytes(p) for p in ("free", "sub_5", "sub_10")] == [
-        512 * accounts.MIB, 5 * GIB, 10 * GIB]
+    assert [accounts.plan_quota_bytes(p) for p in ("free", "sub_5", "sub_10", "sub_50")] == [
+        512 * accounts.MIB, 7 * GIB, 15 * GIB, 50 * GIB]
     assert accounts.plan_quota_bytes("archive_10") == 0 and accounts.plan_quota_bytes("") == 0
-    monkeypatch.setenv("ABM_PLAN_SUB5_GB", "7")
+    monkeypatch.setenv("ABM_PLAN_SUB5_GB", "8")
     monkeypatch.setenv("ABM_PLAN_SUB10_GB", "12")
-    assert accounts.plan_quota_bytes("sub_5") == 7 * GIB
+    assert accounts.plan_quota_bytes("sub_5") == 8 * GIB
     assert accounts.plan_quota_bytes("sub_10") == 12 * GIB
 
 
@@ -151,7 +151,7 @@ def test_quota_zero_for_deleted_account(env):
     a = _login("a@b.it"); _consent(a)
     _gift(a, "sub_10", None)
     acct = accounts.get(a["id"])
-    assert accounts.archive_quota_for(acct, T0) == 10 * GIB
+    assert accounts.archive_quota_for(acct, T0) == 15 * GIB
     with db.tx() as c:   # riga cancellata ma con i campi del piano ancora presenti
         c.execute("UPDATE accounts SET deleted_at=? WHERE id=?", (T0, a["id"]))
     assert accounts.archive_quota_for(accounts.get(a["id"]), T0) == 0
@@ -172,7 +172,7 @@ def test_active_gift_makes_whole_history_candidate_without_consent(env):
     _gift(g, "sub_5", T0 + 86400)
     got = accounts.archive_candidates(T0 + 20)
     assert sorted(c["job_id"] for c in got) == ["g_new", "g_old"]
-    assert {c["quota_bytes"] for c in got} == {5 * GIB}
+    assert {c["quota_bytes"] for c in got} == {7 * GIB}
     assert accounts.archive_candidates(T0 + 86400) == []                 # regalo scaduto
     accounts.mark_archived("g_old", 10, now=T0 + 30)
     st = accounts.archive_status(accounts.get(g["id"]), T0 + 30)
@@ -309,8 +309,8 @@ def test_admin_list_quota_and_plans(env):
     g = _login("g@b.it"); _gift(g, "sub_5", None)
     out = accounts.admin_list(now=T0 + 60)
     quota = {r["id"]: r["archive_quota_bytes"] for r in out["records"]}
-    assert quota == {a["id"]: 512 * accounts.MIB, g["id"]: 5 * GIB}
-    assert out["plans"] == ["free", "sub_5", "sub_10"]
+    assert quota == {a["id"]: 512 * accounts.MIB, g["id"]: 7 * GIB}
+    assert out["plans"] == ["free", "sub_5", "sub_10", "sub_50"]
 
 
 def test_format_bytes():
@@ -689,7 +689,7 @@ def test_admin_list_filters_by_plan_and_origin(env):
     agg = accounts.admin_list(now=T0 + 1)["aggregates"]
     assert (agg["gift"], agg["free_active"], agg["paid"], agg["in_tolerance"]) == (1, 1, 0, 0)
     rec = {r["id"]: r for r in accounts.admin_list(now=T0 + 1)["records"]}
-    assert rec[g["id"]]["origin"] == "gift" and rec[g["id"]]["archive_quota_bytes"] == 10 * GIB
+    assert rec[g["id"]]["origin"] == "gift" and rec[g["id"]]["archive_quota_bytes"] == 15 * GIB
 
 
 def test_admin_list_plan_filters_leave_out_deleted_accounts(env):
@@ -797,7 +797,7 @@ def test_space_plan_sql_follows_space_plan_active(env):
                 and (source is None or accounts.get(a["id"])["plan_source"] == source)}
         assert got == want, source
     sql, args = accounts._space_plan_sql(T0, ("gift", "paid"), alias="x")
-    assert sql.startswith("x.plan_source IN (?,?) AND x.plan IN (?,?)") and args[:2] == ["gift", "paid"]
+    assert sql.startswith("x.plan_source IN (?,?) AND x.plan IN (?,?,?)") and args[:2] == ["gift", "paid"]
     expected = {"future": "gift", "edge": "none", "past": "none", "forever": "gift",
                 "paid": "paid", "free": "none"}
     for k, a in accts.items():

@@ -52,8 +52,8 @@ def test_oneoff_notice_updated():
 
 def _status(sub=None, enabled=True):
     return {"enabled": enabled, "subscription": sub, "voucher_model": "Modello-X", "plans": [
-        {"plan": "sub_5", "price_eur": 5.0, "voucher_eur": 5.0, "quota_bytes": 5 * accounts.GIB},
-        {"plan": "sub_10", "price_eur": 10.0, "voucher_eur": 10.0, "quota_bytes": 10 * accounts.GIB}]}
+        {"plan": "sub_5", "price_eur": 5.0, "voucher_eur": 5.0, "quota_bytes": 7 * accounts.GIB},
+        {"plan": "sub_10", "price_eur": 10.0, "voucher_eur": 10.0, "quota_bytes": 15 * accounts.GIB}]}
 
 
 def test_subscription_block_offers_plans_with_withdrawal_box():
@@ -62,20 +62,18 @@ def test_subscription_block_offers_plans_with_withdrawal_box():
     box = re.findall(r"<input[^>]*data-subwaive[^>]*>", html)
     assert len(box) == 2 and all("required" in b and "checked" not in b for b in box)
     assert all("disabled" in b for b in re.findall(r"<button[^>]*data-subgo[^>]*>", html))
-    assert "10 GB" in html and "10 €" in html
+    assert "15 GB" in html and "10 €" in html
 
 
 @pytest.mark.parametrize("lang", LANGS)
 def test_cards_stress_the_tts_voucher_and_dialogs_say_what_it_includes(lang):
-    """Richiesta dell'utente del 26/10/2026: le schede mettono in evidenza il buono
-    PREMIUM incluso; prima di ogni conferma il popup dice cosa «comprende solo» (non
+    """Richiesta dell'utente del 26/10/2026: il buono PREMIUM incluso e' in evidenza
+    (dal 28/12/2026 una volta sola, sotto le caselle); prima di ogni conferma il popup dice cosa «comprende solo» (non
     vale per tutte le voci PREMIUM), con l'etichetta del modello del selettore."""
     t = _t(lang)
     html = account_page._subscription_block(t, _status(), tolerance_days=15)
-    for voucher in ("5", "10"):
-        line = account_page._txt(t, "sub_plan_voucher", voucher=voucher)
-        assert f'<p class="subv">{line}</p>' in html                 # colore d'accento, niente grassetto
-    assert html.count('class="subv"') == 2                # solo il buono in evidenza, non lo spazio
+    assert f'<p class="subv">{account_page._e(t["sub_voucher_same"])}</p>' in html    # colore d'accento
+    assert html.count('class="subv"') == 1                # solo il buono in evidenza, non lo spazio
     scope = account_page._txt(t, "sub_voucher_scope", model="Modello-X")
     for pid in ("sub_5", "sub_10"):
         dlg = re.search(r'<dialog id="subDlg_%s">.*?</dialog>' % pid, html).group(0)
@@ -90,6 +88,32 @@ def test_cards_stress_the_tts_voucher_and_dialogs_say_what_it_includes(lang):
     assert chg.index(scope) < chg.index("data-subwaive")
 
 
+@pytest.mark.parametrize("lang", LANGS)
+def test_tiles_are_essential_and_the_price_is_the_button(lang):
+    """Richiesta dell'utente del 28/12/2026: caselle su una riga anche su smartphone,
+    senza informazioni ripetute. Spazio e prezzo; il resto e' detto una volta."""
+    t = _t(lang)
+    html = account_page._subscription_block(t, _status(), free_quota_bytes=512 * accounts.MIB,
+                                            free_active=True)
+    tiles = re.search(r'<div class="subplans">(.*?)</div><p class="subv">', html).group(1)
+    texts = [re.sub(r"<[^>]+>", " ", x).split() for x in re.split(r'<div class="subplan[^>]*>', tiles)[1:]]
+    price = [t["sub_plan_price"].replace("{price}", n).split() for n in ("5", "10")]
+    assert texts[1:] == [["7", "GB"] + price[0], ["15", "GB"] + price[1]]
+    assert t["sub_current_badge"] in tiles and tiles.count('subplan cur"') == 1
+    label = account_page._e(f"{t['sub_choose_btn']}: {t['plan_name_sub_10']}, "
+                            + t["sub_plan_price"].replace("{price}", "10"))
+    assert f'data-subplan="sub_10" title="{label}" aria-label="{label}"' in tiles
+    assert html.count(account_page._e(t["sub_space_note"])) == 1
+
+
+def test_voucher_line_lists_amounts_when_they_differ_from_the_price():
+    t, st = _t(), _status()
+    st["plans"][1]["voucher_eur"] = 12.0
+    html = account_page._subscription_block(t, st)
+    assert account_page._txt(t, "sub_plan_voucher", voucher="5 / 12") in html
+    assert account_page._e(t["sub_voucher_same"]) not in html
+
+
 def test_terms_no_longer_promise_every_premium_voice():
     with open("i18n/account_pages.json", encoding="utf-8") as f:
         data = json.load(f)
@@ -97,7 +121,6 @@ def test_terms_no_longer_promise_every_premium_voice():
     assert "PREMIUM voices" not in data["en"]["sub_terms_p"]
     for lang in LANGS:
         assert "{model}" in data[lang]["sub_voucher_scope"], lang
-        assert "{voucher}" not in data[lang]["sub_plan_card"], lang      # ora sta in sub_plan_voucher
     assert data["it"]["sub_voucher_scope"].startswith("Il buono PREMIUM comprende solo:")
     assert data["it"]["sub_plan_voucher"] == "Include un buono PREMIUM da {voucher} € ogni mese"
     for lang in LANGS:                                   # «buono PREMIUM», mai «buono TTS»

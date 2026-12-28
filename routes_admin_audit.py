@@ -1560,7 +1560,7 @@ def admin_api_accounts_audit():
     dormant | never | deleted. `q` cerca nell'email (gli account cancellati
     hanno gia' un segnaposto al posto dell'indirizzo: li trova solo per id).
     `date_from`/`date_to` (YYYY-MM-DD, UTC) sulla data di registrazione.
-    `plan` (free | sub_5 | sub_10) filtra sul piano effettivo, `origin` (paid
+    `plan` (free | sub_5 | sub_10 | sub_50) filtra sul piano effettivo, `origin` (paid
     | gift | free | none) sull'origine del piano, `tolerance=1` tiene solo gli
     account nella tolleranza dell'archivio, `sub=live` solo quelli con un
     abbonamento vivo (altri valori non filtrano). `sort` (recent | fill | spent)
@@ -1638,7 +1638,7 @@ def admin_api_subscription_cancel_now():
 @admin_required
 def admin_api_account_gift():
     """Regala un piano di spazio a un account fino a tutto il giorno `until`
-    (UTC). Body: {"account_id": ..., "plan": "sub_5"|"sub_10", "until":
+    (UTC). Body: {"account_id": ..., "plan": "sub_5"|"sub_10"|"sub_50", "until":
     "YYYY-MM-DD"}. 409 `paid_plan_active` se c'e' un piano pagato attivo,
     409 `gift_active` se c'e' gia' un regalo attivo (va revocato prima)."""
     if not accounts.enabled():

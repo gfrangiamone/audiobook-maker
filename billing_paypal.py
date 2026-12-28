@@ -2,7 +2,7 @@
 """Adattatore PayPal Subscriptions per `subscriptions` (l'unico punto che
 conosce PayPal per gli abbonamenti).
 
-Interfaccia usata dal dominio: `available`, `create_checkout`, `fetch`,
+Interfaccia usata dal dominio: `available`, `sells`, `create_checkout`, `fetch`,
 `list_payments`, `cancel`, `refund_payment`, `verify_webhook`, `parse_webhook`.
 Token OAuth e base URL vengono da `payment` (un solo client PayPal, REGOLE
 §5.4); ogni id esterno passa da `payment.is_order_id` prima di finire in un
@@ -27,8 +27,9 @@ from env_utils import env_str
 
 
 PROVIDER = "paypal"
-PLAN_ENV = {"sub_5": "ABM_PAYPAL_PLAN_SUB5", "sub_10": "ABM_PAYPAL_PLAN_SUB10"}
-PLAN_LABEL = {"sub_5": "5 GB", "sub_10": "10 GB"}
+PLAN_ENV = {"sub_5": "ABM_PAYPAL_PLAN_SUB5", "sub_10": "ABM_PAYPAL_PLAN_SUB10",
+            "sub_50": "ABM_PAYPAL_PLAN_SUB50"}
+PLAN_LABEL = {"sub_5": "7 GB", "sub_10": "15 GB", "sub_50": "50 GB"}
 REMOTE_STATUSES = ("APPROVAL_PENDING", "APPROVED", "ACTIVE", "SUSPENDED", "CANCELLED", "EXPIRED")
 _CERT_HOSTS = ("api.paypal.com", "api.sandbox.paypal.com", "api-m.paypal.com",
                "api-m.sandbox.paypal.com")
@@ -177,9 +178,15 @@ def plan_for_remote_id(remote_plan_id):
     return ""
 
 
+def sells(plan):
+    """True se il piano ha un plan PayPal configurato: senza, solo lui resta fuori
+    dalla vendita."""
+    return bool(plan_id(plan))
+
+
 def available():
-    """True se credenziali, plan e webhook sono configurati."""
-    return bool(payment._paypal_available() and all(plan_id(p) for p in PLAN_ENV)
+    """True se credenziali, webhook e almeno un plan sono configurati."""
+    return bool(payment._paypal_available() and any(sells(p) for p in PLAN_ENV)
                 and env_str("ABM_PAYPAL_WEBHOOK_ID").strip())
 
 
@@ -354,10 +361,14 @@ def parse_webhook(event):
 
 # ------------------------------------------------------------------ setup (CLI)
 
+def _plan_name(plan):
+    return f"Audiobook Maker cloud library {PLAN_LABEL[plan]} (monthly)"
+
+
 def _plan_body(product_id, plan, price):
     return {
         "product_id": product_id,
-        "name": f"Audiobook Maker cloud library {PLAN_LABEL[plan]} (monthly)",
+        "name": _plan_name(plan),
         "status": "ACTIVE",
         "billing_cycles": [{
             "frequency": {"interval_unit": "MONTH", "interval_count": 1},
@@ -372,13 +383,16 @@ def _plan_body(product_id, plan, price):
 
 def setup_plans(prices, out=print):
     """Crea product e plan mancanti (stampa le righe d'ambiente) e verifica
-    prezzo e valuta di quelli gia' configurati. `prices`: {piano: EUR}.
+    prezzo e valuta di quelli gia' configurati, di cui riusa il product e
+    riallinea il nome (lo legge chi paga) quando cambia lo spazio del piano.
+    `prices`: {piano: EUR}.
     Ritorna il numero di problemi."""
     problems, product_id = 0, ""
     for plan in PLAN_ENV:
         price, existing = round(float(prices[plan]), 2), plan_id(plan)
         if existing:
             data = _request("GET", f"/v1/billing/plans/{_check_id(existing)}", ok=(200,))
+            product_id = product_id or str(data.get("product_id") or "")
             cycles = data.get("billing_cycles") or [{}]
             fixed = ((cycles[0].get("pricing_scheme") or {}).get("fixed_price") or {})
             got = (_money(fixed.get("value")), fixed.get("currency_code"))
@@ -387,6 +401,10 @@ def setup_plans(prices, out=print):
                 out(f"# {plan}: plan {existing} ha {got} stato {data.get('status')}, "
                     f"atteso ({price}, 'EUR') ACTIVE")
             else:
+                if data.get("name") != _plan_name(plan):
+                    _request("PATCH", f"/v1/billing/plans/{existing}", ok=(204,),
+                             body=[{"op": "replace", "path": "/name", "value": _plan_name(plan)}])
+                    out(f"# {plan}: plan {existing} rinominato in «{_plan_name(plan)}»")
                 out(f"# {plan}: plan {existing} ok")
             continue
         if not product_id:

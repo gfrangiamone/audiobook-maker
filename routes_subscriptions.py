@@ -112,7 +112,7 @@ def account_subscription_return():
 
 @bp.route("/api/subscription/change", methods=["POST"])
 def api_subscription_change():
-    """Passaggio fra 5 e 10 GB o ripresa dopo una disdetta: nuovo abbonamento
+    """Passaggio fra due piani o ripresa dopo una disdetta: nuovo abbonamento
     da approvare presso il fornitore (body come `checkout`)."""
     acct, err = _account()
     if err:

@@ -7,8 +7,8 @@ import subscriptions
 from test.test_subscriptions import T0, DAY, _change, _paid, sub_env  # noqa: F401
 
 NOW = T0 + 3600
-FIVE = {"plan_space": "5 GB", "price": "5", "voucher": "5"}
-TEN = {"plan_space": "10 GB", "price": "10", "voucher": "10"}
+FIVE = {"plan_space": "7 GB", "price": "5", "voucher": "5"}
+TEN = {"plan_space": "15 GB", "price": "10", "voucher": "10"}
 
 
 def _fill(acct, job_id, pct, plan="sub_5"):
@@ -45,7 +45,7 @@ def test_five_gb_over_80_gets_one_email_with_the_upgrade(sub_env):
     _fill(acct, "j1", 85)
     assert _warn() == 1
     [(_kind, email, kw)] = _space(sub_env)
-    assert email == "a@x.it" and kw["pct"] == 85 and kw["space"] == "5 GB"
+    assert email == "a@x.it" and kw["pct"] == 85 and kw["space"] == "7 GB"
     assert kw["offer"] == TEN and kw["free_plan"] is False
     assert _warned(acct) == (NOW, "sub_5")
     assert _warn(NOW + 600) == 0 and len(_space(sub_env)) == 1               # una sola volta
@@ -64,12 +64,20 @@ def test_rearmed_only_below_70_then_warned_again(sub_env):
     assert _warn(NOW + 1800) == 1 and len(_space(sub_env)) == 2
 
 
-def test_ten_gb_gets_the_email_without_offer(sub_env):
+def test_ten_gb_is_offered_the_50gb_plan(sub_env):
     acct, _ext = _paid(sub_env, "a@x.it", plan="sub_10", amount=10.0)
     _fill(acct, "j1", 90, plan="sub_10")
     assert _warn() == 1
     kw = _space(sub_env)[0][2]
-    assert kw["offer"] is None and kw["space"] == "10 GB" and kw["pct"] == 90
+    assert kw["offer"] == {"plan_space": "50 GB", "price": "20", "voucher": "20"} and kw["space"] == "15 GB" and kw["pct"] == 90
+
+
+def test_largest_plan_gets_the_email_without_offer(sub_env):
+    acct, _ext = _paid(sub_env, "a@x.it", plan="sub_50", amount=20.0)
+    _fill(acct, "j1", 90, plan="sub_50")
+    assert _warn() == 1
+    kw = _space(sub_env)[0][2]
+    assert kw["offer"] is None and kw["space"] == "50 GB" and kw["pct"] == 90
 
 
 def test_below_threshold_and_cancelled_get_nothing(sub_env):

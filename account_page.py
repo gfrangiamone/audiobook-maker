@@ -24,7 +24,7 @@ _CSS = page_brand.BASE_CSS + (
     ".quota{height:6px;border-radius:3px;background:var(--srf2);margin:.7em 0 .3em;overflow:hidden}"
     ".quota i{display:block;height:100%;background:var(--ac)}"
     ".quota.near i{background:var(--err)}"
-    ".subplan .subv{margin:.3em 0;font-size:.9em;color:var(--ac)}"
+    ".planhead .subv{margin-top:.6em;font-size:.9em;color:var(--ac)}"
     "dialog .subscope{font-weight:600}"
     ".subvoucher{margin-top:.7em;padding:.7em .9em;border:1px solid var(--ac);border-radius:10px;"
     "background:var(--acs)}"
@@ -33,9 +33,13 @@ _CSS = page_brand.BASE_CSS + (
     "background:var(--srf);user-select:all}"
     ".subvoucher .subscope{margin-top:.3em;font-size:.85em;color:var(--txd)}"
     ".planhead .warn{margin-top:.5em;font-size:.9em;color:var(--err)}"
-    ".subplans{display:flex;gap:.8em;flex-wrap:wrap;margin-top:.6em}"
-    ".subplan{flex:1 1 11em;padding:.6em .8em;border:1px solid var(--brd);border-radius:10px}"
-    ".subplan button{margin-top:.5em}"
+    # caselle dei piani: sempre su una riga sola, anche su smartphone
+    ".subplans{display:flex;gap:.4em;margin:.6em 0}"
+    ".subplan{flex:1 1 0;min-width:0;padding:.6em .3em;border:1px solid var(--brd);border-radius:10px;"
+    "text-align:center}.subplan.cur{border-color:var(--ac)}"
+    ".subplan strong{white-space:nowrap;font-size:min(1em,4vw)}.subplan .meta{font-size:.85em}"
+    ".subplan button{width:100%;margin-top:.4em;padding:.45em .1em;font-size:.95em}"
+    ".subplan .badge.done{padding:0;background:none;font-size:.7em}"
     "dialog label{display:flex;gap:.5em;align-items:flex-start;font-size:.92em}"
     ".cnt{display:inline-block;min-width:1.4em;text-align:center;font-size:.85em;border-radius:1em;"
     "padding:0 .4em;background:var(--btn-bg);color:var(--btn-tx);margin-left:.3em}"
@@ -524,29 +528,54 @@ def _sub_change_dialog(t, pid, name, vals, prev, tolerance_days):
             f"<button type=\"button\" data-close>{_e(t['cancel_btn'])}</button></div></dialog>")
 
 
-def _sub_current_card(t, sub, p, change, enabled, dialogs, tolerance_days):
-    """Righe della scheda del piano in vigore."""
-    name, st = t["plan_name_" + sub["plan"]], sub["status"]
-    end, out = _day(sub.get("period_end")), []
+def _sub_current_row(t, sub, p, change, enabled, dialogs, tolerance_days):
+    """Riga del piano in vigore, sotto le caselle: scadenza e azione."""
+    st, end = sub["status"], _day(sub.get("period_end"))
     if st == "activating":
-        return [f"<p class=\"meta\" data-subpoll>{_e(t['sub_activating'])}</p>"]
+        return f"<p class=\"meta\" data-subpoll>{_e(t['sub_activating'])}</p>"
+    warn = button = ""
     if sub.get("ends_at"):
         # Con un passaggio programmato gia' approvato gli addebiti continuano
         # sul piano nuovo: «senza altri addebiti» sarebbe falso.
         follows = bool(change and change.get("approved") and change.get("status") == "scheduled")
-        key = "sub_until_card" if follows else "sub_cancelled_card"
-        out.append(f"<p class=\"meta\">{_txt(t, key, date=end)}</p>")
+        text = _txt(t, "sub_until_card" if follows else "sub_cancelled_card", date=end)
         if enabled and not change and p.get("change"):
-            out.append(f"<button type=\"button\" class=\"small primary\" data-subchange=\"{_e(p['plan'])}\">"
-                       f"{_e(t['sub_resume_btn'])}</button>")
+            button = (f"<button type=\"button\" class=\"small primary\" data-subchange=\"{_e(p['plan'])}\">"
+                      f"{_e(t['sub_resume_btn'])}</button>")
     else:
-        out.append(f"<p class=\"meta\">{_txt(t, 'sub_active', plan=name, date=end)}</p>")
+        text = _txt(t, "sub_active", date=end)
         if st == "past_due":
-            out.append(f"<p class=\"warn\">{_e(t['sub_past_due'])}</p>")
-        out.append(f"<button type=\"button\" class=\"small danger\" id=\"subCancel\">"
-                   f"{_e(t['sub_cancel_btn'])}</button>")
+            warn = f"<p class=\"warn\">{_e(t['sub_past_due'])}</p>"
+        button = (f"<button type=\"button\" class=\"small danger\" id=\"subCancel\">"
+                  f"{_e(t['sub_cancel_btn'])}</button>")
         dialogs.append(_sub_cancel_dialog(t, end, tolerance_days))
-    return out
+    return f"{warn}<div class=\"row\"><p class=\"meta\">{text}</p>{button}</div>"
+
+
+def _sub_tile(t, space, price, *, current=False, attr="", label=""):
+    """Casella di un piano: lo spazio e il prezzo, che e' il pulsante quando il
+    piano si puo' scegliere (`attr`, con `label` per chi non vede lo schermo).
+    «al mese» e' nella riga del titolo."""
+    price = _e(price)
+    if attr:
+        price = (f"<button type=\"button\" class=\"primary\" {attr} title=\"{_e(label)}\" "
+                 f"aria-label=\"{_e(label)}\">{price}</button>")
+    else:
+        price = f"<p class=\"meta\">{price}</p>"
+    badge = f"<span class=\"badge done\">{_e(t['sub_current_badge'])}</span>" if current else ""
+    return (f"<div class=\"subplan{' cur' if current else ''}\"><p><strong>{_e(space)}</strong></p>"
+            f"{price}{badge}</div>")
+
+
+def _sub_voucher_line(t, plans):
+    """Il buono incluso, detto una volta per tutti i piani: «di pari importo»
+    finche' e' uguale al canone, altrimenti gli importi nell'ordine delle caselle."""
+    if all(p["voucher_eur"] == p["price_eur"] for p in plans):
+        text = _e(t["sub_voucher_same"])
+    else:
+        text = _txt(t, "sub_plan_voucher",
+                    voucher=" / ".join(accounts.format_eur(p["voucher_eur"]) for p in plans))
+    return f"<p class=\"subv\">{text}</p>"
 
 
 def _sub_voucher_box(t, voucher, model):
@@ -579,18 +608,20 @@ def _sub_change_line(t, change):
 
 def _subscription_block(t, status, *, notice="", tolerance_days=0, free_quota_bytes=0,
                         free_active=False, archive_nudge=""):
-    """Testata dell'abbonamento (spec §9.2): Gratuito / 5 GB / 10 GB affiancati,
-    il piano in vigore segnato con prossimo rinnovo, buono e «Disdici» ben
-    visibile; sugli altri «Abbonati», «Passa a questo piano» o, dopo una
-    disdetta, «Riattiva» e «Riattiva con questo piano»; il passaggio in corso
-    con «Annulla il passaggio». `status` come da `subscriptions.status_for`
+    """Testata dell'abbonamento (spec §9.2): Gratuito / 7 / 15 / 50 GB in caselle
+    su una riga sola, il piano in vigore segnato; il prezzo degli altri e' il
+    pulsante per abbonarsi, passare al piano o, dopo una disdetta, riattivare
+    con quello. Cio' che vale per tutti (al mese, buono) e' scritto una volta;
+    sotto le caselle prossimo rinnovo con «Disdici» (o «Riattiva») e il
+    passaggio in corso con «Annulla il passaggio». `status` come da `subscriptions.status_for`
     (con i prezzi); vuoto se la vendita e' spenta e non c'e' un abbonamento."""
     status = status or {}
     sub, change = status.get("subscription"), status.get("change")
     enabled = bool(status.get("enabled"))
     if not enabled and not sub:
         return ""
-    rows = [f"<p id=\"abbonamento\"><strong>{_e(t['sub_title'])}</strong></p>"]
+    rows = [f"<p id=\"abbonamento\"><strong>{_e(t['sub_title'])}</strong> "
+            f"<span class=\"meta\">&middot; {_e(t['sub_space_note'])}</span></p>"]
     if notice in _SUB_NOTICES:
         rows.append(f"<p class=\"meta\">{_e(t[_SUB_NOTICES[notice]])}</p>")
     if archive_nudge in ("near_full", "full"):          # spec §9.3 punto 2
@@ -598,36 +629,35 @@ def _subscription_block(t, status, *, notice="", tolerance_days=0, free_quota_by
     live = bool(sub) and sub.get("status") in ("active", "past_due", "cancelled", "activating")
     if live and sub.get("voucher"):
         rows.append(_sub_voucher_box(t, sub["voucher"], status.get("voucher_model") or ""))
-    badge = f" <span class=\"badge done\">{_e(t['sub_current_badge'])}</span>"
-    dialogs, cards = [], []
+    plans = status.get("plans") or []
+    dialogs, tiles, current_row = [], [], ""
     if free_quota_bytes:
-        cards.append(f"<div class=\"subplan\"><p><strong>{_e(t['plan_name_free'])}</strong>"
-                     f"{badge if free_active and not live else ''}</p><p class=\"meta\">"
-                     f"{_txt(t, 'sub_free_card', space=accounts.format_bytes(free_quota_bytes))}</p></div>")
-    for p in status.get("plans") or []:
+        tiles.append(_sub_tile(t, accounts.format_bytes(free_quota_bytes), t["plan_free"],
+                               current=free_active and not live))
+    for p in plans:
         pid, name = p["plan"], t["plan_name_" + p["plan"]]
         vals = {"price": accounts.format_eur(p["price_eur"]),
                 "voucher": accounts.format_eur(p["voucher_eur"]),
                 "space": accounts.format_bytes(p["quota_bytes"]),
                 "model": status.get("voucher_model") or ""}
+        price = t["sub_plan_price"].replace("{price}", vals["price"])
         current = live and sub["plan"] == pid
-        body = [f"<p><strong>{_e(name)}</strong>{badge if current else ''}</p>",
-                f"<p class=\"meta\">{_txt(t, 'sub_plan_card', **vals)}</p>",
-                f"<p class=\"subv\">{_txt(t, 'sub_plan_voucher', **vals)}</p>"]
+        attr = action = ""
         if current:
-            body += _sub_current_card(t, sub, p, change, enabled, dialogs, tolerance_days)
+            current_row = _sub_current_row(t, sub, p, change, enabled, dialogs, tolerance_days)
         elif not live and enabled:
-            body.append(f"<button type=\"button\" class=\"small primary\" data-subplan=\"{_e(pid)}\">"
-                        f"{_e(t['sub_choose_btn'])}</button>")
+            attr, action = f"data-subplan=\"{_e(pid)}\"", t["sub_choose_btn"]
             dialogs.append(_sub_checkout_dialog(t, pid, name, vals))
         elif live and enabled and not change and p.get("change"):
-            label = t["sub_resume_other_btn"] if sub.get("ends_at") else t["sub_change_btn"]
-            body.append(f"<button type=\"button\" class=\"small primary\" data-subchange=\"{_e(pid)}\">"
-                        f"{_e(label)}</button>")
+            attr = f"data-subchange=\"{_e(pid)}\""
+            action = t["sub_resume_other_btn"] if sub.get("ends_at") else t["sub_change_btn"]
         if p.get("change") and enabled and not change:
             dialogs.append(_sub_change_dialog(t, pid, name, vals, p["change"], tolerance_days))
-        cards.append("<div class=\"subplan\">" + "".join(body) + "</div>")
-    rows.append("<div class=\"subplans\">" + "".join(cards) + "</div>")
+        tiles.append(_sub_tile(t, vals["space"], price, current=current, attr=attr,
+                               label=f"{action}: {name}, {price}"))
+    rows.append("<div class=\"subplans\">" + "".join(tiles) + "</div>" + current_row)
+    if plans:
+        rows.append(_sub_voucher_line(t, plans))
     if change:
         rows.append(_sub_change_line(t, change))
     return "<div class=\"planhead\">" + "".join(rows) + "</div>" + "".join(dialogs)

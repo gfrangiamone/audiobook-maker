@@ -101,7 +101,7 @@ def test_archive_status_and_admin_list(acct_env):
     assert r["archive_bytes"] == 300 * accounts.MIB and "archive_jobs" not in r
     assert r["archive_quota_bytes"] == 512 * accounts.MIB
     assert r["archive_fill_pct"] == 58.6                     # 300 / 512 MiB
-    assert out["plans"] == ["free", "sub_5", "sub_10"]
+    assert out["plans"] == ["free", "sub_5", "sub_10", "sub_50"]
 
 
 def test_admin_list_sorts_by_archive_fill(acct_env):
@@ -462,7 +462,8 @@ def test_plan_header_usage_percent():
 def test_i18n_keys_in_all_languages():
     import i18n
     data = i18n.load("account_pages")
-    new = ("plan_title", "plan_name_free", "plan_name_sub_5", "plan_name_sub_10", "plan_gift_until",
+    new = ("plan_title", "plan_name_free", "plan_name_sub_5", "plan_name_sub_10", "plan_name_sub_50",
+           "plan_gift_until",
            "plan_inactive", "archive_usage", "archive_tolerance_warn", "free_activate_btn",
            "free_activate_title", "free_info_p", "free_confirm_btn", "free_deactivate_btn",
            "free_deactivate_title", "free_deactivate_p", "free_deactivate_confirm")
@@ -510,13 +511,32 @@ def test_admin_gift_route_contract(acct_env, monkeypatch):
     url = "/admin/api/accounts/gift"
     r = client.post(url, json={"account_id": acct["id"], "plan": "sub_5", "until": "2099-01-31"}, headers=h)
     assert r.get_json() == {"ok": True, "id": acct["id"], "plan": "sub_5", "plan_source": "gift",
-                            "plan_until": 4073587200, "archive_quota_bytes": 5 * GIB}
+                            "plan_until": 4073587200, "archive_quota_bytes": 7 * GIB}
     stored = accounts.get(acct["id"])
     assert (stored["plan"], stored["plan_source"], stored["plan_until"]) == ("sub_5", "gift", 4073587200)
     assert stored["free_consent_at"] is None                 # il regalo non da' consensi
     r = client.post("/admin/api/accounts/gift_revoke", json={"account_id": acct["id"]}, headers=h)
     assert r.get_json() == {"ok": True, "id": acct["id"], "plan": "free"}
     assert accounts.get(acct["id"])["plan_source"] == ""
+
+
+def test_admin_gift_50gb(acct_env, monkeypatch):
+    """Il 50 GB si regala anche dalla console: quota piena, filtro per piano e nome nell'area personale."""
+    import account_page
+    import i18n
+    client = _admin(monkeypatch)
+    acct = _login("a@b.it")
+    r = client.post("/admin/api/accounts/gift", headers={"X-Admin-Token": "secret"},
+                    json={"account_id": acct["id"], "plan": "sub_50", "until": "2099-01-31"})
+    assert r.status_code == 200
+    assert (r.get_json()["plan"], r.get_json()["archive_quota_bytes"]) == ("sub_50", 50 * GIB)
+    assert [x["id"] for x in accounts.admin_list(plan="sub_50")["records"]] == [acct["id"]]
+    assert accounts.admin_list(plan="sub_10")["records"] == []
+    stored = accounts.get(acct["id"])
+    t = i18n.load("account_pages")["it"]
+    html = account_page._plan_header(t, stored, accounts.archive_status(stored),
+                                     free_quota_bytes=GIB, tolerance_days=15)
+    assert "Piano 50 GB" in html
 
 
 def test_admin_gift_route_validation(acct_env, monkeypatch):
@@ -696,7 +716,7 @@ def _run_admin_accounts_js(tmp_path, consts, body):
 def test_admin_template_has_gift_controls():
     html = ADMIN_HTML.read_text(encoding="utf-8")
     for s in ("/admin/api/accounts/gift", "/admin/api/accounts/gift_revoke",
-              "5 GB (regalo)", "10 GB (regalo)", "Gratuito attivo", "Nessun piano",
+              "7 GB (regalo)", "15 GB (regalo)", "50 GB (regalo)", "Gratuito attivo", "Nessun piano",
               "Pagato", "Regalato", "In tolleranza", 'id="accGiftModal"', 'id="accTolFilter"',
               '"gift_active":'):
         assert s in html
@@ -853,7 +873,7 @@ def test_admin_gift_popup_opens_filled_and_reports_errors_inside(tmp_path):
     assert "disabled" not in tag(free, r"<select [^>]*>")
     date_in = tag(free, r'<input type="date"[^>]*>')
     assert 'min="%s"' % out["today"] in date_in and "disabled" not in date_in
-    assert "5 GB (regalo)" in free and "10 GB (regalo)" in free
+    assert "7 GB (regalo)" in free and "15 GB (regalo)" in free and "50 GB (regalo)" in free
     assert 'data-acc-gift-act="submit"' in free and 'data-acc-gift-act="close"' in free
     assert "Revoca regalo" not in free
 
@@ -952,7 +972,7 @@ def test_admin_aggregate_boxes_are_quick_filters(tmp_path):
     aggregates = {k: i + 1 for i, k in enumerate(expected) if k != "sub_live"}
     out = _run_admin_accounts_js(tmp_path, {"AUDIT": {
         "records": [], "count": 0, "aggregates": aggregates, "last30_since": "2026-09-21",
-        "subscriptions": {"live": 3, "live_sub_5": 2, "live_sub_10": 1}}}, r"""
+        "subscriptions": {"live": 3, "live_sub_5": 1, "live_sub_10": 1, "live_sub_50": 1}}}, r"""
       const fields = () => Object.fromEntries(Object.entries(ACC_FILTER_DEFAULTS).map(([id, d]) =>
         [id, typeof d === "boolean" ? $(id).checked : $(id).value]));
       const marked = () => _boxes.filter(b => b.classList.contains("agg-active")).map(b => b.dataset.accAgg);
@@ -980,7 +1000,7 @@ def test_admin_aggregate_boxes_are_quick_filters(tmp_path):
     def as_filter(fields):
         return {param[k]: v for k, v in fields.items() if v not in ("", "all", False)}
 
-    assert out["values"] == dict({k: str(v) for k, v in aggregates.items()}, sub_live="3 (2 / 1)")
+    assert out["values"] == dict({k: str(v) for k, v in aggregates.items()}, sub_live="3 (1 / 1 / 1)")
     for key, kw in expected.items():
         got = out["apply"][key]
         assert as_filter(got["fields"]) == kw, key

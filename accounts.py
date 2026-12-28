@@ -954,19 +954,22 @@ def purge_expired(now=None):
 # lo libera solo la cancellazione dell'account, il nascondimento del job o la
 # tolleranza del cleanup (vedi archive_over_since).
 PLAN_FREE = "free"
-# Piani di spazio regalati dall'admin e versione dei termini del piano gratuito
-# registrata con ogni consenso.
-SPACE_PLANS = ("sub_5", "sub_10")
+# Piani di spazio, dal piu' piccolo al piu' grande: li regala l'admin e li vende
+# `subscriptions` (`plans_for_sale`). `FREE_TERMS_VERSION` e' la versione dei termini
+# del piano gratuito registrata con ogni consenso.
+SPACE_PLANS = ("sub_5", "sub_10", "sub_50")
 # Origini di un piano di spazio (`plan_source`): 'paid' e' riservato alla fase 2.
 PLAN_SOURCES = ("paid", "gift")
 FREE_TERMS_VERSION = "2026-10-21"
 GIB = 1024 ** 3
 MIB = 1024 ** 2
 # Piano -> (variabile d'ambiente, default, unita'): letta a ogni chiamata.
+# `sub_5` e `sub_10` sono identificativi storici (5 e 10 EUR al mese), non lo spazio.
 _PLAN_QUOTAS = {
     PLAN_FREE: ("ABM_PLAN_FREE_MB", 512, MIB),
-    "sub_5": ("ABM_PLAN_SUB5_GB", 5, GIB),
-    "sub_10": ("ABM_PLAN_SUB10_GB", 10, GIB),
+    "sub_5": ("ABM_PLAN_SUB5_GB", 7, GIB),
+    "sub_10": ("ABM_PLAN_SUB10_GB", 15, GIB),
+    "sub_50": ("ABM_PLAN_SUB50_GB", 50, GIB),
 }
 # Retention "infinita" restituita per i token di un job archiviato.
 ARCHIVE_RETENTION_SEC = 100 * 365 * 86400
@@ -1002,7 +1005,7 @@ def plan_quota_bytes(plan):
 
 
 def space_plan_active(account, now=None):
-    """True se l'account ha un piano di spazio (sub_5/sub_10) non scaduto:
+    """True se l'account ha un piano di spazio (SPACE_PLANS) non scaduto:
     `plan_until` assente, oppure strettamente nel futuro."""
     if not account or account.get("plan") not in SPACE_PLANS:
         return False
@@ -1557,7 +1560,7 @@ def admin_list(state="all", q="", date_from=None, date_to=None,
     filtra sull'email (substring, case-insensitive); sugli account cancellati
     l'email e' gia' un segnaposto `deleted:...`, quindi la ricerca li trova
     solo per id. `date_from`/`date_to` sono epoch sulla data di registrazione.
-    `plan` (free | sub_5 | sub_10) filtra sul piano effettivo; `origin`
+    `plan` (free | sub_5 | sub_10 | sub_50) filtra sul piano effettivo; `origin`
     (paid | gift | free | none) sull'origine: `paid`/`gift` = piano di spazio
     attivo con quella `plan_source`, `free` = nessun piano attivo e consenso al
     piano gratuito, `none` = nessun piano attivo e nessun consenso.
@@ -1736,7 +1739,7 @@ def free_plan_action(account_id, action, source, now=None):
 
 # ---------------------------------------------------------------- piani regalati
 
-# Un piano di spazio (sub_5/sub_10) regalato dall'admin vale fino a `plan_until`
+# Un piano di spazio (SPACE_PLANS) regalato dall'admin vale fino a `plan_until`
 # (epoch; NULL = senza scadenza, il caso dei regali migrati) e non registra
 # consensi: l'admin lo concorda fuori dal sito. Alla scadenza o alla revoca
 # l'account torna a `free`/''/NULL; l'archivio che eccede la quota segue la

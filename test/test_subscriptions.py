@@ -26,9 +26,13 @@ class FakeProvider:
     def __init__(self):
         self.remote, self.payments, self.calls, self.created = {}, {}, [], {}
         self.fail_cancel = self.fail_fetch = self.fail_refund = False
+        self.on_sale = ("sub_5", "sub_10", "sub_50")
 
     def available(self):
         return True
+
+    def sells(self, plan):
+        return plan in self.on_sale
 
     def create_checkout(self, *, sub_id, plan, email, lang, return_url, cancel_url, start_at=None,
                         setup_fee_eur=None):
@@ -541,8 +545,8 @@ def test_account_deleted_cancels_and_abandons(sub_env):
 def test_status_for_shapes(sub_env):
     acct, ext = _paid(sub_env, "u@x.it")
     st = subscriptions.status_for(acct, now=T0 + 120)
-    assert st["enabled"] is True and [p["plan"] for p in st["plans"]] == ["sub_5", "sub_10"]
-    assert st["plans"][0]["price_eur"] == 5.0
+    assert st["enabled"] is True and [p["plan"] for p in st["plans"]] == ["sub_5", "sub_10", "sub_50"]
+    assert [(p["price_eur"], p["voucher_eur"]) for p in st["plans"]] == [(5.0, 5.0), (10.0, 10.0), (20.0, 20.0)]
     sub = st["subscription"]
     assert (sub["plan"], sub["status"], sub["renews"], sub["ends_at"]) == ("sub_5", "active", True, None)
     assert sub["voucher"]["remaining_eur"] == 5.0
@@ -556,6 +560,24 @@ def test_status_for_shapes(sub_env):
     assert not {"flash31", "flash38", "speechify"} & set(payment.VOUCHER_DEFAULT_SERVICES)
 
 
+def test_plan_without_provider_plan_is_not_for_sale(sub_env):
+    """Il 50 GB senza plan presso il fornitore non si vende e non ferma gli altri;
+    chi ce l'ha gia' continua a vederlo in pagina (e quindi a poterlo disdire)."""
+    kw = dict(accepted_terms=True, waived_withdrawal=True, return_url="r", cancel_url="c", now=T0 + 120)
+    acct, _ext = _paid(sub_env, "u@x.it")
+    big, _ext = _paid(sub_env, "big@x.it", plan="sub_50", amount=20.0)
+    new = sub_env.login("new@x.it")
+    sub_env.fake.on_sale = ("sub_5", "sub_10")
+    assert subscriptions.enabled() is True
+    assert subscriptions.start_checkout(new, "sub_50", **kw) == ("bad_plan", None)
+    assert subscriptions.change_plan(acct, "sub_50", **kw) == ("bad_plan", None)
+    assert [p["plan"] for p in subscriptions.status_for(acct, now=T0 + 120)["plans"]] == ["sub_5", "sub_10"]
+    mine = subscriptions.status_for(big, now=T0 + 120)["plans"]
+    assert [p["plan"] for p in mine] == ["sub_5", "sub_10", "sub_50"] and mine[2]["change"] is None
+    assert subscriptions.archive_nudge({"plan": "sub_10", "fill_pct": 100.0}) == ""
+    assert subscriptions.archive_nudge({"plan": "sub_50", "fill_pct": 100.0}) == ""
+
+
 def test_archive_nudge_thresholds(sub_env, monkeypatch):
     """Spec §9.3 punto 2: proposta dall'80% (79,9 no), «piena» dal 100%, mai sul
     piano piu' grande ne' con la vendita spenta."""
@@ -565,7 +587,8 @@ def test_archive_nudge_thresholds(sub_env, monkeypatch):
     assert subscriptions.archive_nudge({**st, "fill_pct": 99.9}) == "near_full"
     assert subscriptions.archive_nudge({**st, "fill_pct": 100.0}) == "full"
     assert subscriptions.archive_nudge({**st, "plan": "sub_5", "fill_pct": 130.0}) == "full"
-    assert subscriptions.archive_nudge({**st, "plan": "sub_10", "fill_pct": 100.0}) == ""
+    assert subscriptions.archive_nudge({**st, "plan": "sub_10", "fill_pct": 100.0}) == "full"
+    assert subscriptions.archive_nudge({**st, "plan": "sub_50", "fill_pct": 100.0}) == ""
     assert subscriptions.archive_nudge({**st, "fill_pct": None}) == ""
     assert subscriptions.archive_nudge(None) == ""
     monkeypatch.setenv("ABM_SUBSCRIPTIONS_ENABLE", "0")
@@ -711,6 +734,32 @@ def test_upgrade_prepaid_no_double_charge(sub_env):
     assert subscriptions.handle_event("paypal", late, now=e1 + 61) == "rejected"
     assert ("refund", "OLD2", 5.0) in sub_env.fake.calls
     assert _plan(acct)[0] == "sub_10"
+
+
+@pytest.mark.parametrize("plan, amount", [("sub_5", 5.0), ("sub_10", 10.0)])
+def test_upgrade_to_50gb_charges_20_and_gives_space_now(sub_env, plan, amount):
+    acct, old = _paid(sub_env, "up50@x.it", plan=plan, amount=amount)
+    e1 = _sub_of(old)["period_end"]
+    new, row = _change(sub_env, acct, "sub_50", T0 + 10 * DAY)
+    start = subscriptions._add_month(e1)
+    assert (row["status"], row["change_kind"]) == ("switching", "upgrade")
+    assert sub_env.fake.created[new] == {"start_at": start, "setup_fee_eur": 20.0, "plan": "sub_50"}
+    ev = sub_env.fake.pay(new, "FEE50", T0 + 10 * DAY + 30, amount=20.0, next_at=start)
+    assert subscriptions.handle_event("paypal", ev, now=T0 + 10 * DAY + 31) == "deferred"
+    assert _plan(acct) == ("sub_50", "paid", start + 10 * DAY)
+    assert accounts.archive_quota_for(accounts.get(acct["id"]), T0 + 10 * DAY + 31) == 50 * accounts.GIB
+    subscriptions.sweep(now=e1 + 60, force=True)
+    assert sorted(v["amount_eur"] for v in _vouchers_of(acct)) == [amount, 20.0]
+
+
+@pytest.mark.parametrize("plan", ["sub_5", "sub_10"])
+def test_downgrade_from_50gb_is_scheduled_without_charge(sub_env, plan):
+    acct, old = _paid(sub_env, "down50@x.it", plan="sub_50", amount=20.0)
+    e1 = _sub_of(old)["period_end"]
+    new, row = _change(sub_env, acct, plan, T0 + DAY)
+    assert (row["status"], row["change_kind"], row["start_at"]) == ("scheduled", "downgrade", e1)
+    assert sub_env.fake.created[new]["setup_fee_eur"] is None
+    assert _plan(acct)[0] == "sub_50"
 
 
 def test_deferred_voucher_issued_once_at_period_start(sub_env):

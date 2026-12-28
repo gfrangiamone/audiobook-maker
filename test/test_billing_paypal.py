@@ -37,6 +37,7 @@ def pp(monkeypatch):
     monkeypatch.setattr(payment, "_paypal_get_access_token", lambda: "tok")
     monkeypatch.setenv("ABM_PAYPAL_PLAN_SUB5", "P-FIVE")
     monkeypatch.setenv("ABM_PAYPAL_PLAN_SUB10", "P-TEN")
+    monkeypatch.setenv("ABM_PAYPAL_PLAN_SUB50", "P-FIFTY")
     monkeypatch.setenv("ABM_PAYPAL_WEBHOOK_ID", "WH-ID")
     return calls, queue
 
@@ -232,8 +233,54 @@ def test_parse_webhook_mapping():
 def test_available_needs_plans_and_webhook(pp, monkeypatch):
     monkeypatch.setattr(payment, "_paypal_available", lambda: True)
     assert bp.available() is True
+    monkeypatch.setenv("ABM_PAYPAL_PLAN_SUB50", "")          # un plan mancante ferma solo il suo piano
+    assert bp.available() is True
+    assert [p for p in bp.PLAN_ENV if bp.sells(p)] == ["sub_5", "sub_10"]
     monkeypatch.setenv("ABM_PAYPAL_WEBHOOK_ID", "")
     assert bp.available() is False
+    monkeypatch.setenv("ABM_PAYPAL_WEBHOOK_ID", "WH-ID")
+    for name in bp.PLAN_ENV.values():
+        monkeypatch.setenv(name, "")
+    assert bp.available() is False
+
+
+PRICES = {"sub_5": 5.0, "sub_10": 10.0, "sub_50": 20.0}
+
+
+def _plan_resp(value, plan, product="PROD-OLD", name=None):
+    return _Resp(200, {"status": "ACTIVE", "product_id": product, "name": name or bp._plan_name(plan),
+                       "billing_cycles": [
+        {"pricing_scheme": {"fixed_price": {"value": value, "currency_code": "EUR"}}}]})
+
+
+def test_setup_adds_50gb_plan_under_the_existing_product(pp, monkeypatch):
+    calls, queue = pp
+    monkeypatch.setenv("ABM_PAYPAL_PLAN_SUB50", "")
+    queue.extend([_plan_resp("5.00", "sub_5"), _plan_resp("10.00", "sub_10"), _Resp(201, {"id": "P-NEW50"})])
+    out = []
+    assert bp.setup_plans(PRICES, out=out.append) == 0
+    assert "ABM_PAYPAL_PLAN_SUB50=P-NEW50" in out
+    assert [c["method"] for c in calls] == ["GET", "GET", "POST"]            # nessun product nuovo
+    body = calls[2]["json"]
+    assert body["product_id"] == "PROD-OLD" and "50 GB" in body["name"]
+    assert body["billing_cycles"][0]["pricing_scheme"]["fixed_price"] == \
+        {"value": "20.00", "currency_code": "EUR"}
+
+
+def test_setup_renames_the_plans_whose_space_changed(pp):
+    """Dal 28/12/2026 i piani da 5 e 10 EUR valgono 7 e 15 GB: chi paga legge il
+    nome del plan, che resterebbe quello vecchio."""
+    calls, queue = pp
+    old = "Audiobook Maker cloud library %s (monthly)"
+    queue.extend([_plan_resp("5.00", "sub_5", name=old % "5 GB"), _Resp(204, {}),
+                  _plan_resp("10.00", "sub_10", name=old % "10 GB"), _Resp(204, {}),
+                  _plan_resp("20.00", "sub_50")])
+    out = []
+    assert bp.setup_plans(PRICES, out=out.append) == 0
+    assert [c["method"] for c in calls] == ["GET", "PATCH", "GET", "PATCH", "GET"]
+    assert calls[1]["url"].endswith("/v1/billing/plans/P-FIVE")
+    assert calls[1]["json"] == [{"op": "replace", "path": "/name", "value": old % "7 GB"}]
+    assert calls[3]["json"][0]["value"] == old % "15 GB"
 
 
 def test_setup_plans_creates_missing_and_checks_existing(pp, monkeypatch):
@@ -241,9 +288,10 @@ def test_setup_plans_creates_missing_and_checks_existing(pp, monkeypatch):
     monkeypatch.setenv("ABM_PAYPAL_PLAN_SUB5", "")
     queue.extend([_Resp(201, {"id": "PROD-1"}), _Resp(201, {"id": "P-NEW5"}),
                   _Resp(200, {"status": "ACTIVE", "billing_cycles": [
-                      {"pricing_scheme": {"fixed_price": {"value": "9.00", "currency_code": "EUR"}}}]})])
+                      {"pricing_scheme": {"fixed_price": {"value": "9.00", "currency_code": "EUR"}}}]}),
+                  _plan_resp("20.00", "sub_50")])
     out = []
-    problems = bp.setup_plans({"sub_5": 5.0, "sub_10": 10.0}, out=out.append)
+    problems = bp.setup_plans(PRICES, out=out.append)
     assert "ABM_PAYPAL_PLAN_SUB5=P-NEW5" in out and problems == 1
     plan_body = calls[1]["json"]
     assert plan_body["billing_cycles"][0]["pricing_scheme"]["fixed_price"] == \
