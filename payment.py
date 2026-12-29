@@ -194,6 +194,14 @@ def llm_price_eur(char_count, *, is_combined=False):
     }
 
 
+def chapters_to_optimize(chapters, optimized):
+    """I capitoli che l'ottimizzazione deve ancora lavorare, gli unici da far
+    pagare: `optimized` sono gli indici gia' fatti (`job["optimized_chapters"]`,
+    anche None)."""
+    done = set(optimized or ())
+    return [ch for ch in chapters if getattr(ch, "index", None) not in done]
+
+
 def _estimate_translation_cost_eur(char_count, optimize=False, source_lang=None):
     """Stima costo traduzione (+ eventuale ottimizzazione AI integrata).
 

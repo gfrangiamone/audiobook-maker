@@ -6687,9 +6687,8 @@ def api_paypal_create_order():
     # Allinea il calcolo a /api/optimize_estimate e /api/optimize: i capitoli
     # gia' ottimizzati non vengono rilavorati e non vanno addebitati, altrimenti
     # la capture PayPal supererebbe il costo reale del job.
-    already = set(job.get("optimized_chapters", []))
-    _charged = [ch for ch in info.chapters if ch.index not in already
-                and (not selected_chapters or ch.index in selected_chapters)]
+    _charged = [ch for ch in payment.chapters_to_optimize(info.chapters, job.get("optimized_chapters"))
+                if not selected_chapters or ch.index in selected_chapters]
     total_chars = sum(ch.char_count for ch in _charged)
     # Floor minimo parametrico coerente con /api/optimize_estimate e /api/optimize:
     # l'importo addebitato non scende mai sotto ABM_LLM_MIN_COST_EUR quando si paga.
@@ -7134,7 +7133,12 @@ def api_combined_estimate():
     _has_premium = _is_premium_voice(voice_id)
     llm_eur = 0.0
     llm_breakdown = {}
-    _text_chars = sum(len(getattr(c, "text", "") or "") for c in chs)
+    # I capitoli gia' ottimizzati non si rifanno e non si ripagano (ticket del
+    # 29/12/2026: 0,80 EUR addebitati due volte tornando ai capitoli). Se non ne
+    # resta nessuno il job e' di sola voce, anche nella firma del quote lock.
+    _to_optimize = payment.chapters_to_optimize(chs, job.get("optimized_chapters"))
+    ai_opt = ai_opt and bool(_to_optimize)
+    _text_chars = sum(len(getattr(c, "text", "") or "") for c in _to_optimize)
     if ai_opt:
         chars = _text_chars
         _lp = payment.llm_price_eur(chars, is_combined=_has_premium)
@@ -7170,7 +7174,8 @@ def api_combined_estimate():
         _llm_alt = payment.llm_price_eur(_text_chars, is_combined=True)["due_eur"]
         _due_with = total if ai_opt else _premium_due(_llm_alt)["due_eur"]
         _due_without = _premium_due(0.0)["due_eur"] if ai_opt else total
-        ai_opt_no_extra_cost = _due_without > 0 and abs(_due_with - _due_without) < 0.005
+        ai_opt_no_extra_cost = (bool(_to_optimize) and _due_without > 0
+                                and abs(_due_with - _due_without) < 0.005)
         # Quote lock (D2): l'importo che l'utente sta per vedere nel modale e'
         # quello con cui verra' creato l'ordine PayPal, anche se nel frattempo
         # il rate empirico si muove (tipicamente per le anteprime audio che
@@ -7380,8 +7385,11 @@ def api_paypal_create_order_gemini():
 
     _has_premium = _is_premium_voice(voice_id)
     llm_eur = 0.0
+    # Come in /api/combined_estimate: si paga solo cio' che resta da ottimizzare.
+    _to_optimize = payment.chapters_to_optimize(chs, job.get("optimized_chapters"))
+    ai_opt = ai_opt and bool(_to_optimize)
     if ai_opt:
-        chars = sum(len(getattr(c, "text", "") or "") for c in chs)
+        chars = sum(len(getattr(c, "text", "") or "") for c in _to_optimize)
         # is_combined solo se e' presente una voce PREMIUM (allineato a
         # /api/combined_estimate): con voce standard la quota LLM e' standalone
         # e applica il floor. Fonte unica payment.llm_price_eur, cosi' il
@@ -7613,6 +7621,13 @@ def api_optimize():
         # "optimizing" altrimenti il job resta brickato e i retry vengono
         # respinti con "already running" (stessa classe dei 402 sotto).
         _release_opt_claim()
+        if auto_generate:
+            # Il client ha chiesto anche l'audio (e l'ha gia' pagato): resta la
+            # sola generazione, coi suoi controlli e il consumo dello stesso
+            # token. Rispondere "already_optimized" lasciava il pagamento
+            # incassato e la pagina ferma a 0% (ticket del 29/12/2026, job
+            # dhQSO3TPX07qXoo6UwFGjQ).
+            return api_generate()
         return jsonify({"status": "already_optimized", "optimized_chapters": list(already)})
 
     # Hard cap on text size for the final audio output, applied to the full

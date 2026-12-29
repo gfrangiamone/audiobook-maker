@@ -19,7 +19,8 @@ async function goBackToChapters(){
   emailRegistered=false;_ttsQuotaAck=false;_langMismatchAck=false;
   // Reset chapter selection — uncheck all
   _getAllCheckboxes().forEach(cb=>{cb.checked=false});
-  // Reset AI optimization state (keep optimizedChapters so previously optimized chapters remain tracked)
+  // Reset AI optimization state (optimizedChapters resta, e si riallinea al server)
+  _syncOptimizedChapters().then(()=>{_updateAiOptUI();requestCombinedEstimate()});
   aiOptEnabled=false;_aiOptPreselectReset();
   const aiToggle=document.getElementById('aiToggle');if(aiToggle){aiToggle.checked=false;aiToggle.disabled=false}
   const aiOptInfo=document.getElementById('aiOptInfo');if(aiOptInfo)aiOptInfo.style.display='none';

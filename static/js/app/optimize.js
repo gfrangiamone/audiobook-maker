@@ -240,6 +240,20 @@ async function _validateLanguage() {
   return true;
 }
 
+// Elenco dei capitoli gia' ottimizzati riletto dal server. Quando la lettura
+// parte da sola dopo l'ottimizzazione la pagina non lo riceve: tornando ai
+// capitoli l'AI si poteva riaccendere e ripagare sullo stesso testo (ticket del
+// 29/12/2026). La stima in cache e' di prima dell'ottimizzazione: si rifa'.
+async function _syncOptimizedChapters(){
+  const id=jobId;
+  try{
+    const est=await fetch('/api/optimize_estimate/'+id).then(r=>r.json());
+    if(id!==jobId||!est.optimized_chapters)return;
+    optimizedChapters=est.optimized_chapters;
+    _estimateCache.key=null;
+  }catch(e){console.warn('[optimize] sync optimized chapters failed:',e)}
+}
+
 async function startCombinedGeneration(combinedPaymentToken){
   if(!jobId||generating)return;
   _restoredVoice='';
@@ -267,6 +281,7 @@ async function startCombinedGeneration(combinedPaymentToken){
   // Generate button → loading state
   _genBtnBusy(true);
 
+  if(aiOptEnabled&&!_allSelectedOptimized())await _syncOptimizedChapters();
   if(aiOptEnabled&&!_allSelectedOptimized()){
     // ── AI optimization flow ──
     // Payment check
@@ -629,7 +644,7 @@ function _listenOptProgressWiz(){
     if(d.status==='optimized'){
       finished=true;es.close();
       _setCancelButtonMode('gen');
-      (async()=>{try{const est=await fetch('/api/optimize_estimate/'+jobId).then(r=>r.json());if(est.optimized_chapters)optimizedChapters=est.optimized_chapters;}catch(e){}})();
+      _syncOptimizedChapters();
       aiOptEnabled=false;
       _updateAiOptUI();
       _legacyTxt('pMsg',t('opt_done')||'Text optimization complete!');
