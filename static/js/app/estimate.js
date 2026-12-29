@@ -11,14 +11,13 @@ function getParenFlags(){
   };
 }
 // Opzioni della voce scelta (stile e accento Gemini):
-// valgono per /api/generate e per /api/optimize con auto_generate.
+// valgono per /api/generate e per /api/optimize con auto_generate. Vuote si
+// mandano lo stesso: tolgono dal job quelle del giro precedente.
 function getVoiceOptions(){
   const v=getCurrentVoiceId(),o={};
   if(_isGeminiVoiceId(v)){
-    const gs=(document.getElementById('geminiStyle')?.value||'').trim().slice(0,200);
-    if(gs)o.gemini_style_instruction=gs;
-    const ga=_getAccentVariant();
-    if(ga)o.gemini_accent=ga;
+    o.gemini_style_instruction=(document.getElementById('geminiStyle')?.value||'').trim().slice(0,200);
+    o.gemini_accent=_getAccentVariant();
   }
   return o;
 }

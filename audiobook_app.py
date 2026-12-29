@@ -2867,8 +2867,10 @@ def _stash_voice_options(job, data):
     """Stile e accento Gemini ed emozione Speechify della richiesta, nel job
     (li legge run_generation), piu' l'abbonamento di chi la fa (un abbonato
     non riceve l'inserto dei libri gratuiti, free_intro). Comune a
-    /api/generate e /api/optimize con auto_generate. Ritorna (stile, accento,
-    emozione) normalizzati."""
+    /api/generate e /api/optimize con auto_generate. Un'opzione assente dalla
+    richiesta lascia il job com'e'; presente ma vuota toglie quella di un giro
+    precedente sullo stesso libro. Ritorna (stile, accento, emozione)
+    normalizzati."""
     if routes_account.current_account_is_subscriber():
         job[free_intro.SUBSCRIBER_KEY] = True
     else:
@@ -2878,12 +2880,13 @@ def _stash_voice_options(job, data):
     speechify_emotion = (data.get("speechify_emotion") or "").strip().lower()
     if speechify_emotion and speechify_emotion not in speechify_tts.EMOTIONS:
         speechify_emotion = ""  # valore ignoto -> neutro
-    if style_instruction:
-        job["gemini_style_instruction"] = style_instruction
-    if accent_variant:
-        job["gemini_accent"] = accent_variant
-    if speechify_emotion:
-        job["speechify_emotion"] = speechify_emotion
+    for key, value in (("gemini_style_instruction", style_instruction),
+                       ("gemini_accent", accent_variant),
+                       ("speechify_emotion", speechify_emotion)):
+        if value:
+            job[key] = value
+        elif key in data:
+            job.pop(key, None)
     return style_instruction, accent_variant, speechify_emotion
 
 def run_translation(job_id):

@@ -1,4 +1,7 @@
 import inspect
+
+import pytest
+
 import generation_engine
 import tts_split
 import premium_chunk
@@ -54,7 +57,13 @@ def test_chunk_gemini_default_style_is_none(monkeypatch, tmp_path):
     assert captured["style_instruction"] is None
 
 
-def test_run_generation_applies_style_to_every_chunk(monkeypatch, tmp_path):
+@pytest.mark.parametrize("kwargs, in_job", [
+    ({"gemini_style_instruction": "calmo"}, None),
+    # Avvio automatico dopo l'ottimizzazione AI: lo stile sta solo nel job.
+    ({}, "calmo"),
+    ({"gemini_style_instruction": "calmo"}, "di un giro precedente"),
+])
+def test_run_generation_applies_style_to_every_chunk(monkeypatch, tmp_path, kwargs, in_job):
     """End-to-end (mocked): 2 chapters x 3 chunks each = 6 calls.
     Expect style="calmo" su tutti i chunk -- limitarlo al primo chunk di ogni
     capitolo faceva percepire all'utente uno stile incoerente tra preview
@@ -108,6 +117,8 @@ def test_run_generation_applies_style_to_every_chunk(monkeypatch, tmp_path):
                     type("C", (), {"title": "Cap 2", "text": "..."})()]
     job = {"gen_epoch": 0, "info": _Info(), "status": "queued",
            "last_poll": 9e18, "email_registered": True}
+    if in_job:
+        job["gemini_style_instruction"] = in_job
     monkeypatch.setattr(generation_engine, "_jobs", {"j1": job})
     monkeypatch.setattr(generation_engine, "_upload_dir", tmp_path)
     # Module-level _jobs_lock is only assigned in configure(); set it here
@@ -118,7 +129,7 @@ def test_run_generation_applies_style_to_every_chunk(monkeypatch, tmp_path):
     try:
         generation_engine.run_generation("j1", _Info(), "gemini:flash31:Zephyr", "+0%",
                                          single_file=True, output_format="mp3",
-                                         gemini_style_instruction="calmo")
+                                         **kwargs)
     except Exception:
         pass  # OK if final mp3 assembly fails — we only care about TTS calls
 

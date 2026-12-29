@@ -255,7 +255,7 @@ Caratteristiche:
 - Iniettata su **ogni chunk** come prefisso `[style: ...]`. Non c'è "primo chunk speciale": Gemini è stateless tra call, lo stile va ripetuto.
 - Cap 200 char user-side: oltre, il modello inizia a interpretare lo stile come parte del testo da leggere. Il budget storico "comprensibile" e` ~300 char nel blocco `[style: ...]`; 200 di user input + ~95 di rate directive piu` lunga + 1 separatore = 296, dentro budget.
 - Conta nel `API_HARD_BYTES_CAP` ma non nel `MAX_BYTES_PER_CALL`.
-- Configurabile in fase di generazione: `gemini_style_instruction` argomento di `run_generation()`. Passata da `/api/generate` se l'utente lo specifica.
+- Configurabile in fase di generazione: `gemini_style_instruction` argomento di `run_generation()`. Passata da `/api/generate` se l'utente lo specifica; dopo l'ottimizzazione AI (avvio automatico) `run_generation` la rilegge da `job["gemini_style_instruction"]` (dalla v3.245.2: prima il libro usciva senza stile).
 - Persistita nel job dict (`job["gemini_style_instruction"]`) per audit.
 
 ---

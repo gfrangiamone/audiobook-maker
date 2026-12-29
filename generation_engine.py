@@ -7415,6 +7415,13 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
             print(f"[{job_id}] classifica voci VoxCPM non aggiornata: {_e}")
     if engine == "speechify":
         speechify_emotion = speechify_emotion or job.get("speechify_emotion")
+    if use_gemini:
+        # L'avvio automatico dopo l'ottimizzazione AI non passa lo stile: senza
+        # questa riga valeva nell'anteprima e non nel libro, che pero' lo
+        # dichiarava nei tag e nell'email (ticket del 29/12/2026, job
+        # utFLjFQ9GsFs1ZMgyHrBOA).
+        gemini_style_instruction = (gemini_style_instruction
+                                    or job.get("gemini_style_instruction"))
     # Sample rate reale del PCM: vedi `_pcm_sample_rate` per la scelta motore
     # per motore (Speechify dal job una volta popolato, VoxCPM fisso 48000,
     # Gemini/Pocket/altri 24000). Riletto piu' sotto una volta che la
