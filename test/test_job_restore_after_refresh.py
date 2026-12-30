@@ -192,6 +192,63 @@ def test_live_flag_survives_the_merge_with_the_download_token(
     assert jobs[0]["total_chapters"] == 9
 
 
+def _seed_token(name, jid, download_type="audio", **fields):
+    token_store.download_tokens[name] = {
+        "job_id": jid,
+        "client_id": CID,
+        "created_at": time.time() - 60,
+        "download_type": download_type,
+        "book_title": "Titolo del token",
+        "is_gemini": False,
+        **fields,
+    }
+
+
+@pytest.mark.parametrize("download_type", ["translated", "optimized_abm"])
+@pytest.mark.parametrize("status", ["generating", "optimizing", "analyzed", "error"])
+def test_translation_or_abm_link_does_not_make_the_audiobook_ready(
+        client, seed_job, status, download_type):
+    # Job S1oSEO_ (30/12/2026): traduzione consegnata, adottata e messa in
+    # lettura; al ricaricamento il sito diceva «Ton livre audio est prêt».
+    seed_job("rj9", status=status, output_format="m4b",
+             info=_FakeInfo("Titolo del libro", 9), start_time=time.time())
+    _seed_token("TOKALTRO", "rj9", download_type, output_format="epub")
+    j = _jobs(client)[0]
+    assert j["status"] == status
+    assert j["live"] is True
+    assert j["title"] == "Titolo del libro"
+    assert j["output_format"] == "m4b"
+    assert "download_token" not in j
+
+
+def test_previous_audio_link_does_not_make_a_new_reading_ready(client, seed_job):
+    seed_job("rj10", status="generating", output_format="m4b",
+             info=_FakeInfo("Riletto", 9), start_time=time.time(),
+             progress_current=2, progress_total=8)
+    _seed_token("TOKPRIMA", "rj10", output_format="m4b", output_m4b="/x/out.m4b")
+    j = _jobs(client)[0]
+    assert j["status"] == "generating"
+    assert (j["progress_current"], j["progress_total"]) == (2, 8)
+
+
+@pytest.mark.parametrize("audio_first", [True, False])
+@pytest.mark.parametrize("live", [True, False])
+def test_audio_link_wins_over_the_translation_link(
+        client, seed_job, live, audio_first):
+    if live:
+        seed_job("rj11", status="done", output_format="m4b",
+                 info=_FakeInfo("Consegnato", 9), start_time=time.time())
+    todo = [("TOKAUDIO", "audio", {"output_format": "m4b", "output_m4b": "/x/o.m4b"}),
+            ("TOKTRAD", "translated", {"output_format": "epub"})]
+    for name, kind, fields in (todo if audio_first else reversed(todo)):
+        _seed_token(name, "rj11", kind, **fields)
+    jobs = _jobs(client)
+    assert len(jobs) == 1
+    assert jobs[0]["status"] == "done"
+    assert jobs[0]["download_token"] == "TOKAUDIO"
+    assert jobs[0]["formats"]["m4b"] is True
+
+
 def test_newest_job_comes_first(client, seed_job):
     now = time.time()
     seed_job("rjold", status="generating", info=_FakeInfo("Vecchio", 1),

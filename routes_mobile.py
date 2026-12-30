@@ -135,6 +135,9 @@ _MY_JOBS_LIVE_STATUSES = (
     "analyzed", "optimizing", "optimized", "translating", "generating",
     "done", "partial", "error", "cancelled", "interrupted",
 )
+# Lavorazione in corso: un download token dello stesso job racconta una
+# consegna precedente e non puo' farla risultare finita.
+_MY_JOBS_RUNNING_STATUSES = frozenset({"optimizing", "translating", "generating"})
 
 
 def job_running_voice(job):
@@ -244,9 +247,13 @@ def api_my_jobs():
         if mine:
             via_cid.add(jid)
 
-    for token, tinfo in list(_tkstore.download_tokens.items()):
-        if not isinstance(tinfo, dict):
-            continue
+    # Token dell'audio per ultimi: se il job ne ha anche uno di traduzione o
+    # di .abm, la voce ricostruita e' quella dell'audiolibro.
+    tokens = sorted(
+        (kv for kv in list(_tkstore.download_tokens.items())
+         if isinstance(kv[1], dict)),
+        key=lambda kv: generation_engine._is_audio_token_rec(kv[1]))
+    for token, tinfo in tokens:
         jid = tinfo.get("job_id", "")
         mine = tinfo.get("client_id") == cid
         if not mine and jid not in account_ids:
@@ -257,6 +264,14 @@ def api_my_jobs():
             continue
         if mine:
             via_cid.add(jid)
+        live = out.get(jid)
+        if live and live.get("live") and (
+                live["status"] in _MY_JOBS_RUNNING_STATUSES
+                or not generation_engine._is_audio_token_rec(tinfo)):
+            # Traduzione consegnata e poi letta ad alta voce nello stesso job:
+            # il token della traduzione dava per pronto un audiolibro ancora in
+            # coda (job S1oSEO_, 30/12/2026). Vale lo stato del job in memoria.
+            continue
         entry = out.setdefault(jid, {"job_id": jid, "created_at": created})
         entry.update({
             "status": "done",
