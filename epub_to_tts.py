@@ -816,8 +816,54 @@ def _strip_heading_note_ref(title, html_content: str):
     return title
 
 
+# Letture in piccolo sopra gli ideogrammi (furigana, pinyin):
+# <ruby>猫<rp>（</rp><rt>ねこ</rt><rp>）</rp></ruby>. Accodate alla parola si
+# leggevano due volte, «猫（ねこ）» (30/12/2026): resta solo il testo base.
+_RUBY_READING_TAGS = ["rt", "rp", "rtc"]
+
+
+def _strip_ruby_readings(html_content: str) -> str:
+    """Toglie le letture da un documento prima di ogni analisi, cosi' spariscono
+    anche dai titoli. Con <ruby> e <rb> va via il confine fra i pezzi, o "第一章"
+    con la lettura su "一" diventava il titolo "第 一 章"."""
+    if "<rt" not in html_content:
+        return html_content
+    soup = BeautifulSoup(html_content, "lxml")
+    for tag in soup.find_all(_RUBY_READING_TAGS):
+        if not tag.decomposed:
+            tag.decompose()
+    for tag in soup.find_all(["ruby", "rb", "rbc"]):
+        tag.unwrap()
+    return str(soup)
+
+
+def _strip_toc_readings(book: epub.EpubBook) -> None:
+    """Lo stesso per i titoli dell'indice EPUB3 (nav), che ebooklib legge come
+    testo unico: la voce di <ruby>猫<rt>ねこ</rt></ruby> e' "猫ねこ"."""
+    titles = {}
+    for item in book.get_items():
+        content = getattr(item, "content", b"") or b""
+        if not isinstance(item, epub.EpubNav) or b"<rt" not in content:
+            continue
+        soup = BeautifulSoup(content, "lxml")
+        for tag in soup.find_all(["a", "span"]):
+            if tag.find("rt"):
+                # get_text() di BeautifulSoup salta da se' il testo di <rt> e <rp>
+                titles["".join(tag.find_all(string=True))] = tag.get_text()
+
+    def walk(entries):
+        for entry in entries:
+            node, children = entry if isinstance(entry, tuple) else (entry, ())
+            node.title = titles.get(node.title, node.title)
+            walk(children)
+
+    if titles:
+        walk(book.toc)
+
+
 def html_to_text(html_content: str) -> str:
     """Converte HTML in testo pulito per TTS."""
+    html_content = _strip_ruby_readings(html_content)
     soup = BeautifulSoup(html_content, "lxml")
 
     # Prima di togliere i <sup>, che contengono i rimandi
@@ -1850,6 +1896,7 @@ def parse_epub(epub_path: str, include_toc_chapters: bool = False) -> BookInfo:
         spine_items = list(book.get_items_of_type(ebooklib.ITEM_DOCUMENT))
 
     # TOC per mappare file → titoli capitolo
+    _strip_toc_readings(book)
     toc_map = _build_toc_map(book)
 
     # Mappa file con più voci TOC (potenziali single-file EPUB)
@@ -1874,7 +1921,8 @@ def parse_epub(epub_path: str, include_toc_chapters: bool = False) -> BookInfo:
     # sezione recuperata deve tornare.
     dropped_sections = []
     for item in spine_items:
-        html_content = _strip_site_boilerplate(item.get_content().decode("utf-8", errors="replace"))
+        html_content = _strip_ruby_readings(
+            _strip_site_boilerplate(item.get_content().decode("utf-8", errors="replace")))
         file_name = item.get_name()
 
         # File con una propria voce nel TOC (autorità sull'ordinamento capitoli)
