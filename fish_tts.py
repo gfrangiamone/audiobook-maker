@@ -14,7 +14,9 @@ Due canali (`ABM_FISH_BACKEND`, elenco separato da virgole, `_BACKEND_CALLS`):
   `ABM_FISH_DIRECT_MODEL` e' un elenco in ordine di preferenza
   (`direct_models`): in produzione `s3-pro-free,s3-pro`, cioe' il gratuito e,
   se non risponde o da' errore, lo stesso chunk su quello a credito (15 $ per
-  milione di byte UTF-8). Il costo vero si conta chiamata per chiamata col
+  milione di byte UTF-8). Lo stesso se il gratuito legge troppo piano
+  (`free_min_speed`): si paga solo finche' e' carico, e ogni
+  `free_slow_pause_s` lo si riprova. Il costo vero si conta chiamata per chiamata col
   modello che l'ha servita (`usage` nel risultato di `synthesize`). Il
   gratuito finisce con `ABM_FISH_FREE_UNTIL` (31/12/2026): oltre, il servizio
   prenderebbe il nome per uno sconosciuto e leggerebbe con `s3-pro`
@@ -147,6 +149,11 @@ _PREVIEW_MIN_LEFT_S = 8
 # Il 429 di troppe chiamate insieme vale per tutto l'account: cambiare modello
 # non serve, si aspetta.
 _DIRECT_BUSY_CODE = "concurrency_exceeded"
+# Codice nostro: il gratuito legge sotto `free_min_speed()`.
+_TOO_SLOW_CODE = "too_slow"
+# Secondi concessi prima di giudicarne la velocita'. Il 30/12/2026, carico,
+# dava il primo audio dopo 48 s (quello a credito dopo 2-4).
+_FREE_SLOW_GRACE_S = 30
 # Messaggi del canale diretto che dicono "per oggi basta", non "aspetta".
 _DIRECT_DAILY_MARKS = ("daily", "per day", "quota", "fair use", "fair-use")
 
@@ -412,6 +419,21 @@ def free_pause_s():
     n'e' uno a credito (`ABM_FISH_FREE_PAUSE_S`): corta, perche' intanto si
     paga; finita, il primo chunk lo riprova."""
     return max(30, env_int("ABM_FISH_FREE_PAUSE_S", 300))
+
+
+def free_min_speed():
+    """Secondi di audio al secondo sotto i quali il modello gratuito e' troppo
+    lento e il chunk passa a quello a credito, se c'e'
+    (`ABM_FISH_FREE_MIN_SPEED`, 0 = si aspetta sempre). In audio e non in
+    caratteri, cosi' vale per ogni alfabeto. Misure: gratuito scarico 2-4,
+    carico 0,4 (30/12/2026), a credito 5."""
+    return max(0.0, env_float("ABM_FISH_FREE_MIN_SPEED", 1.5))
+
+
+def free_slow_pause_s():
+    """Pausa del modello gratuito troppo lento (`ABM_FISH_FREE_SLOW_PAUSE_S`):
+    finita, i chunk lo riprovano, e se e' ancora lento perdono mezzo minuto."""
+    return max(60, env_int("ABM_FISH_FREE_SLOW_PAUSE_S", 900))
 
 
 def _channel_free(channel):
@@ -949,19 +971,20 @@ def _paid_behind(channel, model, preview=False):
     return next((m for m in _alive_models(channel, preview=preview) if not _model_free(m)), None)
 
 
-def _note_free_failure(channel, model, pause):
-    """Guasto del modello gratuito con uno a credito dietro: pausa subito se
-    rifiuta (`pause`: limite d'uso, modello ritirato), dopo
+def _note_free_failure(channel, model, pause_s=0):
+    """Guasto del modello gratuito con uno a credito dietro: pausa subito, di
+    `pause_s` secondi, se rifiuta o e' troppo lento; di `free_pause_s()` dopo
     `_FREE_FAILS_TO_PAUSE` guasti di fila se non risponde."""
     key = f"{channel}/{model}"
     with _quota_lock:
         _free_fails[key] = _free_fails.get(key, 0) + 1
-        pause = pause or _free_fails[key] >= _FREE_FAILS_TO_PAUSE
-        if pause:
+        if not pause_s and _free_fails[key] >= _FREE_FAILS_TO_PAUSE:
+            pause_s = free_pause_s()
+        if pause_s:
             _free_fails[key] = 0
-    if pause:
-        _mark_dead(key, time.time() + free_pause_s(), "down")
-        print(f"[fish] {model} in pausa per {free_pause_s()} s")
+    if pause_s:
+        _mark_dead(key, time.time() + pause_s, "down")
+        print(f"[fish] {model} in pausa per {pause_s} s")
 
 
 def _free_ok(channel, model):
@@ -1149,18 +1172,57 @@ def _direct_error(resp):
     return TE(f"Fish HTTP {status}: {message}", kind="retryable", http_status=status)
 
 
-def _post_direct(body, key, model, timeout_s):
+def _too_slow(audio_s, elapsed):
+    return _transport.TransportError(f"troppo lento: {audio_s:.0f} s di audio in {elapsed:.0f} s",
+                                     kind="retryable", provider_code=_TOO_SLOW_CODE)
+
+
+def _post_watched(data, headers, min_speed):
+    """Come la chiamata di `_post_direct`, ma legge l'audio man mano e la
+    chiude appena resta sotto `min_speed` secondi di audio al secondo, dopo
+    `_FREE_SLOW_GRACE_S`: chi e' lento si vede in mezzo minuto, non alla fine
+    del chunk (otto minuti il 30/12/2026)."""
+    started, pcm = time.monotonic(), bytearray()
+
+    def _audio_s():
+        return len(pcm) / float(SAMPLE_RATE * 2 * CHANNELS)
+
+    try:
+        with requests.post(DIRECT_API_URL, data=data, headers=headers, stream=True,
+                           timeout=_FREE_SLOW_GRACE_S) as resp:
+            if resp.status_code != 200:
+                raise _direct_error(resp)
+            for block in resp.iter_content(65536):
+                pcm += block
+                elapsed = time.monotonic() - started
+                if _audio_s() < (elapsed - _FREE_SLOW_GRACE_S) * min_speed:
+                    raise _too_slow(_audio_s(), elapsed)
+    except requests.ConnectTimeout:
+        raise
+    except (requests.Timeout, requests.ConnectionError) as e:
+        # Mezzo minuto senza audio. A lettura iniziata `requests` lo solleva
+        # come ConnectionError: una connessione caduta resta un guasto di rete.
+        if not isinstance(e, requests.Timeout) and "timed out" not in str(e).lower():
+            raise
+        raise _too_slow(_audio_s(), time.monotonic() - started) from e
+    return bytes(pcm)
+
+
+def _post_direct(body, key, model, timeout_s, min_speed=0.0):
     """Contenuto della risposta 200 dell'API diretta, `TransportError`
-    altrimenti. La chiave non compare mai in un messaggio."""
+    altrimenti. La chiave non compare mai in un messaggio. `min_speed` > 0:
+    la chiamata si chiude se l'audio arriva piu' piano (`_post_watched`)."""
     import msgpack  # solo su questo canale
     if free_only() and not _model_free(model):
         raise _transport.TransportError(f"modello a pagamento {model} rifiutato (ABM_FISH_FREE_ONLY)",
                                         kind="fatal")
     headers = {"Authorization": f"Bearer {key}", "model": model,
                "Content-Type": "application/msgpack"}
+    data = msgpack.packb(body, use_bin_type=True)
     try:
-        resp = requests.post(DIRECT_API_URL, data=msgpack.packb(body, use_bin_type=True),
-                             headers=headers, timeout=timeout_s)
+        if min_speed > 0:
+            return _post_watched(data, headers, min_speed)
+        resp = requests.post(DIRECT_API_URL, data=data, headers=headers, timeout=timeout_s)
     except requests.Timeout as e:
         raise _transport.TransportError("timeout verso Fish", kind="retryable") from e
     except requests.RequestException as e:
@@ -1208,7 +1270,9 @@ def _call_direct(text, ref, speed, timeout_s, model, key_index=0):
         body["prosody"] = {"speed": round(speed, 3)}
     if free_only():
         _prove_free(model, key)
-    return _post_direct(body, key, model, timeout_s), SAMPLE_RATE
+    # Senza un modello a credito dietro (catalogo, credito finito) si aspetta.
+    behind = _paid_behind(_direct_channels()[key_index], model)
+    return _post_direct(body, key, model, timeout_s, free_min_speed() if behind else 0.0), SAMPLE_RATE
 
 
 def _selfhosted_error(resp):
@@ -1335,7 +1399,8 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     dell'eccezione, se qualcosa e' stato servito.
 
     Con un modello a credito dietro quello gratuito (`direct_models`), un
-    errore, un timeout o una risposta senza audio del gratuito rifanno il chunk
+    errore, un timeout, una lettura troppo lenta (`free_min_speed`) o una
+    risposta senza audio del gratuito rifanno il chunk
     su quello a credito senza consumare tentativi; un audio di durata
     implausibile lo si rifa' una volta sul gratuito (il modello e' lo stesso).
 
@@ -1475,14 +1540,14 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             return _FishSwitch(str(e))
         return exc
 
-    def _to_paid(ch, model, detail, pause=False):
+    def _to_paid(ch, model, detail, pause_s=0):
         """Il gratuito ha fallito e dietro c'e' il modello a credito: conta il
         guasto e ritorna l'eccezione che ci ripassa il chunk; None se il
         passaggio non c'e' o all'anteprima non resta tempo."""
         paid = _paid_behind(ch, model, preview)
         if paid is None:
             return None
-        _note_free_failure(ch, model, pause)
+        _note_free_failure(ch, model, pause_s)
         if preview and _left() < _PREVIEW_MIN_LEFT_S:
             return None
         seen["skip_free"] = True
@@ -1496,7 +1561,9 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         if e.kind == "content_rejected" or e.http_status in (400, 401) \
                 or e.provider_code == _DIRECT_BUSY_CODE:
             return None
-        return _to_paid(ch, model, str(e), pause=e.kind != "retryable")
+        slow = e.provider_code == _TOO_SLOW_CODE
+        return _to_paid(ch, model, str(e), pause_s=free_slow_pause_s() if slow
+                        else free_pause_s() if e.kind != "retryable" else 0)
 
     def _paid_error(e, ch, model):
         """Modello a credito rifiutato (credito finito, modello assente) con
