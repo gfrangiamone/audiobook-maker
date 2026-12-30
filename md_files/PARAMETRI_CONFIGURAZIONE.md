@@ -647,7 +647,7 @@ I quattro numeri del digest — necessari, riusciti, falliti, non tentati — si
 
 | Parametro | Valore | File | Riga |
 |-----------|--------|------|------|
-| `_SEO_DATA` | Dict con dati SEO per 6 lingue (it, en, fr, es, de, zh) | `audiobook_app.py` | 3777 |
+| Metadati SEO della home | Titolo, descrizione e parole chiave per ogni lingua | `content/seo/meta.json` | — |
 | `_SUPPORTED_LANGS` | `['it', 'en', 'fr', 'es', 'de', 'zh']` | `audiobook_app.py` | 3823 |
 | `HTML_TEMPLATES` | Dict di template HTML pre-renderizzati per lingua | `audiobook_app.py` | 3827 |
 | `HTML_TEMPLATE` | Fallback al template inglese | `audiobook_app.py` | 3837 |

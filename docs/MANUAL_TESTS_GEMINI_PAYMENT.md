@@ -74,7 +74,7 @@ Checklist E2E da eseguire manualmente prima di un deploy che tocchi il flusso Pr
 
 - [ ] `grep -r -i "Gemini" templates/ static/` → nessuna occorrenza in stringhe utente-facing (admin escluso).
 - [ ] `grep -r -i "DeepSeek" templates/ static/` → idem.
-- [ ] In `templates/_fragments/i18n_data.js`, i valori delle chiavi `tab_voices_premium`, `pay_premium_voices`, `pay_text_ai_optimization` per tutte le 7 lingue NON devono contenere nomi di provider.
+- [ ] In `i18n/ui/<lang>.json`, i valori delle chiavi `tab_voices_premium`, `pay_premium_voices`, `pay_text_ai_optimization` in tutte le lingue NON devono contenere nomi di provider.
 
 ---
 

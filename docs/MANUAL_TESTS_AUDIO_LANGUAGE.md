@@ -8,7 +8,7 @@ Nota: in locale `_translate_available` è `false`, quindi il pulsante
 un difetto.
 
 Le etichette citate qui sotto sono il testo che compare davvero
-nell'interfaccia (locale `it`), preso da `templates/_fragments/i18n_data.js`
+nell'interfaccia (locale `it`), preso da `i18n/ui/it.json`
 e dal DOM in `templates/_fragments/html_head.html` — non parafrasi.
 
 ## Prerequisiti

@@ -343,7 +343,7 @@ Implementata in `synthesize()` (loop `while attempt < max_attempts`). Configurab
 | Servizio Gemini non configurato (env mancanti) | 503 | `{error}` (no `code`) | `gemini_not_configured` |
 | Altre eccezioni | 500 | `{error}` (testo eccezione) | `prev_error` (generico) |
 
-Tutte le chiavi i18n sopra sono presenti in `templates/_fragments/i18n_data.js` per 7 lingue. Il frontend (`previewRead()` in `static/js/app/preview.js`) discrimina 503 in base al campo `code` del JSON; assenza di `code` → "not configured".
+Tutte le chiavi i18n sopra sono presenti in `i18n/ui/<lang>.json`. Il frontend (`previewRead()` in `static/js/app/preview.js`) discrimina 503 in base al campo `code` del JSON; assenza di `code` → "not configured".
 
 Flow su eccezione:
 
