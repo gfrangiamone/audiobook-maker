@@ -11,6 +11,7 @@ Config (env, con fallback ABM_LLM_*): vedi PARAMETRI_CONFIGURAZIONE.md.
 import io
 import json
 import llm_client
+from book_model import count_words
 from gcp_auth import ServiceAccount
 import os
 from env_utils import env_float, env_int, env_str
@@ -755,7 +756,7 @@ def write_abm(out_path, manifest_src, chapters, cover, source, target,
                 "index": ch["index"],
                 "filename": ch_filename,
                 "title": ch["title"],
-                "word_count": len(ch["text"].split()),
+                "word_count": count_words(ch["text"]),
             })
 
         has_cover = False

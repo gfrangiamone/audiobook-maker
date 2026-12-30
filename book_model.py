@@ -9,6 +9,9 @@ PDF) divergenti.
 
 - `Chapter`, `BookInfo` (+ `recompute_totals()`, `BookInfo.from_text()` per
   un testo unico); `WORDS_PER_MINUTE` = 150 e' l'unica stima di durata.
+- `count_words(text)`: l'unico conteggio delle parole, valido anche per le
+  scritture senza spazi (giapponese, cinese, thai); `BookInfo.text_unit` dice
+  se il libro si misura in parole o in caratteri.
 - `synthetic_section_title(n, language)`: placeholder localizzato per una
   sezione senza titolo (il `Chapter` va marcato `synthetic_title=True`);
   `lead_section_title(language)` per il testo prima del primo capitolo.
@@ -22,6 +25,48 @@ import re
 from dataclasses import dataclass, field
 
 WORDS_PER_MINUTE = 150      # ~parole al minuto di una lettura TTS, per la stima di durata
+
+# Scritture senza spazi fra le parole e caratteri per parola in media: contando
+# gli spazi un romanzo giapponese di 2.000 caratteri aveva 66 «parole» e i suoi
+# capitoli cadevano sotto le soglie di lunghezza (30/12/2026). A due caratteri
+# per parola, 150 parole al minuto sono i 300 caratteri di una lettura normale.
+_CJK_CHARS = ("\u3005-\u3007\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff\u31f0-\u31ff\u3400-\u4dbf"
+              "\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff")
+_CJK_RE = re.compile(f"[{_CJK_CHARS}]+")
+_UNSPACED_SCRIPTS = (
+    (_CJK_RE, 2),
+    (re.compile("[\u0e01-\u0e5b\u0e81-\u0edf\u1000-\u109f\u1780-\u17dd]+"), 5),   # thai, lao, birmano, khmer
+)
+
+
+def _run_chars(rx, text):
+    return sum(len(run) for run in rx.findall(text))
+
+
+def count_words(text):
+    """Parole di un testo. Con gli spazi sono i pezzi fra uno spazio e l'altro;
+    nelle scritture senza spazi si stimano dai caratteri, punteggiatura esclusa."""
+    text = text or ""
+    words = 0
+    for rx, per_word in _UNSPACED_SCRIPTS:
+        chars = _run_chars(rx, text)
+        if chars:
+            words += -(-chars // per_word)      # per eccesso
+            text = rx.sub("", text)
+    if not words:
+        return len(text.split())
+    return words + sum(1 for w in text.split() if any(c.isalnum() for c in w))
+
+
+def is_cjk_text(text):
+    """True se il testo e' giapponese o cinese: piu' della meta' delle lettere."""
+    text = text or ""
+    chars = _run_chars(_CJK_RE, text)
+    return chars > 0 and chars * 2 > sum(1 for c in text if c.isalnum())
+
+
+# Caratteri letti da ogni capitolo per scegliere l'unita' (BookInfo.text_unit)
+_UNIT_SAMPLE_CHARS = 2000
 
 
 @dataclass
@@ -40,7 +85,7 @@ class Chapter:
     synthetic_title: bool = False
 
     def __post_init__(self):
-        self.word_count = len(self.text.split())
+        self.word_count = count_words(self.text)
         self.char_count = len(self.text)
 
 
@@ -64,6 +109,13 @@ class BookInfo:
         self.total_chars = sum(ch.char_count for ch in self.chapters)
         self.estimated_duration_minutes = self.total_words / WORDS_PER_MINUTE
         return self
+
+    @property
+    def text_unit(self):
+        """Unita' in cui mostrare la lunghezza del libro: "chars" in giapponese
+        e cinese, dove si contano i caratteri, "words" altrove."""
+        sample = "".join(ch.text[:_UNIT_SAMPLE_CHARS] for ch in self.chapters)
+        return "chars" if is_cjk_text(sample) else "words"
 
     @classmethod
     def from_text(cls, title, author, text, language=""):
@@ -194,6 +246,11 @@ NON_CONTENT_TITLE_PHRASES = [
     "photo credits", "image credits", "illustration credits",
     # ── Indice riferimenti (testi religiosi/critici) ──
     "indice dei riferimenti",
+    # ── Giapponese, cinese, coreano (30/12/2026): fino ad allora queste pagine
+    # cadevano per la soglia di parole, che scartava anche i capitoli. I termini
+    # che possono stare nel titolo di un capitolo sono in NON_CONTENT_TITLE_EXACT ──
+    "奥付", "著者紹介", "著者略歴", "版权页", "版權頁", "版权信息", "版權資訊", "作者简介", "作者簡介",
+    "판권지", "판권면", "지은이 소개", "저자 소개", "옮긴이 소개",
 ]
 
 # Titoli di apparato che valgono SOLO come titolo intero. "Trama" e
@@ -209,6 +266,11 @@ NON_CONTENT_TITLE_EXACT = {
     # 13/11/2026). Solo per intero: "Aantekeningen van een gek" e' un racconto,
     # "noten" sono anche le noci.
     "aantekeningen", "aanteekeningen", "noten",
+    # Giapponese, cinese, coreano: indice, copertina, copyright, indice analitico,
+    # bibliografia, ringraziamenti. "차례" e' anche "il turno", "찾아보기" "cercare".
+    "目次", "もくじ", "表紙", "索引", "参考文献", "謝辞",
+    "目錄", "封面", "版权", "版權", "參考文獻", "致谢", "致謝",
+    "목차", "차례", "표지", "판권", "저작권", "찾아보기", "색인", "참고문헌", "참고 문헌", "감사의 말",
 }
 
 # "Note"/"Notes" sono apparato quando chiudono il titolo ("Translator's

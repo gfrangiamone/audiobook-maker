@@ -61,11 +61,11 @@ from text_reflow import (
 # Strutture dati e funzioni di pulizia condivise con il parser EPUB
 # (stessa interfaccia BookInfo/Chapter). epub_to_tts e' una dipendenza
 # obbligatoria: nessun fallback locale (era una copia stantia).
-from book_model import (BookInfo, Chapter, NON_CONTENT_TITLE_PHRASES as NON_CONTENT_TITLES,
+from book_model import (BookInfo, Chapter, count_words, NON_CONTENT_TITLE_PHRASES as NON_CONTENT_TITLES,
                         title_is_non_content as _title_is_non_content, print_book_info)
 from epub_to_tts import (
-    clean_text_for_tts, is_content_chapter, reflow_broken_paragraphs,
-    is_chapter_marker_line as _is_chapter_marker_line, write_chapter_files,
+    clean_text_for_tts, is_content_chapter, is_too_short as _is_too_short, reflow_broken_paragraphs,
+    is_chapter_marker_line as _is_chapter_marker_line, write_chapter_files, CONTENT_MIN_WORDS,
 )
 
 
@@ -1254,13 +1254,7 @@ def _looks_like_toc_text(text: str) -> bool:
     almeno due rimandi di pagina e non piu' di `_TOC_MAX_WORDS_PER_REF` parole
     per rimando (le voci possono avere una riga di descrizione)."""
     refs = len(_TOC_PAGE_REF_RE.findall(text or ""))
-    return refs >= 2 and len(text.split()) <= refs * _TOC_MAX_WORDS_PER_REF
-
-
-def _is_too_short(text: str) -> bool:
-    """Stesse soglie di lunghezza di `is_content_chapter`."""
-    clean = (text or "").strip()
-    return len(clean) < 100 or len(clean.split()) < 30
+    return refs >= 2 and count_words(text) <= refs * _TOC_MAX_WORDS_PER_REF
 
 
 def _join_sections(*parts: str) -> str:
@@ -1470,7 +1464,7 @@ def parse_pdf(pdf_path: str) -> BookInfo:
         print("[pdf] Recovery: tutti i capitoli filtrati, forza inclusione testo completo")
         cleaned = _clean_pdf_text(full_text)
         cleaned = clean_text_for_tts(cleaned, lang=info.language)
-        if cleaned.strip() and len(cleaned.split()) >= 30:
+        if count_words(cleaned) >= CONTENT_MIN_WORDS:
             info.chapters.append(Chapter(
                 index=1,
                 title=info.title,

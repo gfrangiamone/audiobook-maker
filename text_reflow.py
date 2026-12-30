@@ -372,8 +372,7 @@ def expand_book_abbreviations(info):
         expanded = expand_abbreviations(ch.text, info.language)
         if expanded != ch.text:
             ch.text = expanded
-            ch.word_count = len(expanded.split())
-            ch.char_count = len(expanded)
+            ch.__post_init__()          # riconta parole e caratteri
     info.recompute_totals()
 
 

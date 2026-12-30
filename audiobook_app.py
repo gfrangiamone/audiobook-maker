@@ -3978,7 +3978,7 @@ def api_analyze():
                 "file_type": "abm" if is_abm else ("txt" if is_txt else ("pdf" if is_pdf else "epub")),
                 "has_cover": bool(existing_job.get("cover_thumb")),
                 "total_chapters": len(info.chapters), "total_words": info.total_words,
-                "total_chars": info.total_chars,
+                "total_chars": info.total_chars, "text_unit": info.text_unit,
                 "estimated_minutes": round(_total_secs_re / 60.0, 1),
                 "chapters": chapters,
                 "preview_text": existing_job.get("preview_text", ""),
@@ -4152,7 +4152,7 @@ def api_analyze():
         "file_type": "abm" if is_abm else ("txt" if is_txt else ("pdf" if is_pdf else "epub")),
         "has_cover": has_cover,
         "total_chapters": len(info.chapters), "total_words": info.total_words,
-        "total_chars": info.total_chars,
+        "total_chars": info.total_chars, "text_unit": info.text_unit,
         "estimated_minutes": _total_minutes_new,
         "chapters": chapters,
         "preview_text": preview_text,
@@ -8611,8 +8611,6 @@ def api_translate_adopt(job_id):
             index=i,
             title=ch.get("title", f"Chapter {i}"),
             text=text,
-            word_count=len(text.split()),
-            char_count=len(text),
         ))
     info.chapters = new_chapters
     info.language = job.get("translated_lang", info.language)

@@ -106,6 +106,7 @@
  "auto_batch_change_email": "想换一个邮箱地址？点此修改",
  "pay_email_notice": "完成后我们会将有声书发送至付款时使用的电子邮箱；启动后你即可关闭页面。",
  "sum_w": "字数",
+ "sum_chars": "字",
  "btn_gen": "生成有声书",
  "s4_title": "AI文本优化和音频生成",
  "st_blk": "块",

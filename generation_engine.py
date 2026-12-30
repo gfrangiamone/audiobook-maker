@@ -25,7 +25,7 @@ import os
 import queue
 from i18n import job_lang as _job_lang, load as _i18n_load, norm_lang as _norm_lang, pick as _i18n_pick
 from jsonl_audit import MonthlyJsonl as _MonthlyJsonl
-from book_model import BookInfo, Chapter
+from book_model import BookInfo, Chapter, count_words
 import jsonl_audit as _jsonl_audit
 import llm_client
 import retry_util as _retry
@@ -3017,7 +3017,7 @@ def run_optimization(job_id, selected_chapters=None):
                     opt_work_dir, ch.index, src_text, lang, prompt, optimized_text)
             # Update chapter text with optimized version
             ch.text = optimized_text
-            ch.word_count = len(optimized_text.split())
+            ch.word_count = count_words(optimized_text)
             ch.char_count = len(optimized_text)
             job["opt_processed_chars"] += ch_input_chars
             job["opt_streamed_chars"] = 0

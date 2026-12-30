@@ -397,7 +397,9 @@ function fillPreview(d){
   const chCount=document.getElementById('bookChCount');
   if(chCount)chCount.textContent=d.total_chapters+' '+(d.total_chapters===1?t('sum_c'):t('sum_cs'));
   const totalChars=document.getElementById('bookTotalChars');
-  if(totalChars)totalChars.textContent=(d.total_words||0).toLocaleString()+' '+t('sum_w');
+  // Giapponese e cinese si misurano in caratteri, non in parole
+  const inChars=d.text_unit==='chars';
+  if(totalChars)totalChars.textContent=((inChars?d.total_chars:d.total_words)||0).toLocaleString()+' '+t(inChars?'sum_chars':'sum_w');
   const bookLangEl=document.getElementById('bookLang');
   if(bookLangEl&&d.language)bookLangEl.textContent=d.language.toUpperCase();
   else if(bookLangEl)bookLangEl.textContent='';

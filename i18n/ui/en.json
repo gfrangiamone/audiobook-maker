@@ -106,6 +106,7 @@
  "auto_batch_change_email": "Prefer another address? Change it here",
  "pay_email_notice": "We'll email your audiobook to the payment address once it's ready — you can close the page after it starts.",
  "sum_w": "Words",
+ "sum_chars": "Characters",
  "btn_gen": "Generate audiobook",
  "s4_title": "AI text optimization and audio generation",
  "st_blk": "Block",

@@ -106,6 +106,7 @@
  "auto_batch_change_email": "Lieber eine andere Adresse? Hier ändern",
  "pay_email_notice": "Wir senden dein Hörbuch nach Fertigstellung an die Zahlungs-E-Mail-Adresse – du kannst die Seite nach dem Start schließen.",
  "sum_w": "Wörter",
+ "sum_chars": "Zeichen",
  "btn_gen": "Hörbuch generieren",
  "s4_title": "KI-Textoptimierung und Audio-Generierung",
  "st_blk": "Block",

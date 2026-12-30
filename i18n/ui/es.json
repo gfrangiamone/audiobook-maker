@@ -106,6 +106,7 @@
  "auto_batch_change_email": "¿Prefieres otra dirección? Cámbiala aquí",
  "pay_email_notice": "Te enviaremos el audiolibro al correo del pago cuando esté listo: puedes cerrar la página tras iniciarlo.",
  "sum_w": "Palabras",
+ "sum_chars": "Caracteres",
  "btn_gen": "Generar audiolibro",
  "s4_title": "Optimización IA del texto y generación de audio",
  "st_blk": "Bloque",

@@ -106,6 +106,7 @@
  "auto_batch_change_email": "Tu préfères une autre adresse ? Modifie-la ici",
  "pay_email_notice": "Nous enverrons ton livre audio à l'adresse e-mail du paiement une fois prêt : tu peux fermer la page après le démarrage.",
  "sum_w": "Mots",
+ "sum_chars": "Caractères",
  "btn_gen": "Générer le livre audio",
  "s4_title": "Optimisation IA du texte et génération audio",
  "st_blk": "Bloc",

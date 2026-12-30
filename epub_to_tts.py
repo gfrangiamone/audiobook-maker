@@ -26,7 +26,7 @@ from typing import NamedTuple, Optional
 
 import text_reflow
 from text_reflow import PART_TITLE_SEP, _title_already_in_text, dehyphenate_breaks, reflow_book, strip_soft_hyphens
-from book_model import (BookInfo, Chapter, WORDS_PER_MINUTE, NON_CONTENT_FILENAMES_EXACT,
+from book_model import (BookInfo, Chapter, WORDS_PER_MINUTE, count_words, NON_CONTENT_FILENAMES_EXACT,
                         NON_CONTENT_FILENAMES_SUBSTR, NON_CONTENT_TITLE_PHRASES, NON_CONTENT_TITLE_EXACT,
                         COLOPHON_TITLE_PHRASES, title_is_non_content as _title_is_non_content,
                         is_backnote_toc_title as _is_backnote_toc_title, clean_toc_title,
@@ -1084,7 +1084,10 @@ def clean_text_for_tts(text: str, expand_abbr: bool = True, lang: str = "") -> s
     result_lines = []
     for i, line in enumerate(lines):
         stripped = line.strip()
-        if stripped and len(stripped) < 3 and not stripped[-1] in ".!?:":
+        # In giapponese, cinese e coreano due caratteri sono una parola o una
+        # frase: «序章», «雨。» e «え？» sparivano dal libro (30/12/2026).
+        noise_chars = 1 if _DENSE_SCRIPT_RE.search(stripped) else 2
+        if stripped and len(stripped) <= noise_chars and stripped[-1] not in ".!?:":
             # Riga cortissima senza punteggiatura — probabilmente rumore
             continue
         result_lines.append(line)
@@ -1092,7 +1095,7 @@ def clean_text_for_tts(text: str, expand_abbr: bool = True, lang: str = "") -> s
 
     # 9. Assicura che il testo finisca con un punto
     text = text.strip()
-    if text and text[-1] not in ".!?…":
+    if text and text[-1] not in ".!?…。！？":
         text += "."
 
     return text
@@ -1298,7 +1301,8 @@ def is_chapter_marker_line(text: str) -> bool:
     # Riga che finisce con virgola o punto e virgola: frase di corpo andata a
     # capo dopo un rimando ("…companion discussion to / Chapter 18. Just as
     # good people stay for good reasons,"), non un titolo.
-    if text.endswith((",", ";")):
+    # In giapponese e cinese anche col punto ("第二章で述べたように、彼は去った。").
+    if text.endswith((",", ";", "、", "，", "；", "。")):
         return False
     m = CHAPTER_DIVIDER_RE.match(text)
     if not m:
@@ -1313,7 +1317,7 @@ def is_chapter_marker_line(text: str) -> bool:
 # sottotitolo ("XLIII", "12.", "IV. Gli altarini"): l'indice di molti EPUB
 # (Wikisource, Gutenberg) non porta la parola "capitolo".
 _BARE_CHAPTER_NUMBER_RE = re.compile(
-    r"^\s*(?:[IVXLCDM]{1,8}|\d{1,3})\s*(?:[.:)\-–—]\s*\S.*|[.:)]?)\s*$")
+    r"^\s*(?:[IVXLCDM]{1,8}|\d{1,3}|[一二三四五六七八九十百〇]{1,5})\s*(?:[.:)\-–—]\s*\S.*|[.:)]?)\s*$")
 
 
 def is_short_numbered_chapter(text: str, title: str, after_content: bool) -> bool:
@@ -1343,6 +1347,39 @@ def is_short_numbered_chapter(text: str, title: str, after_content: bool) -> boo
     return bool(body)
 
 
+# Lunghezza minima di un capitolo; sotto e' probabile un frontespizio, un colophon.
+CONTENT_MIN_CHARS = 100
+CONTENT_MIN_WORDS = 30
+
+
+def is_too_short(text: str) -> bool:
+    """Testo sotto le soglie di lunghezza di un capitolo (`is_content_chapter`)."""
+    clean = (text or "").strip()
+    return len(clean) < CONTENT_MIN_CHARS or count_words(clean) < CONTENT_MIN_WORDS
+
+
+# In giapponese, cinese e coreano 15 caratteri sono una frase intera
+# («彼は頷いた。», "그는 고개를 끄덕였다."): un capitolo di battute sembrava un
+# indice. Vi e' "corta" la riga di pochi caratteri che non chiude una frase, o
+# quella che comincia col numero di un capitolo ("第一章　旅立ち", "3. 海へ", "제2장").
+_DENSE_SCRIPT_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]")
+_DENSE_SHORT_LINE_CHARS = 6
+_DENSE_ENTRY_MAX_CHARS = 40
+_DENSE_ENTRY_RE = re.compile(
+    r"^(?:[第제]\s*[\d一二三四五六七八九十百〇]+\s*[章部回節节話话編巻卷篇集장부화편권절]"
+    r"|(?:\d{1,3}|[一二三四五六七八九十百〇]{1,5})(?:\s*[.．、:：)）]|\s))")
+_SENTENCE_CLOSE_RE = re.compile(r"[。．.！!？?…」』）)\"'”’―—]$")
+
+
+def _is_short_line(line: str) -> bool:
+    """Riga cortissima, tipica di un indice o di un elenco."""
+    if not _DENSE_SCRIPT_RE.search(line):
+        return len(line) < 15
+    if _DENSE_ENTRY_RE.match(line):
+        return len(line) < _DENSE_ENTRY_MAX_CHARS
+    return len(line) < _DENSE_SHORT_LINE_CHARS and not _SENTENCE_CLOSE_RE.search(line)
+
+
 def is_content_chapter(text: str, title: str = "", lenient: bool = False) -> bool:
     """
     Determina se un blocco di testo è un capitolo con contenuto narrativo reale.
@@ -1356,11 +1393,7 @@ def is_content_chapter(text: str, title: str = "", lenient: bool = False) -> boo
     clean = text.strip()
 
     # Troppo corto — probabilmente frontespizio, colophon, ecc.
-    if len(clean) < 100:
-        return False
-
-    word_count = len(clean.split())
-    if word_count < 30:
+    if is_too_short(clean):
         return False
 
     # Filtra pagine tipicamente non-contenuto (multilingua). Match per parola
@@ -1378,7 +1411,7 @@ def is_content_chapter(text: str, title: str = "", lenient: bool = False) -> boo
         n_lines = len(non_empty)
 
         # 1. Troppo righe cortissime → probabile indice/elenco
-        short_lines = sum(1 for l in non_empty if len(l) < 15)
+        short_lines = sum(1 for l in non_empty if _is_short_line(l))
         short_threshold = 0.85 if lenient else 0.7
         if n_lines > 10 and short_lines / n_lines > short_threshold:
             return False
@@ -1426,6 +1459,11 @@ def is_content_chapter(text: str, title: str = "", lenient: bool = False) -> boo
             # porta quasi sempre il titolo originale dell'opera.
             "copyright", "titolo originale", "original title",
             "titre original", "título original",
+            # Giapponese, cinese, coreano (30/12/2026)
+            "発行所", "発行者", "印刷所", "初版発行", "無断転載", "無断複製", "落丁", "著作権法",
+            "出版发行", "责任编辑", "版权所有", "版次", "印刷厂", "图书在版编目",
+            "出版發行", "責任編輯", "版權所有", "印刷廠",
+            "펴낸이", "펴낸곳", "발행인", "발행처", "출판등록", "무단 전재", "1쇄",
         ]
         colophon_min = 3 if lenient else 2
         if sum(1 for s in colophon_signals if s in first_500) >= colophon_min:
@@ -1459,6 +1497,11 @@ def _chapters_to_lines(chapters: list) -> list:
 def _is_index_entry_line(line: str) -> bool:
     """Riga candidata a voce di indice: breve, isolata, senza aspetto di prosa."""
     s = line.strip()
+    if _DENSE_SCRIPT_RE.search(s):
+        # Un paragrafo giapponese di 60 caratteri e' una riga sola "breve": senza
+        # guardare come finisce, dopo "目次" si toglieva dal libro anche la prosa.
+        return len(s) < _DENSE_ENTRY_MAX_CHARS and bool(
+            _DENSE_ENTRY_RE.match(s) or not _SENTENCE_CLOSE_RE.search(s))
     return 0 < len(s) < 80 and len(s.split()) <= 12
 
 
@@ -1489,7 +1532,7 @@ def _find_inline_index_block(lines: list) -> tuple | None:
         if not _title_is_non_content(s, _INLINE_INDEX_HEADERS):
             continue
         entries = []
-        seen = set()
+        seen, labels = set(), set()
         j = i + 1
         while j < len(lines):
             t = lines[j].strip()
@@ -1500,10 +1543,15 @@ def _find_inline_index_block(lines: list) -> tuple | None:
             # ripete identica (è il titolo con cui inizia il corpo del libro).
             # Confronto esatto: un indice può contenere legittimamente
             # "IL SOPRAVVISSUTO." (parte) e "Il sopravvissuto." (sezione).
-            if not _is_index_entry_line(t) or t in seen:
+            # In giapponese, cinese e coreano anche il solo "第一章" quando
+            # l'indice ha gia' dato "第一章　旅立ち".
+            if not _is_index_entry_line(t) or t in seen or t in labels:
                 break
             entries.append(t)
             seen.add(t)
+            label = _DENSE_ENTRY_RE.match(t)
+            if label:
+                labels.add(label.group(0).strip())
             j += 1
         if len(entries) >= 3:
             return (i, j, entries)
@@ -1581,7 +1629,7 @@ def _resegment_chapters_by_inline_index(chapters: list) -> list:
             continue
         if title and not _is_title_content(title):
             continue
-        if title is None and len(body.split()) < 30:
+        if title is None and count_words(body) < CONTENT_MIN_WORDS:
             continue
         result.append(Chapter(
             index=len(result) + 1,
@@ -2768,8 +2816,7 @@ def _split_html_by_anchors(html_content: str, entries: list[tuple[str, str]]):
 def _append_chapter_text(chapter, text: str) -> None:
     """Accoda `text` al capitolo, come continuazione dello stesso capitolo."""
     chapter.text = (chapter.text.rstrip() + "\n\n" + text).strip()
-    chapter.word_count = len(chapter.text.split())
-    chapter.char_count = len(chapter.text)
+    chapter.__post_init__()
 
 
 def _prepend_chapter_text(chapter, text: str) -> None:
