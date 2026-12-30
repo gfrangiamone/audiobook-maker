@@ -741,7 +741,8 @@ I quattro numeri del digest — necessari, riusciti, falliti, non tentati — si
 | `NON_CONTENT_TITLES` | Set di 90+ titoli di sezioni non-contenuto da escludere (multilingua, quarta di copertina inclusa) | `pdf_to_tts.py` | 167 |
 | `FOOTNOTE_SUPERSCRIPT_RE` | Regex compilata per footnote nel testo | `pdf_to_tts.py` | 180 |
 | `PAGE_NUMBER_RE` | Regex compilata: `r"^\s*[-—–]?\s*\d{1,4}\s*[-—–]?\s*$"` | `pdf_to_tts.py` | 185 |
-| `MIN_REPEAT_FOR_HEADER` | `3` (minimo ripetizioni per header/footer statistico) | `pdf_to_tts.py` | 188 |
+| `MIN_REPEAT_FOR_HEADER` | `3` (minimo ripetizioni per header/footer statistico; vale anche dopo le pagine campionate, su pagine vicine: `_late_running_heads`, v3.250.1) | `pdf_to_tts.py` | 116 |
+| `_RUNNING_SAMPLE_PAGES` | `40`: pagine iniziali lette per trovare testatine e piè di pagina ripetuti; le testatine dei capitoli dopo, o di capitoli corti, le trova `_late_running_heads` nella fascia di margine (v3.250.1) | `pdf_to_tts.py` | 126 |
 | `_RUNNING_HEAD_GAP` | `2`: una riga col testo di una testatina, grande almeno come il corpo (marcatore di capitolo) o il 10% in piu' (altre righe), e' testatina solo se torna nella stessa zona della pagina entro 2 pagine; altrimenti e' il titolo del capitolo e resta (v3.249.3) | `pdf_to_tts.py` | 916 |
 | `MIN_TITLE_STRATEGY_COVERAGE` | `0.95` (copertura minima: una strategia di riconoscimento titoli che scarta >5% del testo estratto viene ignorata, si passa alla successiva) | `pdf_to_tts.py` | 200 |
 | `_PROSE_TITLE_MIN_CHARS` / `_PROSE_TITLE_MIN_BREAKS` / `_PROSE_OUTLINE_SHARE` | `150` / `2` / `0.5` (se piu' di meta' dei segnalibri supera 150 caratteri e ha almeno 2 frasi chiuse seguite da altro testo, l'outline e' fatto di paragrafi e si ignora) | `pdf_to_tts.py` | 397 |

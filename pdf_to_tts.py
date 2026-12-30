@@ -935,18 +935,68 @@ def _head_key(line: str) -> str:
     return line if _line_is_chapter_marker(line) else _running_key(line)
 
 
-def _drop_running_heads(suspects: dict, raw_lines: list, line_pages: list, line_breaks: list) -> None:
-    """Toglie dalle righe, sul posto, le testatine fra i `suspects`: indice della
-    riga -> nella fascia di margine o no. E' una testatina la riga che torna,
-    nella stessa zona, entro `_RUNNING_HEAD_GAP` pagine; il titolo del capitolo
-    sta fuori dalla fascia, o vi sta da solo (margini stretti), e resta."""
+def _page_runs(pages) -> list:
+    """Serie di pagine distanti fra loro al piu' `_RUNNING_HEAD_GAP`."""
+    runs = []
+    for page in sorted(set(pages)):
+        if runs and page - runs[-1][-1] <= _RUNNING_HEAD_GAP:
+            runs[-1].append(page)
+        else:
+            runs.append([page])
+    return runs
+
+
+def _late_running_heads(margin_rows: list, raw_lines: list, line_pages: list, body_font_size: float) -> set:
+    """Testatine sfuggite al campione delle prime `_RUNNING_SAMPLE_PAGES` pagine,
+    fra le righe `margin_rows` della fascia di margine: quelle dei capitoli che
+    vengono dopo, o troppo corti per ripeterle `MIN_REPEAT_FOR_HEADER` volte.
+    E' una testatina la riga che torna, dello stesso corpo, su tante pagine
+    vicine, oppure che ripete piu' in piccolo il titolo appena aperto."""
+    title_size = body_font_size * 1.10
+    plain = [" ".join(text.split()).casefold() for _, _, text in raw_lines]
+    same_text = defaultdict(set)
+    for i, text in enumerate(plain):
+        same_text[text].add(i)
+    rows = defaultdict(list)
+    for i in margin_rows:
+        size, _, text = raw_lines[i]
+        text = _without_page_number(text)
+        # Un titolo tiene il suo numero ("Giorno 52"), una testatina no ("52 | Neve").
+        if size < title_size and not _line_is_chapter_marker(text):
+            text = re.sub(r"^\d{1,4}\W+|\W+\d{1,4}$", "", text)
+        if text and len(text) <= 150:
+            rows[text.casefold(), round(size)].append(i)
+
+    heads = set()
+    for (text, size), idx in rows.items():
+        pages = {line_pages[i] for i in idx}
+        # Anche col numero in coda, se fa parte del titolo ("Estate 1943").
+        elsewhere = same_text[text].union(*(same_text[t] for t in {plain[i] for i in idx})).difference(idx)
+        # Un marcatore che sta solo qui e' il titolo stesso, in una pagina coi
+        # margini stretti: le sue ripetizioni le salta `_repeats_open_title`.
+        if (max(map(len, _page_runs(pages))) >= MIN_REPEAT_FOR_HEADER
+                and (elsewhere or not _line_is_chapter_marker(text))):
+            heads.update(idx)
+            continue
+        opened = {line_pages[i] for i in elsewhere if raw_lines[i][0] >= title_size and round(raw_lines[i][0]) > size}
+        for run in _page_runs(pages | opened):
+            after_title = run[next((k for k, page in enumerate(run) if page in opened), len(run)):]
+            heads.update(i for i in idx if line_pages[i] in after_title)
+    return heads
+
+
+def _drop_running_heads(suspects: dict, heads: set, raw_lines: list, line_pages: list, line_breaks: list) -> None:
+    """Toglie dalle righe, sul posto, le testatine: tutte le `heads` e, fra i
+    `suspects` (indice della riga -> nella fascia di margine o no), quelle che
+    tornano nella stessa zona entro `_RUNNING_HEAD_GAP` pagine; il titolo del
+    capitolo sta fuori dalla fascia, o vi sta da solo (margini stretti), e resta."""
     seen = defaultdict(set)
     keys = {i: (in_margin, _head_key(raw_lines[i][2])) for i, in_margin in suspects.items()}
     for i, key in keys.items():
         seen[key].add(line_pages[i])
-    for i, key in sorted(keys.items(), reverse=True):
-        if not any(0 < abs(page - line_pages[i]) <= _RUNNING_HEAD_GAP for page in seen[key]):
-            continue
+    recurring = {i for i, key in keys.items()
+                 if any(0 < abs(page - line_pages[i]) <= _RUNNING_HEAD_GAP for page in seen[key])}
+    for i in sorted(recurring | heads, reverse=True):
         # Il confine che la testatina portava passa alla riga che la segue.
         if i + 1 < len(line_breaks) and line_breaks[i + 1] is None:
             line_breaks[i + 1] = line_breaks[i]
@@ -1046,6 +1096,7 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
     pending_brk = None
     # Righe uguali a una testatina che possono essere il titolo del capitolo.
     suspects = {}
+    margin_rows = []  # altre righe nella fascia di margine
 
     for page_num in range(len(doc)):
         text_blocks = _text_blocks(doc[page_num])
@@ -1083,6 +1134,8 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
                         bold_spans += 1
 
                 line_text = "".join(line_parts).strip()
+                in_margin = (line["bbox"][1] < page_height * HEADER_MARGIN_RATIO
+                             or line["bbox"][3] > page_height * (1 - FOOTER_MARGIN_RATIO))
                 # Testatine e piè di pagina: né titolo né testo. Il titolo che
                 # ha lo stesso testo si riconosce a libro letto: puo' esserlo un
                 # marcatore, o una riga piu' grande del corpo.
@@ -1090,9 +1143,9 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
                     title_size = body_font_size * (0.98 if _line_is_chapter_marker(line_text) else 1.10)
                     if not line_text or max_size < title_size:
                         continue
-                    suspects[len(raw_lines)] = (
-                        line["bbox"][1] < page_height * HEADER_MARGIN_RATIO
-                        or line["bbox"][3] > page_height * (1 - FOOTER_MARGIN_RATIO))
+                    suspects[len(raw_lines)] = in_margin
+                elif in_margin and line_text:
+                    margin_rows.append(len(raw_lines))
                 if not line_text:
                     pending_brk = "hard"  # riga vuota: separatore di paragrafo
                     continue
@@ -1105,7 +1158,8 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
                 line_breaks.append(pending_brk)
                 pending_brk = None
 
-    _drop_running_heads(suspects, raw_lines, line_pages, line_breaks)
+    late = _late_running_heads(margin_rows, raw_lines, line_pages, body_font_size)
+    _drop_running_heads(suspects, late, raw_lines, line_pages, line_breaks)
     if not raw_lines:
         return []
 
