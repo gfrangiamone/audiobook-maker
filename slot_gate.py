@@ -4,7 +4,9 @@ Un permesso per chiamata, valido su tutti i job e client del processo. Il
 tetto e' una funzione riletta a ogni acquire, cosi' una variabile d'ambiente
 cambiata a runtime vale subito; un tetto <= 0 vuol dire nessun limite.
 Usato da `speechify_tts` (limite dell'abbonamento) ed `edge_engine`
-(`ABM_EDGE_MAX_INFLIGHT`). Modulo foglia: solo stdlib.
+(`ABM_EDGE_MAX_INFLIGHT`). `SlotGate` non garantisce l'ordine: dove conta
+(`fish_tts`) lo si prende dentro il turno di una `ArrivalLine`. Modulo foglia:
+solo stdlib.
 """
 import contextlib
 import threading
@@ -89,3 +91,47 @@ class SlotGate:
             yield
         finally:
             self.release()
+
+
+class ArrivalLine:
+    """Fila in ordine di arrivo: un turno alla volta, al numero piu' basso fra
+    chi aspetta. Il numero si prende una volta e vale per piu' turni: chi
+    torna in fila (un nuovo tentativo) passa davanti a chi e' arrivato dopo."""
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._last = 0
+        self._waiting = set()
+        self._busy = False
+
+    def ticket(self):
+        """Il prossimo numero."""
+        with self._cond:
+            self._last += 1
+            return self._last
+
+    def waiting(self):
+        """Quanti sono in fila, compreso chi ha il turno."""
+        with self._cond:
+            return len(self._waiting)
+
+    @contextlib.contextmanager
+    def turn(self, ticket):
+        """Aspetta il turno di `ticket` e lo tiene per la durata del blocco."""
+        with self._cond:
+            self._waiting.add(ticket)
+            try:
+                while self._busy or min(self._waiting) != ticket:
+                    self._cond.wait()
+            except BaseException:
+                self._waiting.discard(ticket)
+                self._cond.notify_all()
+                raise
+            self._busy = True
+        try:
+            yield
+        finally:
+            with self._cond:
+                self._busy = False
+                self._waiting.discard(ticket)
+                self._cond.notify_all()

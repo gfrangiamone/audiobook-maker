@@ -79,6 +79,7 @@ produzione il modello resta spento (`ABM_S3PRO_ENABLE`, default spento in
 `voice_utils._MODEL_DEFAULT_OFF`).
 """
 import base64
+import contextlib
 import datetime
 import os
 import subprocess
@@ -96,7 +97,7 @@ import ratelimit
 import retry_util as _retry
 import voxcpm_catalog
 from monthly_ledger import JsonDoc
-from slot_gate import SlotGate
+from slot_gate import ArrivalLine, SlotGate
 from text_reflow import spoken_title_prefix
 from voice_utils import (FISH_VOICE_PREFIX, is_cloned_voice, is_fish_voice,
                          premium_model_enabled, rate_speed_factor)
@@ -135,6 +136,9 @@ _DRAMA3_TOKEN_CAP_S = 72.0
 # Guasti di fila del modello gratuito (5xx, timeout, audio vuoto) prima di
 # metterlo in pausa: uno isolato costa solo il suo chunk su quello a credito.
 _FREE_FAILS_TO_PAUSE = 3
+# Attesa oltre la quale la fila dei chunk si segnala nei log, e distanza
+# minima fra due segnalazioni dello stesso tipo.
+_LONG_WAIT_S = 300
 # Quota del tempo dell'anteprima tenuta da parte per il modello a credito: senza,
 # un gratuito che non risponde la consumerebbe tutta.
 _PREVIEW_PAID_SHARE = 3
@@ -179,6 +183,12 @@ _REF_CACHE_MAX = 16
 _TRANSCRIPT_MAX_CHARS = 10000
 
 _gate = SlotGate(lambda: max_concurrency())
+# Chi aspetta un posto, in ordine di arrivo: solo il primo della fila cerca il
+# canale. Senza, un chunk nuovo prendeva il posto appena libero prima di chi
+# lo ricontrollava ogni mezzo secondo, che restava fermo per ore (30/12/2026).
+_line = ArrivalLine()
+_wait_log_lock = threading.Lock()
+_wait_logged = {}
 # Posti per canale, dentro quelli del processo: OpenRouter non ha un tetto
 # suo (lo regola il limite al minuto), l'API diretta si' (per account).
 _channel_gates = {"openrouter": SlotGate(lambda: 0),
@@ -574,7 +584,8 @@ def preview_cap_limits():
 
 
 def free_slots():
-    return _gate.free()
+    """Posti liberi per un libro che parte: 0 anche se c'e' gia' chi aspetta."""
+    return 0 if _line.waiting() else _gate.free()
 
 
 def slot(timeout=None):
@@ -876,6 +887,8 @@ def _reset_for_test():
     _drama3_gate.reset()
     for gate in _channel_gates.values():
         gate.reset()
+    with _wait_log_lock:
+        _wait_logged.clear()
     with _rpm_lock:
         _rpm_hits.clear()
     with _ref_lock:
@@ -991,11 +1004,42 @@ def _rpm_try(clock=time.time):
     return ok
 
 
-def _take_channel(sleep=time.sleep, clock=time.time):
+def _wait_log_due(kind):
+    """True se una segnalazione di tipo `kind` non e' uscita da poco."""
+    with _wait_log_lock:
+        return ratelimit.throttle_ok(_wait_logged, kind, _LONG_WAIT_S)
+
+
+def _note_queue(waited_s):
+    """Segnala nei log una fila lunga: `waited_s` e' l'attesa del primo."""
+    if waited_s < _LONG_WAIT_S or not _wait_log_due("fila"):
+        return
+    busy = ", ".join(f"{ch} {_gate_for(ch).active()}/{_gate_for(ch).limit() or 'senza tetto'}"
+                     for ch in _configured_channels())
+    print(f"[fish] fila lunga: {_line.waiting()} chunk in attesa, il primo da {int(waited_s)} s; "
+          f"chiamate in volo: {busy}")
+
+
+@contextlib.contextmanager
+def _seat(ticket, sleep, clock):
+    """Il canale di una chiamata di un libro, col posto nel processo e sul
+    canale tenuti per la durata del blocco. Si assegnano in ordine di arrivo."""
+    since = clock()
+    with contextlib.ExitStack() as held:
+        with _line.turn(ticket):
+            _note_queue(clock() - since)
+            held.enter_context(slot())
+            ch = _take_channel(sleep, on_wait=lambda: _note_queue(clock() - since))
+            held.callback(_gate_for(ch).release)
+        yield ch
+
+
+def _take_channel(sleep=time.sleep, clock=time.time, on_wait=None):
     """Sceglie il canale di una chiamata e ne prende il posto (da rilasciare
     in `_channel_gates`): il meno carico fra quelli vivi (a parita' l'ordine
     di `backends()`), OpenRouter solo se il limite al minuto lo consente.
-    Aspetta se sono tutti pieni."""
+    Aspetta se sono tutti pieni, chiamando `on_wait` a ogni giro. I libri ci
+    arrivano uno alla volta da `_seat`."""
     while True:
         alive = _alive_channels()
         if not alive:
@@ -1008,6 +1052,8 @@ def _take_channel(sleep=time.sleep, clock=time.time):
                 gate.release()
                 continue
             return ch
+        if on_wait is not None:
+            on_wait()
         sleep(0.5)
 
 
@@ -1334,6 +1380,8 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     sleep = sleep or time.sleep
     clock = clock or time.monotonic
     seen = {"errors": 0, "limited_since": None, "skip_free": False}
+    # Un numero per chunk, non per tentativo: chi riprova non riparte dal fondo.
+    ticket = _line.ticket()
     usage = {}
     started = clock()
 
@@ -1374,7 +1422,10 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         elapsed = clock() - seen["limited_since"]
         if elapsed > limited_wait_s():
             return FishUnavailable(f"Fish rate limited for {int(elapsed)} s: {e}")
-        return _FishLimited(str(e), e.retry_after_sec or 20)
+        wait_s = e.retry_after_sec or 20
+        if _wait_log_due("limite"):
+            print(f"[fish] limite di chiamate, chunk fermo da {int(elapsed)} s, riprovo fra {wait_s} s: {e}")
+        return _FishLimited(str(e), wait_s)
 
     def _call(where):
         if drama:
@@ -1398,14 +1449,11 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
                 left -= left // _PREVIEW_PAID_SHARE
             return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
                                      max(1, min(_timeout_s(prepared), left)), model)
-        with slot():
-            where["ch"] = ch = _take_channel(sleep)
-            try:
-                where["model"] = model = _pick_model(ch)
-                return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
-                                         _timeout_s(prepared), model)
-            finally:
-                _gate_for(ch).release()
+        with _seat(ticket, sleep, clock) as ch:
+            where["ch"] = ch
+            where["model"] = model = _pick_model(ch)
+            return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
+                                     _timeout_s(prepared), model)
 
     def _switch_or(e, exc, until, reason, ch, model):
         """Il canale `ch` e' fuori fino a `until`: un altro vivo rifa' il
