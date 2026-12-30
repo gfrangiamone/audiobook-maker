@@ -7,6 +7,8 @@ import pytest
 
 import audiobook_app
 import content_store as cs
+import i18n
+import text_reflow
 from templates import seo_i18n
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,8 +57,8 @@ def test_numero_dei_siti_nel_titolo_della_guida_ebook():
         assert re.search(rf"\b{n}\b", cs.content_json("guides", "meta.json")["free-ebooks"][lang]["title"]), lang
 
 
-GRATIS = r"gratuit|gratis|\bfree\b|kostenlos|免费|मुफ़्त"
-TRADUZIONE = r"tradu|translat|übersetz|翻译|अनुवाद"
+GRATIS = r"gratuit|gratis|\bfree\b|kostenlos|免费|मुफ़्त|無料|무료"
+TRADUZIONE = r"tradu|translat|übersetz|翻译|अनुवाद|翻訳|번역"
 
 
 def test_traduzione_mai_detta_gratuita():
@@ -71,13 +73,22 @@ def test_traduzione_mai_detta_gratuita():
             assert not re.search(GRATIS, a.lower()), lang
 
 
-# Dalla v3.216.0 le tonde si leggono e le quadre no: le guide PDF dicevano
-# che il testo "tra parentesi" non si legge.
+# Dal 17/12/2026 si saltano sia le tonde sia le quadre
+# (text_reflow.READ_ROUND_PARENS_DEFAULT): le guide PDF dicevano ancora che le
+# tonde si leggono.
+TONDE = {"it": "parentesi tonde", "en": "round or", "de": "runden oder", "fr": "entre parenthèses ou",
+         "es": "entre paréntesis o", "zh": "圆括号和", "hi": "गोल कोष्ठक", "ja": "丸かっこや", "ko": "소괄호나"}
 QUADRE = {"it": "parentesi quadre", "en": "square brackets", "de": "eckigen Klammern",
-          "fr": "entre crochets", "es": "entre corchetes", "zh": "方括号", "hi": "वर्गाकार कोष्ठक"}
+          "fr": "entre crochets", "es": "entre corchetes", "zh": "方括号", "hi": "वर्गाकार कोष्ठक",
+          "ja": "角かっこ", "ko": "대괄호"}
+
+
+def test_quadre_in_ogni_lingua():
+    assert set(QUADRE) == set(i18n.LANGS)
 
 
 @pytest.mark.parametrize("lang", sorted(QUADRE))
-def test_guida_pdf_parentesi_quadre_non_lette(lang):
+def test_guida_pdf_parentesi_non_lette(lang):
     html = (ROOT / "content" / "guides" / "pdf-to-audiobook" / f"{lang}.html").read_text(encoding="utf-8")
-    assert QUADRE[lang] in html, lang
+    riga = next(r for r in html.splitlines() if QUADRE[lang] in r)
+    assert not text_reflow.READ_ROUND_PARENS_DEFAULT and TONDE[lang] in riga, lang
