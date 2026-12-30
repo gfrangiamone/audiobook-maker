@@ -1,10 +1,11 @@
 """Guida Gemini TTS: registrazione route + build HTML per lingua."""
 import guide_content
+import i18n
 import routes_pages
 
 from test import i18n_ui
 
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
+LANGS = i18n.LANGS
 
 
 def test_guide_id_registered():
@@ -52,7 +53,7 @@ def test_route_and_sitemap():
     # EN = x-default sull'URL bare
     assert client.get("/guide/gemini-tts/").status_code == 200
     # Lingue non-EN servite sul path /<lang>/
-    for lang in ["it", "fr", "es", "de", "zh", "hi"]:
+    for lang in (x for x in LANGS if x != "en"):
         r = client.get(f"/guide/gemini-tts/{lang}/")
         assert r.status_code == 200, (lang, r.status_code)
     # /en/ canonicalizza all'URL bare (301)

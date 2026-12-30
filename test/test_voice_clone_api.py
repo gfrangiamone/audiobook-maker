@@ -6,6 +6,7 @@ import os
 import pytest
 
 import audiobook_app
+import i18n
 import routes_account
 import routes_voice_clone
 import community_store
@@ -605,7 +606,7 @@ def test_le_traduzioni_delle_pagine_vc_coprono_tutte_le_lingue():
     percorso = os.path.join(os.path.dirname(__file__), "..", "i18n", "voice_clone_pages.json")
     with io.open(percorso, encoding="utf-8") as f:
         dati = json.load(f)
-    assert set(dati) == {"it", "en", "fr", "es", "de", "zh", "hi"}
+    assert set(dati) == set(i18n.LANGS)
     atteso = set(dati["en"])
     # il ripiego cablato tiene in piedi le pagine se il file non si carica
     assert atteso >= set(routes_voice_clone._VC_PAGES_FALLBACK)

@@ -7,6 +7,7 @@ from pathlib import Path
 import content_store as cs
 import guide_content
 
+import i18n
 from test import i18n_ui
 
 GID = "how-text-to-speech-works"
@@ -62,7 +63,7 @@ def test_link_da_home_llms_e_guida_tts():
     assert f"/guide/{GID}/__GUIDE_SUFFIX__" in head and 'data-t="guide_how_tts"' in head
     i18n_ui.valori("guide_how_tts")
     assert f"/guide/{GID}/" in (ROOT / "templates" / "pages" / "llms.txt").read_text(encoding="utf-8")
-    for lang in ("en", "it", "fr", "es", "de", "zh"):
+    for lang in i18n.LANGS:
         assert f"/guide/{GID}/" in cs.content_text("guides", "text-to-speech-audiobook", f"{lang}.html"), lang
 
 

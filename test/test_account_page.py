@@ -9,6 +9,7 @@ import pytest
 
 import accounts
 import audiobook_app
+import i18n
 import routes_account
 import routes_mobile
 import routes_voice_clone
@@ -67,7 +68,7 @@ def _token(job_id, dl_type="audio", created_at=None, **extra):
 
 def test_i18n_complete():
     d = json.loads((Path(audiobook_app.SCRIPT_DIR) / "i18n" / "account_pages.json").read_text(encoding="utf-8"))
-    assert set(d) == {"en", "it", "fr", "es", "de", "zh", "hi"}
+    assert set(d) == set(i18n.LANGS)
     for lang, t in d.items():
         assert set(t) == set(d["en"]), lang
         assert "..." not in t, lang

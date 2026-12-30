@@ -12,7 +12,7 @@ import i18n
 
 from test import i18n_ui
 
-LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
+LANGS = i18n.LANGS
 _PH = re.compile(r"\{(\w+)\}")
 
 

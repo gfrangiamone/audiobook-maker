@@ -236,7 +236,7 @@ def test_premium_emails_translated_languages(monkeypatch):
 
 def test_premium_json_complete_and_placeholders():
     data = i18n.load("premium_emails")
-    assert set(data) == {"it", "en", "fr", "es", "de", "zh", "hi"}
+    assert set(data) == set(i18n.LANGS)
     import re
     for lang in data:
         assert set(data[lang]) == set(data["it"]), lang

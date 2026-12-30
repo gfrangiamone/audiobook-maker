@@ -15,10 +15,10 @@ def test_content_tree_is_complete():
                          "text-to-speech-audiobook", "gemini-tts", "podcast",
                          "pdf-to-audiobook", "vouchers", "how-text-to-speech-works"}
     for gid in meta:
-        for lang in ("en", "it", "fr", "es", "de", "zh"):
+        for lang in i18n.LANGS:
             assert cs.content_exists("guides", gid, f"{lang}.html"), (gid, lang)
             assert len(cs.content_text("guides", gid, f"{lang}.html")) > 500, (gid, lang)
-    assert set(cs.content_json("seo", "content.json")) == {"it", "en", "fr", "es", "de", "zh", "hi"}
+    assert set(cs.content_json("seo", "content.json")) == set(i18n.LANGS)
     tables = cs.content_json("seo", "tables.json")
     assert set(tables) == {"voice_table", "table_headers", "howto_steps", "ld_features"}
     for lang in ("it", "en"):

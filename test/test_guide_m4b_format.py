@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 
 import content_store
 import guide_content
+import i18n
 
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
-BODY_LANGS = ["it", "en", "fr", "es", "de", "zh"]
+LANGS = i18n.LANGS
 GID = "m4b-format"
 
 
@@ -22,7 +22,7 @@ def test_meta_fits_serp_limits():
 
 
 def test_bodies_cover_open_and_convert():
-    for lang in BODY_LANGS:
+    for lang in LANGS:
         body = content_store.content_text("guides", GID, f"{lang}.html")
         assert body.count("<h2>") == 6, lang
         assert body.count("<details>") == 6, lang

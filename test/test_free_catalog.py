@@ -771,7 +771,7 @@ def test_home_ha_la_faq_del_catalogo_con_il_link(client):
     # l'elenco delle lingue comprende il francese (26/11/2026).
     french = {"it": "francese", "en": "French", "fr": "le français", "es": "francés",
               "de": "Französisch", "zh": "法语", "hi": "फ़्रेंच"}
-    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
+    for lang in i18n.LANGS:
         href = page_brand.catalog_href(lang)
         page = client.get(f"/{lang}/", follow_redirects=True).get_data(as_text=True)
         m = re.search(r'data-t="faq_catalog_a">(.*?)</div>', page, flags=re.S)
@@ -867,7 +867,7 @@ def test_pagine_del_catalogo_in_tutte_le_lingue_dell_interfaccia(catalog):
     # Ogni lingua del selettore ha tutti i testi: nessun segnaposto rimasto,
     # nessun errore, l'attributo lang della pagina e' quello scelto.
     langs = free_catalog.ui_langs()
-    assert set(langs) == {"it", "en", "fr", "es", "de", "zh", "hi", "pt", "nl"}
+    assert set(langs) == {*i18n.LANGS, "pt", "nl"}
     assert set(langs) - set(i18n.LANGS) <= set(page_brand.EXTRA_HTML_LANGS)
     for ui in langs:
         c = audiobook_app.app.test_client()

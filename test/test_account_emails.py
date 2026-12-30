@@ -10,7 +10,7 @@ import email_service
 import i18n
 from test.test_archive_tolerance import T0, _archived, _login, _upload, env  # noqa: F401
 
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
+LANGS = i18n.LANGS
 ARCHIVE_KEYS = ["archive_over_subject", "archive_over_body", "archive_off_subject",
                 "archive_off_body", "archive_remind_subject", "archive_remind_body",
                 "archive_books_more"]
@@ -45,7 +45,7 @@ def test_i18n_file_complete():
         assert "{code}" in data[lang]["delete_body"] and "{link_url}" in data[lang]["delete_body"]
 
 
-@pytest.mark.parametrize("lang", LANGS + ["xx"])
+@pytest.mark.parametrize("lang", (*LANGS, "xx"))
 def test_send_account_code_login(sent, lang):
     ok = email_service.send_account_code("a@b.it", lang, code="123456",
                                          link_url="https://x.test/auth/T0K", purpose="login",
@@ -121,7 +121,7 @@ def test_archive_keys_in_every_language_without_provider_names():
         assert "{deadline}" in data[lang]["archive_remind_subject"]
 
 
-@pytest.mark.parametrize("lang", LANGS + ["xx"])
+@pytest.mark.parametrize("lang", (*LANGS, "xx"))
 def test_send_archive_mails_in_every_language(sent, lang):
     books = [("Titolo", "10 MB")]
     assert email_service.send_archive_over("a@b.it", lang, **_mail_args(books)) is True

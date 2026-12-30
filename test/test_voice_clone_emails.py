@@ -6,8 +6,9 @@ import string
 import pytest
 
 import email_service as es
+import i18n
 
-LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
+LANGS = i18n.LANGS
 KEYS = ("brand", "paid_subject", "paid_body", "confirm_subject", "confirm_body",
         "device_subject", "device_body", "ready_subject", "ready_body",
         "expiring_subject", "expiring_body", "reminder_subject", "reminder_body_1",

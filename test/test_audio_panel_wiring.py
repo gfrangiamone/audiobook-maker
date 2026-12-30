@@ -10,6 +10,7 @@ import json
 import re
 from pathlib import Path
 
+import i18n
 from test import i18n_ui
 from test.spa_js import spa_js
 
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HTML = (ROOT / "templates/_fragments/html_head.html").read_text(encoding="utf-8")
 APP_JS = spa_js()
 
-LOCALI = ("it", "en", "fr", "es", "de", "zh", "hi")
+LOCALI = i18n.LANGS
 
 
 def _corpo(nome, src=APP_JS):

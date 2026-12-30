@@ -4,12 +4,13 @@ from pathlib import Path
 
 import content_store
 import guide_content
+import i18n
 import payment
 import routes_pages
 
 from test import i18n_ui
 
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
+LANGS = i18n.LANGS
 GID = "vouchers"
 
 

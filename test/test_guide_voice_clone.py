@@ -1,5 +1,6 @@
 """Guida «Audiolibri con la tua voce»: contenuti, JSON-LD, route e link in home."""
 import json
+import i18n
 import routes_pages
 import re
 
@@ -9,7 +10,7 @@ import guide_voice_clone as gvc
 from test import i18n_ui
 
 GID = "voice-cloning-audiobook"
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
+LANGS = i18n.LANGS
 _LD_RE = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.S)
 
 
@@ -83,7 +84,7 @@ def test_link_in_home_i18n_seo_e_llms():
     # I testi SEO vivono in content/seo/content.json (C2), non nel modulo.
     seo = Path("content/seo/content.json").read_text(encoding="utf-8").replace('\\"', '"')
     assert f'href="/guide/{GID}/"' in seo
-    for lang in ["it", "fr", "es", "de", "zh", "hi"]:
+    for lang in (x for x in LANGS if x != "en"):
         assert f'href="/guide/{GID}/{lang}/"' in seo
 
 
@@ -91,7 +92,7 @@ def test_route_sitemap_e_llms_txt():
     import audiobook_app
     client = audiobook_app.app.test_client()
     assert client.get(f"/guide/{GID}/").status_code == 200
-    for lang in ["it", "fr", "es", "de", "zh", "hi"]:
+    for lang in (x for x in LANGS if x != "en"):
         r = client.get(f"/guide/{GID}/{lang}/")
         assert r.status_code == 200, (lang, r.status_code)
         assert gvc.META[lang]["h1"] in r.get_data(as_text=True)

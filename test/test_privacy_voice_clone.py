@@ -3,6 +3,7 @@ numerazione delle sezioni coerente, data aggiornata, riga di riassunto SEO
 in tutte le lingue."""
 import re
 
+import i18n
 import privacy_content
 import seo_content
 
@@ -68,7 +69,7 @@ def test_data_aggiornata():
 
 
 def test_riassunto_seo_in_tutte_le_lingue():
-    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
+    for lang in i18n.LANGS:
         blob = seo_content._CONTENT[lang]["privacy"]
         testo = str(blob).lower()
         assert any(
