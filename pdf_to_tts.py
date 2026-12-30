@@ -36,7 +36,7 @@ import argparse
 import os
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -913,6 +913,46 @@ def _heading_group_title(parts: list) -> str:
     return title
 
 
+_RUNNING_HEAD_GAP = 2             # pagine fra due testatine uguali (pari/dispari)
+
+
+def _without_page_number(line: str) -> str:
+    """Il marcatore di capitolo senza il numero di pagina che la testatina gli
+    mette davanti o dietro: "42  Chapter 3" e "Chapter 3   41" -> "Chapter 3".
+    Le altre righe restano com'erano, spazi compressi."""
+    line = " ".join(line.split())
+    for edge in (r"^\d{1,4} ", r" \d{1,4}$"):
+        bare = re.sub(edge, "", line)
+        if bare != line and _line_is_chapter_marker(bare):
+            return bare
+    return line
+
+
+def _head_key(line: str) -> str:
+    """Chiave di confronto fra testatine: il marcatore di capitolo intero, senza
+    numero di pagina; per le altre righe `_running_key`, che non distingue le cifre."""
+    line = _without_page_number(line)
+    return line if _line_is_chapter_marker(line) else _running_key(line)
+
+
+def _drop_running_heads(suspects: dict, raw_lines: list, line_pages: list, line_breaks: list) -> None:
+    """Toglie dalle righe, sul posto, le testatine fra i `suspects`: indice della
+    riga -> nella fascia di margine o no. E' una testatina la riga che torna,
+    nella stessa zona, entro `_RUNNING_HEAD_GAP` pagine; il titolo del capitolo
+    sta fuori dalla fascia, o vi sta da solo (margini stretti), e resta."""
+    seen = defaultdict(set)
+    keys = {i: (in_margin, _head_key(raw_lines[i][2])) for i, in_margin in suspects.items()}
+    for i, key in keys.items():
+        seen[key].add(line_pages[i])
+    for i, key in sorted(keys.items(), reverse=True):
+        if not any(0 < abs(page - line_pages[i]) <= _RUNNING_HEAD_GAP for page in seen[key]):
+            continue
+        # Il confine che la testatina portava passa alla riga che la segue.
+        if i + 1 < len(line_breaks) and line_breaks[i + 1] is None:
+            line_breaks[i + 1] = line_breaks[i]
+        del raw_lines[i], line_pages[i], line_breaks[i]
+
+
 def _repeats_open_title(line: str, title_parts: list) -> bool:
     """La riga ripete il marcatore del capitolo in corso, da sola o col numero di
     pagina: e' la testatina delle pagine seguenti ("第一話　海へ   15"), non un
@@ -923,9 +963,55 @@ def _repeats_open_title(line: str, title_parts: list) -> bool:
     last = max((k for k, t in enumerate(parts) if _line_is_chapter_marker(t)), default=None)
     if last is None:
         return False
-    line = " ".join(line.split())
-    return bool({line, re.sub(r"^\d{1,4} | \d{1,4}$", "", line)}
+    return bool({" ".join(line.split()), _without_page_number(line)}
                 & {parts[last], " ".join(parts[last:])})
+
+
+def _segment_by_headings(lines_seq: list, line_pages: list, breaks_seq: list) -> list:
+    """Capitoli (titolo, testo) dalle righe classificate: `lines_seq` =
+    [(e' un titolo, riga)], con la pagina e il confine di ogni riga."""
+    n = len(lines_seq)
+    chapters = []
+
+    # Testo che precede il primo heading: preservato come capitolo iniziale
+    # (senza titolo) per non perdere contenuto quando il documento inizia con
+    # del testo prima del primo titolo riconosciuto.
+    first_heading = next(i for i, (h, _) in enumerate(lines_seq) if h)
+    if first_heading > 0:
+        pre_text = _lines_to_paragraphs(
+            [(breaks_seq[j], lines_seq[j][1]) for j in range(first_heading)])
+        if pre_text.strip():
+            chapters.append(("", pre_text))
+
+    # Segmenta: righe-heading consecutive → un unico titolo, poi le righe di
+    # contenuto fino al prossimo heading.
+    i = first_heading
+    while i < n:
+        title_parts = []
+        while i < n and lines_seq[i][0]:
+            part = (line_pages[i], lines_seq[i][1])
+            # Testatina e titolo uguali di seguito: il titolo una volta sola.
+            if title_parts and _repeats_open_title(title_parts[-1][1], [part]):
+                title_parts[-1] = part
+            elif not title_parts or not _repeats_open_title(part[1], title_parts[-1:]):
+                title_parts.append(part)
+            i += 1
+        title = _heading_group_title(title_parts)
+
+        content_parts = []
+        while i < n:
+            is_h, line_text = lines_seq[i]
+            if not is_h:
+                content_parts.append((breaks_seq[i], line_text))
+            elif line_pages[i] == title_parts[-1][0] or not _repeats_open_title(line_text, title_parts):
+                break
+            i += 1
+
+        chapter_text = _lines_to_paragraphs(content_parts)
+        if chapter_text.strip():
+            chapters.append((title, chapter_text))
+
+    return chapters
 
 
 def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
@@ -958,9 +1044,12 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
     # serve a ricomporre i paragrafi invece di fare di ogni riga un paragrafo.
     line_breaks = []
     pending_brk = None
+    # Righe uguali a una testatina che possono essere il titolo del capitolo.
+    suspects = {}
 
     for page_num in range(len(doc)):
         text_blocks = _text_blocks(doc[page_num])
+        page_height = doc[page_num].rect.height
         column = _page_text_column(text_blocks)
         running_ys = _running_row_ys(text_blocks, repeated_headers)
 
@@ -970,9 +1059,6 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
             vlines = _visual_lines(block.get("lines", []))
             geo = _block_geometry_breaks(vlines, column)
             for li, line in enumerate(vlines):
-                # Testatine e piè di pagina: né titolo né testo.
-                if _on_running_row(line["bbox"], running_ys):
-                    continue
                 line_parts = []
                 max_size = 0
                 bold_spans = 0
@@ -997,6 +1083,16 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
                         bold_spans += 1
 
                 line_text = "".join(line_parts).strip()
+                # Testatine e piè di pagina: né titolo né testo. Il titolo che
+                # ha lo stesso testo si riconosce a libro letto: puo' esserlo un
+                # marcatore, o una riga piu' grande del corpo.
+                if _on_running_row(line["bbox"], running_ys):
+                    title_size = body_font_size * (0.98 if _line_is_chapter_marker(line_text) else 1.10)
+                    if not line_text or max_size < title_size:
+                        continue
+                    suspects[len(raw_lines)] = (
+                        line["bbox"][1] < page_height * HEADER_MARGIN_RATIO
+                        or line["bbox"][3] > page_height * (1 - FOOTER_MARGIN_RATIO))
                 if not line_text:
                     pending_brk = "hard"  # riga vuota: separatore di paragrafo
                     continue
@@ -1009,6 +1105,7 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
                 line_breaks.append(pending_brk)
                 pending_brk = None
 
+    _drop_running_heads(suspects, raw_lines, line_pages, line_breaks)
     if not raw_lines:
         return []
 
@@ -1034,48 +1131,11 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
         # titolo che rimanda, ma non apre un capitolo.
         is_heading = (by_size or by_bold or by_pattern) and not _TOC_ENTRY_LINE_RE.search(line_text)
         lines_seq.append((is_heading, line_text))
-    breaks_seq = line_breaks
 
     if not any(is_h for is_h, _ in lines_seq):
         return []
 
-    n = len(lines_seq)
-    chapters = []
-
-    # Testo che precede il primo heading: preservato come capitolo iniziale
-    # (senza titolo) per non perdere contenuto quando il documento inizia con
-    # del testo prima del primo titolo riconosciuto.
-    first_heading = next(i for i, (h, _) in enumerate(lines_seq) if h)
-    if first_heading > 0:
-        pre_text = _lines_to_paragraphs(
-            [(breaks_seq[j], lines_seq[j][1]) for j in range(first_heading)])
-        if pre_text.strip():
-            chapters.append(("", pre_text))
-
-    # Segmenta: righe-heading consecutive → un unico titolo, poi le righe di
-    # contenuto fino al prossimo heading.
-    i = first_heading
-    while i < n:
-        title_parts = []
-        while i < n and lines_seq[i][0]:
-            title_parts.append((line_pages[i], lines_seq[i][1]))
-            i += 1
-        title = _heading_group_title(title_parts)
-
-        content_parts = []
-        while i < n:
-            is_h, line_text = lines_seq[i]
-            if not is_h:
-                content_parts.append((breaks_seq[i], line_text))
-            elif line_pages[i] == title_parts[-1][0] or not _repeats_open_title(line_text, title_parts):
-                break
-            i += 1
-
-        chapter_text = _lines_to_paragraphs(content_parts)
-        if chapter_text.strip():
-            chapters.append((title, chapter_text))
-
-    return chapters
+    return _segment_by_headings(lines_seq, line_pages, line_breaks)
 
 
 def _detect_page_number_offset(doc: fitz.Document, body_font_size: float) -> int:
