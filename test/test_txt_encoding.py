@@ -67,3 +67,80 @@ def test_parse_abm_chapter_in_cp1251(tmp_path):
         zf.writestr("chapters/ch1.txt", (RU * 30).encode("cp1251"))
     info, _cover = plain_parsers.parse_abm(str(p))
     assert "Лавкрафт" in info.chapters[0].text
+
+
+# ── Codifiche asiatiche (30/12/2026): un romanzo di 青空文庫 in Shift_JIS si
+# leggeva "\x8cá\x94y\x82Í\x94L", uno coreano in CP949 "łŞ´Â ľî¸±" ──
+
+JA = "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。ニャーニャー泣いていた事だけは記憶している。"
+KO = "나는 어릴 때부터 책을 읽는 것을 좋아했다. 할머니는 밤마다 이야기를 들려주셨다. "
+ZH = "我从小就喜欢读书。那座房子里有很多旧书，奶奶每天晚上都给我们讲故事，我们坐在她的身边听着。"
+ZT = "我從小就喜歡讀書。那座房子裡有很多舊書，奶奶每天晚上都給我們講故事，我們坐在她的身邊聽著。"
+EN = "This edition was prepared by volunteers from the first printed version of the novel. "
+
+
+@pytest.mark.parametrize("repeat", [1, 30])
+@pytest.mark.parametrize("text, enc", [
+    (JA, "cp932"), (JA, "shift_jis"), (JA, "euc_jp"), (KO, "cp949"), (KO, "euc_kr"),
+    (ZH, "gb18030"), (ZT, "big5"),
+], ids=["ja-cp932", "ja-sjis", "ja-euc", "ko-cp949", "ko-euc", "zh-gb18030", "zh-big5"])
+def test_asian_encodings_are_recognised(text, enc, repeat):
+    body = text * repeat
+    assert decode(body.encode(enc)) == body
+
+
+@pytest.mark.parametrize("text, enc", [
+    ("吾輩は猫である。", "cp932"), ("吾輩は猫である。", "euc_jp"),
+    ("안녕하세요. 반가워요.", "cp949"), ("他说：你好，我们走吧。", "gb18030"), ("他說：你好，我們走吧。", "big5"),
+], ids=["ja-cp932", "ja-euc", "ko-cp949", "zh-gb18030", "zh-big5"])
+def test_asian_short_files(text, enc):
+    assert decode(text.encode(enc)) == text
+
+
+@pytest.mark.parametrize("text, enc", [(JA, "cp932"), (JA, "euc_jp"), (KO, "cp949"), (ZH, "gb18030")],
+                         ids=["ja-cp932", "ja-euc", "ko-cp949", "zh-gb18030"])
+def test_asian_text_after_a_long_english_part(text, enc):
+    """File misti: i byte alti sono molto sotto il 40% delle lettere."""
+    body = EN * 40 + "\r\n" + text + "\r\n" + EN * 5
+    assert decode(body.encode(enc)) == body
+
+
+def test_vendor_extensions_of_the_asian_encodings():
+    ja = JA + "①㈱髙島屋"                  # solo CP932, non Shift_JIS
+    assert decode(ja.encode("cp932")) == ja
+    ko = KO + "똠방각하 펲시콜라 햏"          # solo CP949, non EUC-KR
+    assert decode(ko.encode("cp949")) == ko
+
+
+def test_one_broken_byte_does_not_lose_the_book():
+    broken = (JA * 15).encode("cp932") + b"\xff" + (JA * 15).encode("cp932")
+    assert decode(broken).count("吾輩は猫である") >= 29
+    for text in (JA, RU, FR):
+        broken = (text * 15).encode("utf-8") + b"\xff" + (text * 15).encode("utf-8")
+        assert decode(broken) == text * 15 + "\ufffd" + text * 15
+
+
+@pytest.mark.parametrize("text, enc", [
+    # Tutto maiuscolo: coppie di byte alti che esistono anche in CP949 e GB18030
+    # ("ÇÕ" = "합").
+    ("INFORMAÇÕES, CONDIÇÕES, OPÇÕES E REUNIÃO", "latin-1"),
+    ("Müller über Köln, Straße für Straße", "latin-1"), ("créée, réélue, Noël", "latin-1"),
+    ("“It’s fine,” she said. “I’ll go…”", "cp1252"),
+    ("ГЛАВА ПЕРВАЯ. ТУМАН НАД ГОРОДОМ И ДАЛЬНИЙ БЕРЕГ. " * 5, "cp1251"),
+    ("ГЛАВА ПЕРВАЯ. " + RU * 5, "cp866"), (RU * 5, "koi8-r"),
+])
+def test_other_legacy_texts_are_not_taken_for_asian(text, enc):
+    assert decode(text.encode(enc)) == text
+
+
+def test_parse_txt_and_abm_read_asian_files(tmp_path):
+    p = tmp_path / "neko.txt"
+    p.write_bytes((JA * 5).replace("。", "。\r\n").encode("cp932"))
+    assert "吾輩は猫である。\n名前はまだ無い。" in plain_parsers.parse_txt(str(p)).chapters[0].text
+    abm = tmp_path / "libro.abm"
+    manifest = {"format": "audiobook-maker-project", "title": "T", "language": "ko",
+                "chapters": [{"index": 1, "title": "1장", "filename": "ch1.txt"}]}
+    with zipfile.ZipFile(abm, "w") as zf:
+        zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False))
+        zf.writestr("chapters/ch1.txt", (KO * 5).encode("cp949"))
+    assert "할머니는 밤마다" in plain_parsers.parse_abm(str(abm))[0].chapters[0].text
