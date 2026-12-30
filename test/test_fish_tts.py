@@ -1094,7 +1094,7 @@ def test_presynth_runs_preflight_on_chunks_to_do(fish_env, monkeypatch, tmp_path
     asked = []
     monkeypatch.setattr(fish_tts, "preflight", lambda n, voice=None: asked.append(n))
 
-    def _fake(text, voice, path, emotion=None, rate="+0%", failure_info=None):
+    def _fake(text, voice, path, emotion=None, rate="+0%", failure_info=None, cancelled=None):
         return {"success": True, "bytes_written": SR * 2, "sample_rate": SR,
                 "billable_chars": len(text)}
 
@@ -1112,7 +1112,7 @@ def test_presynth_marks_silent_chunks_before_a_restart(fish_env, monkeypatch, tm
     i chunk falliti sono segnati subito, prima dell'assemblaggio."""
     monkeypatch.setattr(fish_tts, "preflight", lambda n, voice=None: None)
 
-    def _fake(text, voice, path, emotion=None, rate="+0%", failure_info=None):
+    def _fake(text, voice, path, emotion=None, rate="+0%", failure_info=None, cancelled=None):
         pathlib.Path(path).write_bytes(_pcm(1.0))
         return False if text == "muto" else {"success": True, "bytes_written": SR * 2, "sample_rate": SR,
                                              "billable_chars": len(text)}

@@ -29,6 +29,7 @@ import accounts
 import archive_tolerance
 import assembly_queue
 import db
+import job_liveness
 import jsonl_audit
 import load_metrics
 import payment
@@ -130,7 +131,7 @@ def _try_send_voxcpm_digest(*a, **k):
 
 
 CLEANUP_GRACE_AFTER_DOWNLOAD_SEC = 5 * 60  # 5 min grazia dopo download diretto
-CLEANUP_HEARTBEAT_TIMEOUT_SEC = 60          # heartbeat perso per 60s = browser chiuso
+CLEANUP_HEARTBEAT_TIMEOUT_SEC = job_liveness.TIMEOUT_SEC  # pagina muta = browser chiuso (studio e libri pagati: job_liveness)
 # Libro finito, mai scaricato e senza email. Dopo il COMPLETE lo stream SSE si
 # chiude e il job resta vivo solo col beacon della pagina ogni 10 s, che una
 # scheda in secondo piano rallenta a uno al minuto (Chrome) o ferma del tutto
@@ -1579,10 +1580,11 @@ def _cleanup_loop():
                 if status == "optimizing":
                     if has_email:
                         continue
-                    last_poll = job.get("last_poll", job.get("opt_start_time", now))
-                    if (now - last_poll) > CLEANUP_HEARTBEAT_TIMEOUT_SEC:
+                    since = job.get("opt_start_time", now)
+                    if job_liveness.is_abandoned(job, since, now):
                         job["opt_cancelled"] = True
-                        to_remove.append((jid, f"heartbeat lost during optimization ({int(now - last_poll)}s)"))
+                        to_remove.append((jid, "heartbeat lost during optimization "
+                                               f"({int(job_liveness.silence_sec(job, since, now))}s)"))
                     continue
 
                 if status == "optimized":
@@ -1623,10 +1625,14 @@ def _cleanup_loop():
                     # quando lo slot arriva, buttando via una sintesi completa.
                     if _assembly_purge_hold(job, now):
                         continue
-                    last_poll = job.get("last_poll", job.get("start_time", now))
-                    if (now - last_poll) > CLEANUP_HEARTBEAT_TIMEOUT_SEC:
+                    since = job.get("start_time", now)
+                    if job_liveness.is_abandoned(job, since, now):
+                        # Il motivo va scritto insieme al flag: senza, il motore
+                        # lo prende per un annullamento dell'utente.
+                        job["cancel_reason"] = "heartbeat"
                         job["cancelled"] = True
-                        to_remove.append((jid, f"heartbeat lost during generation ({int(now - last_poll)}s)"))
+                        to_remove.append((jid, "heartbeat lost during generation "
+                                               f"({int(job_liveness.silence_sec(job, since, now))}s)"))
                     continue
 
                 if status == "done":
@@ -1638,7 +1644,9 @@ def _cleanup_loop():
                         continue
                     dl_at = job.get("downloaded_at")
                     email_sent_at = job.get("email_sent_at")
-                    last_poll = job.get("last_poll", 0)
+                    # Un libro pagato senza email finisce anche a pagina chiusa
+                    # da ore: la grazia parte dalla fine, non dall'ultimo segno.
+                    last_poll = max(job.get("last_poll") or 0, job.get("completed_at") or 0)
 
                     if has_email and email_sent_at:
                         # Effective retention: voci PREMIUM senza download → 2x.
@@ -1654,7 +1662,11 @@ def _cleanup_loop():
                             to_remove.append((jid, f"downloaded {int(now - dl_at)}s ago"))
                         continue
 
-                    if last_poll and (now - last_poll) > CLEANUP_DONE_UNCLAIMED_SEC:
+                    # Pagato: almeno quanto un libro consegnato via email.
+                    grace = CLEANUP_DONE_UNCLAIMED_SEC
+                    if job_liveness.is_paid(job):
+                        grace = max(grace, _effective_retention_for_job(job))
+                    if last_poll and (now - last_poll) > grace:
                         to_remove.append((jid, f"abandoned (heartbeat lost {int(now - last_poll)}s)"))
                         continue
 

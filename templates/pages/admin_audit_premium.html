@@ -215,6 +215,7 @@
           <option value="failed_all_chunks_refunded">Fallito tutti i segmenti (rimborsato)</option>
           <option value="preflight_blocked_refunded">Bloccato preventivamente</option>
           <option value="cancelled_refunded">Annullato (rimborsato)</option>
+          <option value="cancelled_free">Annullato (gratuito)</option>
           <option value="cancelled_partial">Annullato (parziale)</option>
         </select>
       </div>
@@ -283,6 +284,7 @@
           <option value="completed">Completato</option>
           <option value="failed_refunded">Fallito (rimborsato)</option>
           <option value="cancelled_refunded">Annullato (rimborsato)</option>
+          <option value="cancelled_free">Annullato (gratuito)</option>
         </select>
       </div>
       <div>
@@ -346,6 +348,7 @@
           <option value="completed">Completato</option>
           <option value="failed_refunded">Fallito (rimborsato)</option>
           <option value="cancelled_refunded">Annullato (rimborsato)</option>
+          <option value="cancelled_free">Annullato (gratuito)</option>
         </select>
       </div>
       <div>
@@ -789,6 +792,7 @@
     "failed_all_chunks_refunded": ["badge-err",  "Tutti segmenti falliti"],
     "preflight_blocked_refunded": ["badge-info", "Bloccato preflight"],
     "cancelled_refunded":         ["badge-muted","Annullato"],
+    "cancelled_free":             ["badge-muted","Annullato (free)"],
     "cancelled_partial":          ["badge-muted","Annullato (parz.)"],
     "cancelled":                  ["badge-muted","Annullato"],
   };
@@ -1237,6 +1241,7 @@
     "completed":          ["badge-ok",    "Completato"],
     "failed_refunded":    ["badge-err",   "Fallito (rimborso)"],
     "cancelled_refunded": ["badge-muted", "Annullato (rimborso)"],
+    "cancelled_free": ["badge-muted", "Annullato (free)"],
   };
   async function trLoadFilters(){
     let src = [], dst = [], models = [];
@@ -1358,6 +1363,7 @@
     "completed":["badge-ok","completato"],
     "failed_refunded":["badge-err","fallito (rimborsato)"],
     "cancelled_refunded":["badge-warn","annullato (rimborsato)"],
+    "cancelled_free":["badge-muted","annullato (free)"],
   };
   async function optLoadLanguages(){
     try {

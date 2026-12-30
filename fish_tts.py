@@ -1347,7 +1347,8 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
     fallimento immediato.
 
     Solo per `fish_emergency`: `drama_post` legge il testo (al piu'
-    `DRAMA3_CHUNK_CHARS`) su Drama 3 con la voce di S3 Pro; `bail()` vero prima
+    `DRAMA3_CHUNK_CHARS`) su Drama 3 con la voce di S3 Pro. `bail()` vero (canali
+    dichiarati fuori uso, libro annullato) prima
     di un tentativo ferma il chunk con FishUnavailable. Raises
     FishUnavailable (chiave, modello o voce
     assenti, quota del giorno, limite che non si sblocca), FishFatalError
@@ -1427,6 +1428,10 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             print(f"[fish] limite di chiamate, chunk fermo da {int(elapsed)} s, riprovo fra {wait_s} s: {e}")
         return _FishLimited(str(e), wait_s)
 
+    def _check_bail():
+        if bail is not None and bail():
+            raise FishUnavailable("chunk no longer needed (book cancelled or channels declared down)")
+
     def _call(where):
         if drama:
             # Canale suo: niente quote ne' limite al minuto, i posti del server.
@@ -1450,6 +1455,8 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
                                      max(1, min(_timeout_s(prepared), left)), model)
         with _seat(ticket, sleep, clock) as ch:
+            # La fila puo' durare ore: chi non serve piu' lascia il posto.
+            _check_bail()
             where["ch"] = ch
             where["model"] = model = _pick_model(ch)
             return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
@@ -1506,8 +1513,7 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
 
     def _once(_attempt):
         where = {}
-        if bail is not None and bail():
-            raise FishUnavailable("studio channels declared down")
+        _check_bail()
         try:
             pcm, sr = _call(where)
         except _transport.TransportError as e:

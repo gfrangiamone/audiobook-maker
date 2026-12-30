@@ -27,6 +27,7 @@ import free_quota
 import free_tts_quota
 import gemini_tts
 import i18n as _i18n
+import job_liveness
 import payment
 import pending_jobs
 import tts_engines
@@ -120,9 +121,6 @@ class _RecoveryRejected(Exception):
 # arrivata dopo il riavvio. Lo toglie `_check_job_owner`; se il job muore per
 # heartbeat con il marker ancora su, la quota caratteri torna al client.
 HB_AWAIT_CLIENT = pending_jobs.HB_AWAIT_CLIENT
-# Heartbeat piu' vecchio di cosi' allo spegnimento: pagina gia' chiusa, il
-# job sarebbe morto comunque. Stesso valore del timeout di cleanup/engine.
-_HB_PARK_MAX_IDLE_SEC = 60
 
 
 def _heartbeat_parkable(job, now):
@@ -132,11 +130,11 @@ def _heartbeat_parkable(job, now):
         return False
     if not (job.get("client_id") and job.get("voice")):
         return False
+    # Pagina muta da troppo: il job sarebbe morto comunque.
     try:
-        idle = now - float(job.get("last_poll") or 0)
+        return not job_liveness.is_abandoned(job, 0, now)
     except (TypeError, ValueError):
         return False
-    return idle <= _HB_PARK_MAX_IDLE_SEC
 
 
 def park_heartbeat_jobs(build_descriptor):

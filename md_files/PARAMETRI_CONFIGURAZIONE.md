@@ -628,7 +628,7 @@ I quattro numeri del digest — necessari, riusciti, falliti, non tentati — si
 | Parametro | Valore | File | Riga |
 |-----------|--------|------|------|
 | `CLEANUP_GRACE_AFTER_DOWNLOAD_SEC` | `300` (5 min dopo download diretto) | `audiobook_app.py` | 3898 |
-| `CLEANUP_HEARTBEAT_TIMEOUT_SEC` | `60` (heartbeat perso = browser chiuso) | `audiobook_app.py` | 3899 |
+| `CLEANUP_HEARTBEAT_TIMEOUT_SEC` | `60` (heartbeat perso = browser chiuso; alias di `job_liveness.TIMEOUT_SEC`. Studio: `ABM_FISH_ABANDON_SEC`, 30 minuti. Libro pagato: mai, anche senza email) | `cleanup.py` | 134 |
 | `CLEANUP_DONE_UNCLAIMED_SEC` | `43200` (12 ore di silenzio della pagina prima di togliere un libro finito, mai scaricato e senza email; fino a v3.225.1 valeva `CLEANUP_HEARTBEAT_TIMEOUT_SEC`. A libro finito lo stream SSE si chiude e resta solo il beacon ogni 10 s, che una scheda in secondo piano rallenta a uno al minuto: il 16/12/2026 il cleanup ha cancellato 9 h 45 min di audio dopo 63 s di silenzio, con la pagina aperta. Chiudere la scheda a libro finito non manda cancel, quindi e' l'unica uscita del ramo) | `cleanup.py` | 142 |
 | `CLEANUP_INTERVAL_SEC` | `60` (check ogni 60 secondi) | `audiobook_app.py` | 3900 |
 | `CLEANUP_ORPHAN_DIR_AGE_SEC` | `7200` (2 ore, cartelle orfane rimosse) | `audiobook_app.py` | 3901 |
@@ -637,10 +637,10 @@ I quattro numeri del digest — necessari, riusciti, falliti, non tentati — si
 **Retention per stato (stato job → politica di conservazione):**
 
 - `analyzed` → 3 min dopo l'ultimo heartbeat (anteprima mai avviata)
-- `optimizing` → cancellato se heartbeat perso per >60s (senza email) / tenuto in vita in batch (con email)
+- `optimizing` → cancellato se heartbeat perso per >60s (30 min se prosegue da solo con una voce dello studio) / tenuto in vita con email o se pagato
 - `optimized` → **retention per-job dal `opt_completed_at`**: `EMAIL_FILE_RETENTION_SEC` (default 18h, `ABM_JOB_RETENTION_SEC`) per voci standard, `GEMINI_FILE_RETENTION_SEC` (default 48h, `ABM_GEMINI_JOB_RETENTION_SEC`) quando `job["voice"]` è PREMIUM (Gemini, Speechify, VoxCPM). Selezione via `_retention_for_job(job)`. Indipendente dalla presenza di email registrata e dallo stato del browser. Garantisce che il bottone "Scarica progetto ottimizzato (.abm)" nell'UI continui a funzionare per il periodo configurato dalla fine dell'ottimizzazione AI, allineando lo scenario interactive a quello batch-email.
-- `generating` → tenuto in vita se email registrata; heartbeat timeout 60s altrimenti
-- `done` → 5 min dopo download diretto / `EMAIL_FILE_RETENTION_SEC` dall'invio email / `CLEANUP_DONE_UNCLAIMED_SEC` (12 h) di heartbeat perso senza download
+- `generating` → tenuto in vita se email registrata o libro pagato; altrimenti heartbeat timeout 60s, 30 min per lo studio (`job_liveness`)
+- `done` → 5 min dopo download diretto / `EMAIL_FILE_RETENTION_SEC` dall'invio email / `CLEANUP_DONE_UNCLAIMED_SEC` (12 h) di heartbeat perso senza download, contate dalla fine del libro se piu' recente; un libro pagato senza email resta almeno quanto uno consegnato via email
 - `error` → 2 min di grazia per leggere il messaggio
 
 ### 3.7 SEO e template
@@ -1316,6 +1316,7 @@ PCM s16le mono a **44,1 kHz** (`SAMPLE_RATE`), da `Content-Type: audio/pcm;rate=
 | `ABM_FISH_FREE_ONLY` | Solo modelli gratuiti, con la prova dal resoconto di Fish (catalogo; mai in produzione, dove dietro al gratuito c'e' quello a credito). La stima admin lo dichiara (`free_only`) e la console del catalogo non avvia S3 Pro senza. | spento | `fish_tts.py` `free_only()`, `fish_billing.py` |
 | `ABM_FISH_NO_GAPS` | Un chunk che esaurisce i tentativi ferma il job (`FishUnavailable`) invece di diventare 1 s di silenzio in `failed_chunks` (catalogo). | spento | `fish_tts.py` `no_gaps()`, `premium_chunk.py` |
 | `ABM_FISH_FREE_PAUSE_S` | Pausa del modello gratuito dopo un rifiuto o 3 guasti di fila, se dietro c'e' quello a credito (minimo 30 s). | `300` | `fish_tts.py` `free_pause_s()` |
+| `ABM_FISH_ABANDON_SEC` | Secondi di silenzio della pagina prima di togliere un libro gratuito dello studio senza email (minimo 60, il limite degli altri motori). Un telefono con lo schermo spento chiude il collegamento subito e la sintesi puo' durare minuti: il 30/12/2026 un libro e' stato tolto dopo 85 s, con l'utente di ritorno cinque minuti dopo. Letta a ogni chiamata. | `1800` | `job_liveness.py` `studio_timeout_sec()` |
 | `ABM_FISH_DIRECT_CONCURRENCY` | Chiamate in volo sull'API diretta (posti del canale dentro `ABM_FISH_MAX_CONCURRENCY`); il piano a consumo ne concede 5 per account, tutte le chiavi e i modelli insieme. In produzione `4`: il posto libero e' dell'anteprima, che non fa la fila e con 5 libri in volo prenderebbe un 429. | `5` | `fish_tts.py` `direct_concurrency()` |
 | `ABM_FISH_CHANNEL_COOLDOWN_S` | Quanto resta fuori un canale fuori uso (401/403/404, 402, campione rifiutato) quando ce n'e' un altro; minimo 60 s. | `900` | `fish_tts.py` `channel_cooldown_s()` |
 | `ABM_FISH_OR_MODEL` | Slug del modello su OpenRouter. Con `:free` in coda valgono quota giornaliera, preflight e costo zero. | `fish-audio/s3-pro:free` | `fish_tts.py` `or_model()` |
@@ -1432,6 +1433,7 @@ A partire dalla v3.8.0, il codice è distribuito su più file per migliorare la 
 | `tts_split.py` | Splitting testo per TTS, parametri di chunking per motore, piano dei chunk (`_plan_chunks`); dal F1d nessun motore |
 | `edge_engine.py` | Generazione chunk MP3 via edge-tts: retry, timeout `ABM_EDGE_TTS_TIMEOUT`, anti-troncamento, anti-drift Multilingual (F1d, prima in `tts_split`); ogni tentativo ed esito va a `edge_health`; `synthesize_preview` per l'anteprima voce (v3.192.6) |
 | `edge_health.py` | Foglia: finestra scorrevole di errori edge-tts e allerta admin oltre soglia (`ABM_EDGE_ALERT_*`), notifier registrato da `audiobook_app` → `email_service.admin_notify_edge_tts_degraded` |
+| `job_liveness.py` | Foglia: quando un libro in lavorazione e' abbandonato (`is_abandoned`), limite per motore, protezione di email e pagamento (`is_paid`); usato da `cleanup`, `generation_engine`, `recovery` e da `/api/cancel` |
 | `slot_gate.py` | Foglia: `SlotGate`, tetto globale di chiamate simultanee verso un servizio esterno con picco e attese; usato da `speechify_tts` (`ABM_SPEECHIFY_MAX_CONCURRENCY`) ed `edge_engine` (`ABM_EDGE_MAX_INFLIGHT`); `ArrivalLine`, fila in ordine di arrivo (`fish_tts`) |
 | `premium_chunk.py` | Generazione chunk PCM Gemini/Speechify: pre-split, retry, modello/voce di ripiego, ripiego Edge→PCM, silenzio PCM (F1d, prima in `tts_split`) |
 | `email_service.py` | SMTP, digest admin, ricevuta pagamento, buono rimborso |

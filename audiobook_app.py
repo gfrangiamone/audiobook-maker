@@ -149,6 +149,7 @@ from text_reflow import (paren_strip_flags, reads_round_parens, reads_square_bra
                          trim_preview as _trim_preview, expand_book_abbreviations)
 
 import assembly_queue
+import job_liveness
 import load_metrics
 import token_store as _tkstore
 import free_catalog
@@ -6143,8 +6144,9 @@ def api_cancel(job_id):
                         "progress_pct": pct,
                         "lock_pct": lock_pct,
                     }), 409
-        if job.get("email_registered") and not force:
-            print(f"[{job_id}] Cancel ignored  -  email registered for background processing")
+        # Senza `force` e' la pagina che si chiude, non una scelta dell'utente.
+        if job_liveness.is_protected(job) and not force:
+            print(f"[{job_id}] Cancel ignored  -  email registered or paid, runs in background")
             return jsonify({"status": "ignored_email_registered"})
         job["cancelled"] = True
         # In ottimizzazione il ciclo LLM guarda solo `opt_cancelled`, e la
@@ -8832,8 +8834,9 @@ def _set_client_cookie(response):
 # ----------------------------------------------------------------------
 
 # Regole di cancellazione:
-# 1. Browser chiuso senza email registrata  →  cancella (heartbeat perso per 60s;
-#    libro finito e mai scaricato: cleanup.CLEANUP_DONE_UNCLAIMED_SEC, 12 h)
+# 1. Browser chiuso senza email registrata  →  cancella (heartbeat perso per 60s,
+#    30 minuti per lo studio, mai se pagato: job_liveness; libro finito e
+#    mai scaricato: cleanup.CLEANUP_DONE_UNCLAIMED_SEC, 12 h)
 # 2. Utente scarica direttamente dall'UI web  →  cancella subito dopo download
 # 3. Email di notifica inviata  →  mantieni 24h dall'invio, poi cancella
 # 4. Job in errore o cancellato  →  cancella subito

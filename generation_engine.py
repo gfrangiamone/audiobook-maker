@@ -48,6 +48,7 @@ import cancel_policy
 import chunk_reuse
 import cost_carry
 import free_tts_quota
+import job_liveness
 import output_reuse
 import abuse_watch
 import llm_output_judge
@@ -2664,7 +2665,7 @@ def cancel_preview_amounts(job):
 
 
 def _cancel_refund_no_partial(job_id, job, voice, info, engine):
-    """Cancel di un job Speechify/VoxCPM pagato (nessun audio parziale).
+    """Cancel di un job premium senza audio parziale da consegnare.
     Annullato dall'utente: si trattiene il listino del lavoro gia'
     sintetizzato e si rimborsa il resto. Annullato da altro (kill admin,
     heartbeat, moderazione): rimborso integrale, per l'utente e' un
@@ -2684,9 +2685,10 @@ def _cancel_refund_no_partial(job_id, job, voice, info, engine):
         "progress_pct": _progress_pct(job),
         "partial_audio_delivered": False,
     }
-    _write_premium_audit(
-        job_id, job, voice, info,
-        "cancelled_partial" if retained > 0 else "cancelled_refunded", engine)
+    outcome = "cancelled_partial" if retained > 0 else "cancelled_refunded"
+    if not job_liveness.is_paid(job):
+        outcome = "cancelled_free"      # niente da rimborsare
+    _write_premium_audit(job_id, job, voice, info, outcome, engine)
     try:
         refund_result = _refund_gemini_payment(
             job_id, job, "cancelled", retained_eur=retained)
@@ -2985,10 +2987,8 @@ def run_optimization(job_id, selected_chapters=None):
             if job.get("opt_cancelled"):
                 raise _CancelledError("Optimization cancelled")
             # Heartbeat check (skip if email registered — batch mode)
-            if not job.get("email_registered"):
-                last_poll = job.get("last_poll", start_time)
-                if time.time() - last_poll > LLM_HEARTBEAT_TIMEOUT_SEC:
-                    raise _CancelledError("Optimization cancelled (heartbeat lost)")
+            if job_liveness.is_abandoned(job, start_time, base=LLM_HEARTBEAT_TIMEOUT_SEC):
+                raise _CancelledError("Optimization cancelled (heartbeat lost)")
 
             job["opt_progress_current"] = i
             job["opt_current_chapter"] = ch.title
@@ -3325,11 +3325,7 @@ def run_translation(job_id):
     def _cancelled():
         if job.get("tr_cancelled"):
             return True
-        if not job.get("email_registered"):
-            last_poll = job.get("last_poll", start_time)
-            if time.time() - last_poll > LLM_HEARTBEAT_TIMEOUT_SEC:
-                return True
-        return False
+        return job_liveness.is_abandoned(job, start_time, base=LLM_HEARTBEAT_TIMEOUT_SEC)
 
     usage = translation_core.UsageTracker()
     fb_usage = translation_core.UsageTracker()
@@ -5256,8 +5252,8 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
     synth = 0
     ticket = _open_book_ticket(job, engine, job_id, voice, todo, check_cancelled)
     chunk_kw = {"book": ticket} if ticket is not None else {}
-    if eng.rescue_covers(voice):
-        # Il ripiego puo' aspettare minuti: un annullamento lo deve fermare.
+    if eng.rescue:
+        # Fila e ripiego possono durare minuti: un annullamento li deve fermare.
         chunk_kw["cancelled"] = check_cancelled
 
     def _pre_one(ib):
@@ -5274,10 +5270,14 @@ def _direct_presynth(job, engine, plan, work_dir, voice, emotion, rate,
         try:
             res = chunk_fn(blk["text"], voice, pp, emotion=emotion, rate=rate, failure_info=fi,
                            **chunk_kw)
-        except eng.unavailable():
-            # Un libro annullato mentre il motore mancava e' un annullamento.
+        except Exception:
+            # Un libro annullato col chunk in volo e' un annullamento, non un
+            # guasto del motore. Se il cleanup ha gia' tolto la cartella
+            # l'esito resta `error`, che restituisce la quota gratuita.
+            if _job_dir_gone(job, work_dir):
+                raise _JobDirGoneError("job removed while a chunk was in flight") from None
             if check_cancelled():
-                raise _CancelledError("Job cancelled")
+                raise _CancelledError("Job cancelled") from None
             raise
         if res is False:
             # Segnato subito, non all'assemblaggio: un riavvio in mezzo alla
@@ -6447,16 +6447,7 @@ def is_premium_job(job):
     voice = (job.get("voice") or job.get("opt_voice") or "").strip()
     if _is_premium_voice(voice):
         return True
-    if (job.get("payment_token") or "").strip():
-        return True
-    try:
-        if float(job.get("payment_amount_eur") or 0) > 0:
-            return True
-    except (TypeError, ValueError):
-        pass
-    if (job.get("payment") or {}).get("token"):
-        return True
-    return False
+    return job_liveness.is_paid(job)
 
 
 def _wait_gen_slot(job, job_id, emit_progress=None):
@@ -7195,14 +7186,11 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
                 job.setdefault("cancel_reason",
                                "abuse" if job.get("abuse_terminated") else "user")
                 return True
-            if job.get("email_registered"):
-                return False
-            # Heartbeat: se nessun client ha chiesto il progresso da 60+ sec
-            last_poll = job.get("last_poll", start_time)
-            idle = time.time() - last_poll
-            if idle > 60:
+            # Heartbeat: la pagina non chiede il progresso da troppo tempo.
+            if job_liveness.is_abandoned(job, start_time):
                 print(f"[{job_id}] _check_cancelled: heartbeat timeout "
-                      f"({idle:.0f}s idle > 60s)")
+                      f"({job_liveness.silence_sec(job, start_time):.0f}s idle > "
+                      f"{job_liveness.timeout_sec(job)}s)")
                 job["cancel_reason"] = "heartbeat"
                 return True
             return False
@@ -8594,6 +8582,13 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
             job["error"] = _user_msg
             job["user_facing_error"] = _user_msg
             print(f"[{job_id}] ASSEMBLY FAILED -> error + refund, nessuna consegna: {e}")
+        if _dir_gone and _premium_name(engine) and not job_liveness.is_paid(job):
+            # Libro gratuito abbandonato: e' un annullamento, niente da
+            # rimborsare ne' da segnalare. Un libro pagato non ci deve
+            # arrivare mai: se succede, sotto, rimborso e allerta.
+            _write_premium_audit(job_id, job, voice, info, "cancelled_free", engine)
+            _mark_pending_failed(job_id, "cancelled_free")
+            return
         if use_gemini:
             # Copy utente "qualita'" (errore generico, parziale non consegnabile).
             _premium_fail(job_id, job, voice, info, "gemini", "failed_refunded", f"failed: {e}",

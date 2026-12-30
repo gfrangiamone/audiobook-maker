@@ -122,20 +122,26 @@ def _add_usage(total, usage):
 
 def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", cancelled=None):
     """`fish_tts.synthesize` di un blocco, col ripiego. `cancelled()` vero
-    interrompe l'attesa del pod (FishUnavailable)."""
+    interrompe l'attesa in fila e quella del pod (FishUnavailable)."""
     if not covers(voice_id):
-        return fish_tts.synthesize(text, voice_id, output_path, emotion=emotion, rate=rate)
+        return fish_tts.synthesize(text, voice_id, output_path, emotion=emotion, rate=rate, bail=cancelled)
+
+    def _gone():
+        return cancelled is not None and cancelled()
+
     spent = {}
     for last in (False, True):
         if fish_tts.emergency_only() or _down():
             break
         try:
-            res = fish_tts.synthesize(text, voice_id, output_path, emotion=emotion, rate=rate, bail=_down)
+            res = fish_tts.synthesize(text, voice_id, output_path, emotion=emotion, rate=rate,
+                                      bail=lambda: _down() or _gone())
         except RuntimeError as e:
             _add_usage(spent, getattr(e, "usage", None))
             if spent:
                 e.usage = spent
-            if not getattr(e, "outage", False):
+            # Un libro annullato non dice niente sullo stato dei canali.
+            if not getattr(e, "outage", False) or _gone():
                 raise
             if isinstance(e, fish_tts.FishUnavailable) or _note_failure():
                 _declare_down(e)
