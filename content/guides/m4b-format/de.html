@@ -28,27 +28,27 @@
 <tr><td>Ideal für</td><td>iOS/Mac-Nutzer, Hörbuchsammler, lange Bücher</td><td>Maximale Kompatibilität, Teilen, einfache Player</td></tr>
 </tbody>
 </table></div>
-<p><strong>Fazit:</strong> Nehmen Sie M4B, wenn Sie Apple Books oder eine Hörbuch-App nutzen. Nehmen Sie MP3, wenn die Datei auf einem einfachen MP3-Player oder einem Autoradio ohne M4B-Unterstützung laufen soll.</p>
+<p><strong>Fazit:</strong> Nimm M4B, wenn du Apple Books oder eine Hörbuch-App nutzt. Nimm MP3, wenn die Datei auf einem einfachen MP3-Player oder einem Autoradio ohne M4B-Unterstützung laufen soll.</p>
 </section>
 
 <section>
-<h2>So öffnen Sie eine M4B-Datei</h2>
+<h2>So öffnest du eine M4B-Datei</h2>
 <h3>iPhone und iPad</h3>
 <ol>
-<li>Speichern Sie die M4B-Datei in der App <strong>Dateien</strong> (oder empfangen Sie sie per AirDrop).</li>
-<li>Tippen Sie auf die Datei, dann auf das Teilen-Symbol, und wählen Sie <strong>Bücher</strong>. Sie erscheint unter <em>Hörbücher</em>, mit Kapiteln.</li>
+<li>Speichere die M4B-Datei in der App <strong>Dateien</strong> (oder empfange sie per AirDrop).</li>
+<li>Tippe auf die Datei, dann auf das Teilen-Symbol, und wähle <strong>Bücher</strong>. Sie erscheint unter <em>Hörbücher</em>, mit Kapiteln.</li>
 <li>Lieber ein eigener Player? <strong>BookPlayer</strong> (kostenlos und Open Source) und <strong>Bound</strong> importieren M4B direkt aus Dateien.</li>
 </ol>
 <h3>Mac</h3>
-<p>Doppelklicken Sie auf die M4B-Datei: Sie öffnet sich in <strong>Apple Books</strong>, das sich die Position merkt und sie per iCloud mit dem iPhone abgleicht. <strong>VLC</strong> und <strong>IINA</strong> spielen sie ebenfalls ab, mit den Kapiteln im Wiedergabemenü.</p>
+<p>Doppelklicke auf die M4B-Datei: Sie öffnet sich in <strong>Apple Books</strong>, das sich die Position merkt und sie per iCloud mit dem iPhone abgleicht. <strong>VLC</strong> und <strong>IINA</strong> spielen sie ebenfalls ab, mit den Kapiteln im Wiedergabemenü.</p>
 <h3>Windows</h3>
-<p>Windows hat keine eingebaute Hörbuch-App. Nutzen Sie den kostenlosen <strong>VLC media player</strong>: Datei öffnen und das Kapitel unter <em>Wiedergabe → Kapitel</em> wählen. Auch <strong>foobar2000</strong> und <strong>MusicBee</strong> lesen M4B, und <strong>iTunes für Windows</strong> sortiert es unter Hörbücher ein. Erkennt eine App die Datei nicht, benennen Sie die Endung von <code>.m4b</code> in <code>.m4a</code> um: Der Inhalt bleibt gleich, nur ignorieren manche Player dann die Kapitel.</p>
+<p>Windows hat keine eingebaute Hörbuch-App. Nutze den kostenlosen <strong>VLC media player</strong>: Datei öffnen und das Kapitel unter <em>Wiedergabe → Kapitel</em> wählen. Auch <strong>foobar2000</strong> und <strong>MusicBee</strong> lesen M4B, und <strong>iTunes für Windows</strong> sortiert es unter Hörbücher ein. Erkennt eine App die Datei nicht, benenne die Endung von <code>.m4b</code> in <code>.m4a</code> um: Der Inhalt bleibt gleich, nur ignorieren manche Player dann die Kapitel.</p>
 <h3>Android</h3>
-<p>Installieren Sie einen Hörbuch-Player: <strong>Smart AudioBook Player</strong>, <strong>Listen Audiobook Player</strong> oder das quelloffene <strong>Voice</strong>. Kopieren Sie die M4B aufs Handy (in einen Ordner wie <em>Hörbücher</em>), geben Sie der App diesen Ordner an, und die Kapitel erscheinen automatisch. <strong>VLC für Android</strong> funktioniert auch.</p>
+<p>Installiere einen Hörbuch-Player: <strong>Smart AudioBook Player</strong>, <strong>Listen Audiobook Player</strong> oder das quelloffene <strong>Voice</strong>. Kopiere die M4B aufs Handy (in einen Ordner wie <em>Hörbücher</em>), gib der App diesen Ordner an, und die Kapitel erscheinen automatisch. <strong>VLC für Android</strong> funktioniert auch.</p>
 <h3>Linux</h3>
 <p><strong>VLC</strong>, <strong>mpv</strong> oder <strong>Cozy</strong>, ein GTK-Hörbuch-Player, der sich die Position merkt.</p>
 <h3>Im Auto und auf dem Heimserver</h3>
-<p>Die meisten Autoradios lesen MP3, aber kein M4B vom USB-Stick: Wandeln Sie die Datei um (siehe unten) oder spielen Sie sie per CarPlay oder Android Auto mit einer der Apps oben vom Handy ab. Um die Bibliothek zu Hause zu streamen, verarbeiten <strong>Audiobookshelf</strong> und <strong>Plex</strong> (mit dem Audnexus-Agenten) M4B samt Kapiteln.</p>
+<p>Die meisten Autoradios lesen MP3, aber kein M4B vom USB-Stick: Wandle die Datei um (siehe unten) oder spiel sie per CarPlay oder Android Auto mit einer der Apps oben vom Handy ab. Um die Bibliothek zu Hause zu streamen, verarbeiten <strong>Audiobookshelf</strong> und <strong>Plex</strong> (mit dem Audnexus-Agenten) M4B samt Kapiteln.</p>
 </section>
 
 <section>
@@ -56,8 +56,8 @@
 <p><strong>Von M4B zu MP3.</strong> Das kostenlose Kommandozeilen-Werkzeug <a href="https://ffmpeg.org/" rel="noopener">ffmpeg</a> wandelt das ganze Buch in einem Schritt um:</p>
 <p><code>ffmpeg -i buch.m4b -vn -c:a libmp3lame -b:a 64k buch.mp3</code></p>
 <p>64 kbps reichen für eine Sprechstimme völlig aus. Die meisten MP3-Player ignorieren Kapitelmarken; wer zwischen Kapiteln springen will, fährt mit einer MP3 pro Kapitel besser: <code>m4b-tool split</code> schneidet die M4B an den Kapitelmarken.</p>
-<p><strong>Von MP3 zu M4B.</strong> Um einen Ordner mit MP3-Dateien zu einer M4B mit einem Kapitel pro Datei zusammenzufügen, nutzen Sie <code>m4b-tool merge "buch-ordner/" --output-file="buch.m4b"</code> oder die Open-Source-App <strong>AudioBookConverter</strong> (Windows, Mac, Linux).</p>
-<p><strong>Sie haben ein E-Book?</strong> Dann brauchen Sie keines dieser Werkzeuge: <a href="/de/">Audiobook Maker</a> liest das EPUB oder PDF und liefert eine M4B mit Kapiteln, eine einzelne MP3 oder ein ZIP mit einer MP3 pro Kapitel.</p>
+<p><strong>Von MP3 zu M4B.</strong> Um einen Ordner mit MP3-Dateien zu einer M4B mit einem Kapitel pro Datei zusammenzufügen, nutze <code>m4b-tool merge "buch-ordner/" --output-file="buch.m4b"</code> oder die Open-Source-App <strong>AudioBookConverter</strong> (Windows, Mac, Linux).</p>
+<p><strong>Du hast ein E-Book?</strong> Dann brauchst du keines dieser Werkzeuge: <a href="/de/">Audiobook Maker</a> liest das EPUB oder PDF und liefert eine M4B mit Kapiteln, eine einzelne MP3 oder ein ZIP mit einer MP3 pro Kapitel.</p>
 </section>
 
 <section>
@@ -83,7 +83,7 @@
 <p>Beide nutzen den MPEG-4-Container, aber AAX ist mit dem DRM von Audible verschlüsselt und braucht eine autorisierte Audible-App. Die mit Audiobook Maker erstellten M4B haben kein DRM und laufen in jedem kompatiblen Player.</p>
 </details>
 <details><summary>Kann ich eine M4B in Kapitel aufteilen?</summary>
-<p>Ja. Werkzeuge wie <code>m4b-tool</code> oder ffmpeg teilen M4B-Dateien an den Kapitelmarken. Audiobook Maker kann auch direkt eine MP3 pro Kapitel erzeugen, wenn Sie getrennte Dateien bevorzugen.</p>
+<p>Ja. Werkzeuge wie <code>m4b-tool</code> oder ffmpeg teilen M4B-Dateien an den Kapitelmarken. Audiobook Maker kann auch direkt eine MP3 pro Kapitel erzeugen, wenn du getrennte Dateien bevorzugst.</p>
 </details>
 <details><summary>Welche Hörbuch-Apps unterstützen M4B?</summary>
 <p>Apple Books (iOS/Mac), BookPlayer und Bound (iOS), Smart AudioBook Player, Listen Audiobook Player und Voice (Android), VLC (alle Plattformen), Audiobookshelf sowie Plex mit dem Audnexus-Agenten.</p>

@@ -16,7 +16,7 @@
       "title": "Lien expiré",
       "h2": "Lien expiré",
       "p1": "Plus de {h} heures se sont écoulées depuis l'envoi de l'email. Les fichiers générés ont été automatiquement supprimés pour libérer de l'espace sur le serveur.",
-      "p2": "Pour générer à nouveau le livre audio, visitez :"
+      "p2": "Pour générer à nouveau le livre audio, va sur :"
     },
     "es": {
       "title": "Enlace caducado",
@@ -39,7 +39,7 @@
     "hi": {
       "title": "लिंक समाप्त हो गया",
       "h2": "लिंक समाप्त हो गया",
-      "p1": "ईमेल भेजे जाने के बाद से {h} घंटे से अधिक समय बीत चुका है. सर्वर स्थान खाली करने के लिए जनरेट की गई फ़ाइलें स्वचालित रूप से हटा दी गई हैं.",
+      "p1": "ईमेल भेजे जाने के बाद से {h} घंटे से अधिक समय बीत चुका है। सर्वर स्थान खाली करने के लिए जनरेट की गई फ़ाइलें स्वचालित रूप से हटा दी गई हैं।",
       "p2": "ऑडियोबुक को फिर से जनरेट करने के लिए, यहाँ जाएँ:"
     }
   },
@@ -76,10 +76,10 @@
     },
     "fr": {
       "title": "Téléchargement",
-      "h2": "Votre livre audio est prêt !",
-      "warn": "⏰ Il vous reste {r} pour télécharger les fichiers.<br>Ils seront supprimés {h} heures après l'envoi de l'email.",
-      "warn_archived": "📚 Ce livre audio est enregistré dans votre bibliothèque cloud : vous pouvez le télécharger quand vous voulez, tant qu'il y reste.",
-      "share": "Vous avez aimé ? Partagez avec vos amis !",
+      "h2": "Ton livre audio est prêt !",
+      "warn": "⏰ Il te reste {r} pour télécharger les fichiers.<br>Ils seront supprimés {h} heures après l'envoi de l'email.",
+      "warn_archived": "📚 Ce livre audio est enregistré dans ta bibliothèque cloud : tu peux le télécharger quand tu veux, tant qu'il y reste.",
+      "share": "Tu as aimé ? Partage avec tes amis !",
       "share_text": "Je viens de transformer un ebook en livre audio avec Audiobook Maker — gratuit et directement depuis le navigateur !",
       "copied": "Copié !",
       "type_audiobook": "Livre audio",
@@ -121,8 +121,8 @@
     },
     "zh": {
       "title": "下载",
-      "h2": "您的有声读物已准备好！",
-      "warn": "⏰ 您还有 {r} 的时间下载文件。<br>文件将在邮件发送后{h}小时删除。",
+      "h2": "你的有声读物已准备好！",
+      "warn": "⏰ 你还有 {r} 的时间下载文件。<br>文件将在邮件发送后{h}小时删除。",
       "warn_archived": "📚 此有声读物已保存在你的云端书库中：只要它还在书库里，你随时都可以下载。",
       "share": "觉得不错？分享给你的朋友！",
       "share_text": "我刚用 Audiobook Maker 把一本电子书转成了有声书——免费且在浏览器即可完成！",
@@ -137,8 +137,8 @@
     "hi": {
       "title": "डाउनलोड",
       "h2": "आपकी ऑडियोबुक तैयार है!",
-      "warn": "⏰ फ़ाइलें डाउनलोड करने के लिए आपके पास {r} शेष हैं.<br>ईमेल भेजे जाने के {h} घंटे बाद उन्हें हटा दिया जाएगा.",
-      "warn_archived": "📚 यह ऑडियोबुक आपकी क्लाउड लाइब्रेरी में सहेजी गई है: जब तक यह लाइब्रेरी में है, आप इसे कभी भी डाउनलोड कर सकते हैं.",
+      "warn": "⏰ फ़ाइलें डाउनलोड करने के लिए आपके पास {r} शेष हैं।<br>ईमेल भेजे जाने के {h} घंटे बाद उन्हें हटा दिया जाएगा।",
+      "warn_archived": "📚 यह ऑडियोबुक आपकी क्लाउड लाइब्रेरी में सहेजी गई है: जब तक यह लाइब्रेरी में है, आप इसे कभी भी डाउनलोड कर सकते हैं।",
       "share": "पसंद आया? अपने दोस्तों के साथ साझा करें!",
       "share_text": "मैंने अभी Audiobook Maker के साथ एक ईबुक को ऑडियोबुक में बदल दिया — मुफ़्त और सीधे ब्राउज़र से!",
       "copied": "कॉपी किया गया!",
@@ -167,7 +167,7 @@
       "title": "Téléchargement indisponible",
       "h2": "Fichier plus disponible",
       "p1": "Ce fichier a été automatiquement supprimé après avoir atteint le nombre maximum de téléchargements autorisés.",
-      "p2": "Pour générer à nouveau le livre audio, visitez :"
+      "p2": "Pour générer à nouveau le livre audio, va sur :"
     },
     "es": {
       "title": "Descarga no disponible",
@@ -190,7 +190,7 @@
     "hi": {
       "title": "डाउनलोड उपलब्ध नहीं",
       "h2": "फ़ाइल अब उपलब्ध नहीं है",
-      "p1": "अधिकतम स्वीकृत डाउनलोड संख्या तक पहुँचने के बाद यह फ़ाइल स्वचालित रूप से हटा दी गई थी.",
+      "p1": "अधिकतम स्वीकृत डाउनलोड संख्या तक पहुँचने के बाद यह फ़ाइल स्वचालित रूप से हटा दी गई थी।",
       "p2": "ऑडियोबुक को फिर से जनरेट करने के लिए, यहाँ जाएँ:"
     }
   },
@@ -212,9 +212,9 @@
       "unavailable": "The file for this translation is no longer available. Reply to the delivery email and we will redo the translation at no extra cost."
     },
     "fr": {
-      "title": "Votre traduction est prête",
-      "h2": "Votre traduction est prête",
-      "p1": "Votre livre traduit est prêt au téléchargement.",
+      "title": "Ta traduction est prête",
+      "h2": "Ta traduction est prête",
+      "p1": "Ton livre traduit est prêt au téléchargement.",
       "btn": "📖 Télécharger la traduction",
       "type_label": "Traduction",
       "unavailable": "Le fichier de cette traduction n'est plus disponible. Réponds à l'e-mail de livraison : nous referons la traduction sans frais supplémentaires."
@@ -236,9 +236,9 @@
       "unavailable": "Die Datei dieser Übersetzung ist nicht mehr verfügbar. Antworte auf die Zustell-E-Mail: Wir erstellen die Übersetzung ohne Zusatzkosten neu."
     },
     "zh": {
-      "title": "您的翻译已就绪",
-      "h2": "您的翻译已就绪",
-      "p1": "您翻译的图书已准备好下载。",
+      "title": "你的翻译已就绪",
+      "h2": "你的翻译已就绪",
+      "p1": "你翻译的图书已准备好下载。",
       "btn": "📖 下载翻译",
       "type_label": "译文",
       "unavailable": "该译文文件已不可用。请回复交付邮件，我们将免费重新翻译。"
@@ -246,7 +246,7 @@
     "hi": {
       "title": "आपका अनुवाद तैयार है",
       "h2": "आपका अनुवाद तैयार है",
-      "p1": "आपकी अनुवादित पुस्तक डाउनलोड के लिए तैयार है.",
+      "p1": "आपकी अनुवादित पुस्तक डाउनलोड के लिए तैयार है।",
       "btn": "📖 अनुवाद डाउनलोड करें",
       "type_label": "अनुवाद",
       "unavailable": "इस अनुवाद की फ़ाइल अब उपलब्ध नहीं है। डिलिवरी इमेल का उत्तर दें: हम बिना अतिरिक्त शुल्क के अनुवाद दोबारा करेंगे।"
@@ -270,7 +270,7 @@
     "fr": {
       "title": "Téléchargement en attente",
       "h2": "Le téléchargement pourra être répété dans quelques secondes",
-      "p1": "Pour éviter les abus, veuillez patienter quelques secondes entre chaque téléchargement.",
+      "p1": "Pour éviter les abus, attends quelques secondes entre chaque téléchargement.",
       "p2": "Temps restant : <strong>{s}</strong> secondes.",
       "auto": "La page s'actualisera automatiquement."
     },
@@ -298,9 +298,9 @@
     "hi": {
       "title": "डाउनलोड प्रतीक्षा में",
       "h2": "डाउनलोड कुछ सेकंड में दोहराया जा सकता है",
-      "p1": "दुरुपयोग से बचने के लिए, कृपया डाउनलोड के बीच कुछ सेकंड प्रतीक्षा करें.",
-      "p2": "शेष समय: <strong>{s}</strong> सेकंड.",
-      "auto": "पृष्ठ स्वचालित रूप से ताज़ा हो जाएगा."
+      "p1": "दुरुपयोग से बचने के लिए, कृपया डाउनलोड के बीच कुछ सेकंड प्रतीक्षा करें।",
+      "p2": "शेष समय: <strong>{s}</strong> सेकंड।",
+      "auto": "पृष्ठ स्वचालित रूप से ताज़ा हो जाएगा।"
     }
   },
   "podcast": {

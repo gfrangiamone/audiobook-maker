@@ -31,13 +31,13 @@
   },
   "fr": {
     "subject": "Audiobook Maker — Bon de remboursement {amount} EUR",
-    "heading": "Votre bon de remboursement",
-    "failed": "{what} de <strong>{title}</strong> n'a pas pu être menée à bien. Votre paiement vous a été entièrement remboursé sous forme de bon{bonus}.",
+    "heading": "Ton bon de remboursement",
+    "failed": "{what} de <strong>{title}</strong> n'a pas pu être menée à bien. Ton paiement t'a été entièrement remboursé sous forme de bon{bonus}.",
     "bonus": ", majoré de {pct} %",
     "code": "Code du bon",
     "value": "Valeur",
     "expiry": "Expiration",
-    "use": "Pour l'utiliser, choisissez le paiement par bon et saisissez ce code avec l'adresse <strong>{email}</strong>. Il est valable pour tous les services payants.",
+    "use": "Pour l'utiliser, choisis le paiement par bon et saisis ce code avec l'adresse <strong>{email}</strong>. Il est valable pour tous les services payants.",
     "note": "Le bon est nominatif et réutilisable : si une opération coûte moins que sa valeur, le solde restant reste disponible jusqu'à l'expiration.",
     "what_names": {
       "optimization": "L'optimisation IA du texte",
@@ -76,8 +76,8 @@
   },
   "zh": {
     "subject": "Audiobook Maker — 退款代金券 {amount} EUR",
-    "heading": "您的退款代金券",
-    "failed": "<strong>{title}</strong> 的{what}未能完成。您的付款已以代金券形式全额退还{bonus}。",
+    "heading": "你的退款代金券",
+    "failed": "<strong>{title}</strong> 的{what}未能完成。你的付款已以代金券形式全额退还{bonus}。",
     "bonus": "，并额外增加 {pct}%",
     "code": "代金券代码",
     "value": "金额",

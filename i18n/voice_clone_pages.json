@@ -143,7 +143,7 @@
     "gone_expired": "L'échantillon vocal auquel renvoie ce lien a expiré et a été supprimé, ainsi que tous les fichiers qui en découlaient.",
     "gone_refunded": "L'échantillon vocal auquel renvoie ce lien a été refusé et remboursé, et ses fichiers ont été supprimés.",
     "gone_generic": "Ce lien n'ouvre plus rien : la voix vers laquelle il pointait n'existe plus, ou l'adresse est incomplète.",
-    "gone_refund": "Si vous aviez payé, vous avez reçu par e-mail un bon correspondant au montant dépensé.",
+    "gone_refund": "Si tu avais payé, tu as reçu par e-mail un bon correspondant au montant dépensé.",
     "gone_books": "Les livres audio déjà générés avec cette voix ne sont pas affectés : ils restent les vôtres.",
     "gone_home": "Retour à Audiobook Maker",
     "device_name_lbl": "Nom de cet appareil",
@@ -161,7 +161,7 @@
     "speed_saved": "enregistrée",
     "cancel_btn": "Annuler",
     "edit_name_btn": "Modifier le nom",
-    "speed_demo_lbl": "Écoutez la voix à la vitesse choisie",
+    "speed_demo_lbl": "Écoute la voix à la vitesse choisie",
     "delete_cancel_btn": "Annuler la suppression"
   },
   "es": {

@@ -182,67 +182,67 @@
   ]
  },
  "fr": {
-  "intro": "<p><strong>En bref :</strong> avec Audiobook Maker, vous pouvez faire lire n'importe quel livre par <strong>votre propre voix</strong>. Enregistrez 22&ndash;25 secondes de votre voix en lisant un court extrait, écoutez deux essais générés avec votre voix clonée et, s'ils vous plaisent, choisissez la voix dans l'onglet <strong>★ Voix PREMIUM</strong> : chaque EPUB, PDF ou TXT devient un livre audio lu par vous. Si le résultat ne vous convainc pas, vous le refusez et recevez un bon d'une valeur égale à ce que vous avez payé.</p><p>C'est idéal pour les parents qui veulent lire l'histoire du soir même à distance, pour les auteurs qui souhaitent narrer leurs propres livres, pour les enseignants qui enregistrent leurs cours et pour tous ceux qui veulent laisser un livre avec leur voix à leurs proches.</p>",
-  "need_h2": "Ce dont vous avez besoin",
+  "intro": "<p><strong>En bref :</strong> avec Audiobook Maker, tu peux faire lire n'importe quel livre par <strong>ta propre voix</strong>. Enregistre 22&ndash;25 secondes de ta voix en lisant un court extrait, écoute deux essais générés avec ta voix clonée et, s'ils te plaisent, choisis la voix dans l'onglet <strong>★ Voix PREMIUM</strong> : chaque EPUB, PDF ou TXT devient un livre audio lu par toi. Si le résultat ne te convainc pas, tu le refuses et tu reçois un bon d'une valeur égale à ce que tu as payé.</p><p>C'est idéal pour les parents qui veulent lire l'histoire du soir même à distance, pour les auteurs qui souhaitent narrer leurs propres livres, pour les enseignants qui enregistrent leurs cours et pour tous ceux qui veulent laisser un livre avec leur voix à leurs proches.</p>",
+  "need_h2": "Ce dont tu as besoin",
   "need": [
    "Une <strong>pièce calme</strong> et un microphone : celui du téléphone, de l'ordinateur portable ou d'un casque suffit.",
    "Environ <strong>5 minutes</strong> pour l'échantillonnage et 1&ndash;4 minutes d'attente pour les essais.",
-   "Une <strong>adresse e-mail</strong> valide : vous recevrez le code-voix et le lien pour gérer ou supprimer la voix.",
+   "Une <strong>adresse e-mail</strong> valide : tu recevras le code-voix et le lien pour gérer ou supprimer la voix.",
    "Le livre à convertir, au format <strong>EPUB, PDF ou TXT</strong>.",
    "L'échantillon peut être enregistré en français, anglais, italien, espagnol, allemand, portugais, néerlandais, chinois, japonais, coréen et hindi."
   ],
-  "steps_h2": "Pas à pas : de votre voix au livre audio",
+  "steps_h2": "Pas à pas : de ta voix au livre audio",
   "steps": [
    [
-    "Ouvrez l'assistant d'échantillonnage",
-    "Sur la page d'accueil d'Audiobook Maker, ouvrez l'onglet <strong>★ Voix PREMIUM</strong> et cliquez sur <strong>«Échantillonnez votre voix»</strong>. Lisez les conditions et cochez <strong>«C'est ma voix et j'ai le droit de l'utiliser»</strong> : vous ne pouvez échantillonner que votre propre voix."
+    "Ouvre l'assistant d'échantillonnage",
+    "Sur la page d'accueil d'Audiobook Maker, ouvre l'onglet <strong>★ Voix PREMIUM</strong> et clique sur <strong>«Échantillonne ta voix»</strong>. Lis les conditions et coche <strong>«C'est ma voix et j'ai le droit de l'utiliser»</strong> : tu ne peux échantillonner que ta propre voix."
    ],
    [
-    "Choisissez la langue, l'accent et le type de voix",
-    "Sélectionnez la langue et l'accent avec lesquels vous parlerez et indiquez si la voix est féminine ou masculine. Ces choix déterminent l'extrait à lire et les livres pour lesquels la voix sera proposée."
+    "Choisis la langue, l'accent et le type de voix",
+    "Sélectionne la langue et l'accent avec lesquels tu parleras et indique si la voix est féminine ou masculine. Ces choix déterminent l'extrait à lire et les livres pour lesquels la voix sera proposée."
    ],
    [
-    "Enregistrez ou importez l'échantillon",
-    "Appuyez sur <strong>«Enregistrer»</strong> et lisez l'extrait à voix haute, calmement et sans vous arrêter, en 22&ndash;25 secondes. Vous pouvez aussi utiliser <strong>«Choisir un fichier audio…»</strong> pour importer un enregistrement (wav, mp3, m4a, ogg ou webm, jusqu'à 20 Mo). Vous pouvez le réécouter et le refaire autant de fois que vous le souhaitez."
+    "Enregistre ou importe l'échantillon",
+    "Appuie sur <strong>«Enregistrer»</strong> et lis l'extrait à voix haute, calmement et sans t'arrêter, en 22&ndash;25 secondes. Tu peux aussi utiliser <strong>«Choisir un fichier audio…»</strong> pour importer un enregistrement (wav, mp3, m4a, ogg ou webm, jusqu'à 20 Mo). Tu peux le réécouter et le refaire autant de fois que tu veux."
    ],
    [
-    "Passez le contrôle de qualité automatique",
+    "Passe le contrôle de qualité automatique",
     "L'échantillon est analysé et transcrit automatiquement : durée incorrecte, bruit de fond, longues pauses, distorsion, son de qualité téléphonique ou extrait ne correspondant pas au texte sont signalés avec une indication précise pour corriger."
    ],
    [
-    "Indiquez votre e-mail et payez",
-    "Donnez un nom à la voix (facultatif), saisissez deux fois votre e-mail et appuyez sur <strong>«Payer et générer les essais»</strong>. Le prix est affiché avant le paiement ; juste après, vous recevez le <strong>code-voix</strong> par e-mail."
+    "Indique ton e-mail et paie",
+    "Donne un nom à la voix (facultatif), saisis deux fois ton e-mail et appuie sur <strong>«Payer et générer les essais»</strong>. Le prix est affiché avant le paiement ; juste après, tu reçois le <strong>code-voix</strong> par e-mail."
    ],
    [
-    "Écoutez les deux essais",
-    "En 1&ndash;4 minutes, deux courts extraits lus avec votre voix clonée sont prêts : un <strong>extrait commun</strong> et un <strong>extrait choisi</strong>. Écoutez-les attentivement, de préférence au casque."
+    "Écoute les deux essais",
+    "En 1&ndash;4 minutes, deux courts extraits lus avec ta voix clonée sont prêts : un <strong>extrait commun</strong> et un <strong>extrait choisi</strong>. Écoute-les attentivement, de préférence au casque."
    ],
    [
-    "Approuvez ou refusez",
-    "Si le résultat vous plaît, appuyez sur <strong>«Approuver»</strong>. Sinon, appuyez sur <strong>«Refuser et demander un remboursement»</strong> et écrivez brièvement pourquoi : la voix est supprimée et vous recevez par e-mail un bon de la valeur payée, utilisable pour les services Premium."
+    "Approuve ou refuse",
+    "Si le résultat te plaît, appuie sur <strong>«Approuver»</strong>. Sinon, appuie sur <strong>«Refuser et demander un remboursement»</strong> et écris brièvement pourquoi : la voix est supprimée et tu reçois par e-mail un bon de la valeur payée, utilisable pour les services Premium."
    ],
    [
-    "Générez le livre audio avec votre voix",
-    "Importez votre EPUB, PDF ou TXT, ouvrez <strong>★ Voix PREMIUM</strong> et choisissez votre voix dans le groupe <strong>«Vos voix»</strong> en haut de la liste (il apparaît lorsque la langue du livre correspond à celle de la voix). Vérifiez l'estimation du coût et lancez la génération : vous obtenez des fichiers MP3 ou un livre audio M4B avec chapitres, lu avec votre voix."
+    "Génère le livre audio avec ta voix",
+    "Importe ton EPUB, PDF ou TXT, ouvre <strong>★ Voix PREMIUM</strong> et choisis ta voix dans le groupe <strong>«Tes voix»</strong> en haut de la liste (il apparaît lorsque la langue du livre correspond à celle de la voix). Vérifie l'estimation du coût et lance la génération : tu obtiens des fichiers MP3 ou un livre audio M4B avec chapitres, lu avec ta voix."
    ]
   ],
-  "tips_h2": "Conseils pour un échantillon qui vous ressemble",
+  "tips_h2": "Conseils pour un échantillon qui te ressemble",
   "tips": [
-   "Enregistrez dans une petite pièce avec rideaux, tapis ou meubles : les pièces vides ajoutent un écho que la voix clonée reproduira.",
-   "Placez le micro à 15&ndash;20 cm de la bouche et ne criez pas : un échantillon saturé produit une voix saturée.",
-   "Lisez avec le ton souhaité pour le livre audio : calme et naturel pour les romans, un peu plus vivant pour les histoires pour enfants.",
-   "Éteignez ventilateurs, climatisation et notifications ; n'enregistrez pas près d'une fenêtre donnant sur la rue.",
-   "N'utilisez pas de messages vocaux ou d'appels téléphoniques comme source : l'audio à bande étroite est refusé par le contrôle de qualité."
+   "Enregistre dans une petite pièce avec rideaux, tapis ou meubles : les pièces vides ajoutent un écho que la voix clonée reproduira.",
+   "Place le micro à 15&ndash;20 cm de la bouche et ne crie pas : un échantillon saturé produit une voix saturée.",
+   "Lis avec le ton souhaité pour le livre audio : calme et naturel pour les romans, un peu plus vivant pour les histoires pour enfants.",
+   "Éteins ventilateurs, climatisation et notifications ; n'enregistre pas près d'une fenêtre donnant sur la rue.",
+   "N'utilise pas de messages vocaux ou d'appels téléphoniques comme source : l'audio à bande étroite est refusé par le contrôle de qualité."
   ],
-  "devices_h2": "Utiliser votre voix sur d'autres appareils et en famille",
-  "devices": "<p>La voix est immédiatement disponible sur l'appareil où vous l'avez créée. Pour l'utiliser sur un autre téléphone, une tablette ou un ordinateur, ouvrez-y l'assistant, choisissez <strong>«Quelqu’un vous a donné un code-voix ?»</strong> et remplissez <strong>«Ajouter avec un code-voix»</strong> avec le code-voix, le nom de l'appareil et une courte présentation.</p><p>Le propriétaire de la voix reçoit un e-mail avec cette présentation et un <strong>code de confirmation valable 24 heures</strong> : l'appareil n'est autorisé qu'après sa saisie. Vous pouvez ainsi partager votre voix avec votre conjoint, vos enfants ou vos grands-parents, et personne ne peut l'utiliser sans votre accord.</p>",
-  "privacy_h2": "Confidentialité et contrôle de votre voix",
+  "devices_h2": "Utiliser ta voix sur d'autres appareils et en famille",
+  "devices": "<p>La voix est immédiatement disponible sur l'appareil où tu l'as créée. Pour l'utiliser sur un autre téléphone, une tablette ou un ordinateur, ouvres-y l'assistant, choisis <strong>«Quelqu’un t'a donné un code-voix ?»</strong> et remplis <strong>«Ajouter avec un code-voix»</strong> avec le code-voix, le nom de l'appareil et une courte présentation.</p><p>Le propriétaire de la voix reçoit un e-mail avec cette présentation et un <strong>code de confirmation valable 24 heures</strong> : l'appareil n'est autorisé qu'après sa saisie. Tu peux ainsi partager ta voix avec ton conjoint, tes enfants ou tes grands-parents, et personne ne peut l'utiliser sans ton accord.</p>",
+  "privacy_h2": "Confidentialité et contrôle de ta voix",
   "privacy": [
-   "Seule votre propre voix peut être échantillonnée, et le consentement est demandé explicitement avant l'enregistrement.",
-   "Depuis le lien de l'e-mail, vous voyez les appareils autorisés et pouvez <strong>supprimer la voix</strong> à tout moment.",
+   "Seule ta propre voix peut être échantillonnée, et le consentement est demandé explicitement avant l'enregistrement.",
+   "Depuis le lien de l'e-mail, tu vois les appareils autorisés et tu peux <strong>supprimer la voix</strong> à tout moment.",
    "Sur chaque appareil, <strong>«Retirer de cet appareil»</strong> retire la voix de cet appareil uniquement.",
    "La voix expire après <strong>un an sans utilisation</strong> (chaque livre audio renouvelle l'échéance) ; un rappel est envoyé par e-mail 30 jours avant.",
-   "Gardez le code-voix confidentiel : qui le possède peut vous demander d'utiliser votre voix, mais votre confirmation reste nécessaire."
+   "Garde le code-voix confidentiel : qui le possède peut te demander d'utiliser ta voix, mais ta confirmation reste nécessaire."
   ],
   "faq_h2": "Questions fréquentes",
   "faq": [
@@ -252,15 +252,15 @@
    ],
    [
     "Puis-je lire un livre dans une autre langue que celle de l'échantillon ?",
-    "La voix est proposée pour les livres dans la langue et l'accent choisis lors de l'échantillonnage. Pour narrer dans une autre langue, échantillonnez à nouveau votre voix dans cette langue."
+    "La voix est proposée pour les livres dans la langue et l'accent choisis lors de l'échantillonnage. Pour narrer dans une autre langue, échantillonne à nouveau ta voix dans cette langue."
    ],
    [
     "Que se passe-t-il si ma voix clonée ne me plaît pas ?",
-    "Après avoir écouté les deux essais, vous pouvez refuser la voix en expliquant brièvement pourquoi. La voix est supprimée et vous recevez par e-mail un bon de la valeur payée, utilisable pour les services Premium de la plateforme."
+    "Après avoir écouté les deux essais, tu peux refuser la voix en expliquant brièvement pourquoi. La voix est supprimée et tu reçois par e-mail un bon de la valeur payée, utilisable pour les services Premium de la plateforme."
    ],
    [
     "Quelqu'un d'autre peut-il utiliser ma voix sans autorisation ?",
-    "Non. Un nouvel appareil nécessite le code-voix et votre accord : vous recevez un e-mail avec le nom de l'appareil et la présentation du demandeur, et seul le code de confirmation que vous lui communiquez (valable 24 heures) l'autorise."
+    "Non. Un nouvel appareil nécessite le code-voix et ton accord : tu reçois un e-mail avec le nom de l'appareil et la présentation du demandeur, et seul le code de confirmation que tu lui communiques (valable 24 heures) l'autorise."
    ],
    [
     "Quels fichiers puis-je transformer en livre audio avec ma voix ?",
@@ -268,7 +268,7 @@
    ],
    [
     "Combien de temps ma voix reste-t-elle disponible ?",
-    "Tant que vous l'utilisez : la voix expire après un an d'inactivité et chaque livre audio généré renouvelle la période. Vous recevez un rappel par e-mail avant l'expiration et pouvez la supprimer plus tôt depuis le lien de gestion."
+    "Tant que tu l'utilises : la voix expire après un an d'inactivité et chaque livre audio généré renouvelle la période. Tu reçois un rappel par e-mail avant l'expiration et tu peux la supprimer plus tôt depuis le lien de gestion."
    ]
   ]
  },
@@ -364,85 +364,85 @@
   ]
  },
  "de": {
-  "intro": "<p><strong>Kurz gesagt:</strong> Mit Audiobook Maker können Sie jedes Buch mit <strong>Ihrer eigenen Stimme</strong> vorlesen lassen. Nehmen Sie 22&ndash;25 Sekunden Ihrer Stimme auf, während Sie einen kurzen Text lesen, hören Sie sich zwei mit Ihrer geklonten Stimme erzeugte Hörproben an und wählen Sie die Stimme, wenn sie Ihnen gefällt, im Tab <strong>★ PREMIUM-Stimmen</strong>: Jedes EPUB, PDF oder TXT wird zu einem Hörbuch, gelesen von Ihnen. Überzeugt Sie das Ergebnis nicht, lehnen Sie ab und erhalten einen Gutschein in Höhe des bezahlten Betrags.</p><p>Ideal für Eltern, die auch aus der Ferne die Gutenachtgeschichte vorlesen möchten, für Autorinnen und Autoren, die ihre eigenen Bücher sprechen wollen, für Lehrkräfte, die Unterrichtsmaterial aufnehmen, und für alle, die ihren Liebsten ein Buch mit der eigenen Stimme hinterlassen möchten.</p>",
-  "need_h2": "Was Sie brauchen",
+  "intro": "<p><strong>Kurz gesagt:</strong> Mit Audiobook Maker kannst du jedes Buch mit <strong>deiner eigenen Stimme</strong> vorlesen lassen. Nimm 22&ndash;25 Sekunden deiner Stimme auf, während du einen kurzen Text liest, hör dir zwei mit deiner geklonten Stimme erzeugte Hörproben an und wähle die Stimme, wenn sie dir gefällt, im Tab <strong>★ PREMIUM-Stimmen</strong>: Jedes EPUB, PDF oder TXT wird zu einem Hörbuch, gelesen von dir. Überzeugt dich das Ergebnis nicht, lehnst du ab und erhältst einen Gutschein in Höhe des bezahlten Betrags.</p><p>Ideal für Eltern, die auch aus der Ferne die Gutenachtgeschichte vorlesen möchten, für Autorinnen und Autoren, die ihre eigenen Bücher sprechen wollen, für Lehrkräfte, die Unterrichtsmaterial aufnehmen, und für alle, die ihren Liebsten ein Buch mit der eigenen Stimme hinterlassen möchten.</p>",
+  "need_h2": "Was du brauchst",
   "need": [
    "Einen <strong>ruhigen Raum</strong> und ein Mikrofon: das des Smartphones, Laptops oder eines Headsets genügt.",
    "Etwa <strong>5 Minuten</strong> für die Aufnahme und 1&ndash;4 Minuten Wartezeit für die Hörproben.",
    "Eine gültige <strong>E-Mail-Adresse</strong>: Sie erhalten den Stimmcode und den Link zum Verwalten oder Löschen der Stimme.",
-   "Das Buch, das Sie umwandeln möchten, im Format <strong>EPUB, PDF oder TXT</strong>.",
+   "Das Buch, das du umwandeln möchtest, im Format <strong>EPUB, PDF oder TXT</strong>.",
    "Die Stimmprobe kann auf Deutsch, Englisch, Italienisch, Französisch, Spanisch, Portugiesisch, Niederländisch, Chinesisch, Japanisch, Koreanisch und Hindi aufgenommen werden."
   ],
-  "steps_h2": "Schritt für Schritt: von Ihrer Stimme zum Hörbuch",
+  "steps_h2": "Schritt für Schritt: von deiner Stimme zum Hörbuch",
   "steps": [
    [
-    "Öffnen Sie den Assistenten für die Stimmaufnahme",
-    "Öffnen Sie auf der Startseite von Audiobook Maker den Tab <strong>★ PREMIUM-Stimmen</strong> und klicken Sie auf <strong>«Stimme aufnehmen»</strong>. Lesen Sie die Bedingungen und setzen Sie das Häkchen bei <strong>«Das ist meine Stimme, und ich habe das Recht, sie zu nutzen»</strong>: Sie können nur Ihre eigene Stimme aufnehmen."
+    "Öffne den Assistenten für die Stimmaufnahme",
+    "Öffne auf der Startseite von Audiobook Maker den Tab <strong>★ PREMIUM-Stimmen</strong> und klicke auf <strong>«Stimme aufnehmen»</strong>. Lies die Bedingungen und setze das Häkchen bei <strong>«Das ist meine Stimme, und ich habe das Recht, sie zu nutzen»</strong>: Du kannst nur deine eigene Stimme aufnehmen."
    ],
    [
-    "Wählen Sie Sprache, Akzent und Stimmtyp",
-    "Wählen Sie die Sprache und den Akzent, in denen Sie sprechen, und ob die Stimme weiblich oder männlich ist. Diese Angaben bestimmen den Text, den Sie vorlesen, und die Bücher, für die die Stimme angeboten wird."
+    "Wähle Sprache, Akzent und Stimmtyp",
+    "Wähle die Sprache und den Akzent, in denen du sprichst, und ob die Stimme weiblich oder männlich ist. Diese Angaben bestimmen den Text, den du vorliest, und die Bücher, für die die Stimme angeboten wird."
    ],
    [
-    "Nehmen Sie die Stimmprobe auf oder laden Sie sie hoch",
-    "Drücken Sie <strong>«Aufnehmen»</strong> und lesen Sie den Text laut, ruhig und ohne Unterbrechung in 22&ndash;25 Sekunden vor. Alternativ laden Sie mit <strong>«Audiodatei auswählen…»</strong> eine Aufnahme hoch (wav, mp3, m4a, ogg oder webm, bis 20 MB). Sie können sie beliebig oft anhören und wiederholen."
+    "Nimm die Stimmprobe auf oder lade sie hoch",
+    "Drücke <strong>«Aufnehmen»</strong> und lies den Text laut, ruhig und ohne Unterbrechung in 22&ndash;25 Sekunden vor. Alternativ lädst du mit <strong>«Audiodatei auswählen…»</strong> eine Aufnahme hoch (wav, mp3, m4a, ogg oder webm, bis 20 MB). Du kannst sie beliebig oft anhören und wiederholen."
    ],
    [
-    "Bestehen Sie die automatische Qualitätsprüfung",
+    "Bestehe die automatische Qualitätsprüfung",
     "Die Stimmprobe wird automatisch analysiert und transkribiert: falsche Länge, Hintergrundgeräusche, lange Pausen, Verzerrung, Audio in Telefonqualität oder ein Text, der nicht zur Vorlage passt, werden mit einem genauen Hinweis zur Behebung gemeldet."
    ],
    [
     "E-Mail angeben und bezahlen",
-    "Geben Sie der Stimme einen Namen (optional), tragen Sie Ihre E-Mail-Adresse zweimal ein und drücken Sie <strong>«Bezahlen und Hörproben erzeugen»</strong>. Der Preis wird vor der Zahlung angezeigt; direkt danach erhalten Sie den <strong>Stimmcode</strong> per E-Mail."
+    "Gib der Stimme einen Namen (optional), trage deine E-Mail-Adresse zweimal ein und drücke <strong>«Bezahlen und Hörproben erzeugen»</strong>. Der Preis wird vor der Zahlung angezeigt; direkt danach erhältst du den <strong>Stimmcode</strong> per E-Mail."
    ],
    [
-    "Hören Sie die beiden Hörproben an",
-    "In 1&ndash;4 Minuten sind zwei kurze Passagen mit Ihrer geklonten Stimme fertig: eine <strong>gemeinsame Passage</strong> und eine <strong>gewählte Passage</strong>. Hören Sie sie aufmerksam an, am besten mit Kopfhörern."
+    "Hör dir die beiden Hörproben an",
+    "In 1&ndash;4 Minuten sind zwei kurze Passagen mit deiner geklonten Stimme fertig: eine <strong>gemeinsame Passage</strong> und eine <strong>gewählte Passage</strong>. Hör sie dir aufmerksam an, am besten mit Kopfhörern."
    ],
    [
     "Freigeben oder ablehnen",
-    "Gefällt Ihnen das Ergebnis, drücken Sie <strong>«Genehmigen»</strong>. Andernfalls drücken Sie <strong>«Ablehnen und Rückerstattung verlangen»</strong> und nennen kurz den Grund: Die Stimme wird gelöscht und Sie erhalten per E-Mail einen Gutschein in Höhe des bezahlten Betrags für die Premium-Dienste."
+    "Gefällt dir das Ergebnis, drücke <strong>«Genehmigen»</strong>. Andernfalls drücke <strong>«Ablehnen und Rückerstattung verlangen»</strong> und nenne kurz den Grund: Die Stimme wird gelöscht und du erhältst per E-Mail einen Gutschein in Höhe des bezahlten Betrags für die Premium-Dienste."
    ],
    [
-    "Erzeugen Sie das Hörbuch mit Ihrer Stimme",
-    "Laden Sie Ihr EPUB, PDF oder TXT hoch, öffnen Sie <strong>★ PREMIUM-Stimmen</strong> und wählen Sie Ihre Stimme in der Gruppe <strong>«Deine Stimmen»</strong> oben in der Liste (sie erscheint, wenn die Sprache des Buchs der Sprache der Stimme entspricht). Prüfen Sie die Kostenschätzung und starten Sie die Erzeugung: Sie erhalten MP3-Dateien oder ein M4B-Hörbuch mit Kapiteln, gelesen mit Ihrer Stimme."
+    "Erzeuge das Hörbuch mit deiner Stimme",
+    "Lade dein EPUB, PDF oder TXT hoch, öffne <strong>★ PREMIUM-Stimmen</strong> und wähle deine Stimme in der Gruppe <strong>«Deine Stimmen»</strong> oben in der Liste (sie erscheint, wenn die Sprache des Buchs der Sprache der Stimme entspricht). Prüfe die Kostenschätzung und starte die Erzeugung: Du erhältst MP3-Dateien oder ein M4B-Hörbuch mit Kapiteln, gelesen mit deiner Stimme."
    ]
   ],
-  "tips_h2": "Tipps für eine Stimmprobe, die wie Sie klingt",
+  "tips_h2": "Tipps für eine Stimmprobe, die wie du klingt",
   "tips": [
-   "Nehmen Sie in einem kleinen Raum mit Vorhängen, Teppichen oder Möbeln auf: Kahle Räume erzeugen Hall, den die geklonte Stimme übernimmt.",
-   "Halten Sie das Mikrofon 15&ndash;20 cm vom Mund entfernt und sprechen Sie nicht zu laut: Eine übersteuerte Probe ergibt eine übersteuerte Stimme.",
-   "Lesen Sie in dem Ton, den Sie im Hörbuch möchten: ruhig und natürlich für Romane, etwas lebhafter für Kindergeschichten.",
-   "Schalten Sie Ventilatoren, Klimaanlage und Benachrichtigungen aus; nehmen Sie nicht neben einem Fenster zur Straße auf.",
-   "Verwenden Sie keine Sprachnachrichten oder Telefonate als Quelle: Schmalbandiges Audio wird von der Qualitätsprüfung abgelehnt."
+   "Nimm in einem kleinen Raum mit Vorhängen, Teppichen oder Möbeln auf: Kahle Räume erzeugen Hall, den die geklonte Stimme übernimmt.",
+   "Halte das Mikrofon 15&ndash;20 cm vom Mund entfernt und sprich nicht zu laut: Eine übersteuerte Probe ergibt eine übersteuerte Stimme.",
+   "Lies in dem Ton, den du im Hörbuch möchtest: ruhig und natürlich für Romane, etwas lebhafter für Kindergeschichten.",
+   "Schalte Ventilatoren, Klimaanlage und Benachrichtigungen aus; nimm nicht neben einem Fenster zur Straße auf.",
+   "Verwende keine Sprachnachrichten oder Telefonate als Quelle: Schmalbandiges Audio wird von der Qualitätsprüfung abgelehnt."
   ],
-  "devices_h2": "Ihre Stimme auf anderen Geräten und in der Familie nutzen",
-  "devices": "<p>Die Stimme steht sofort auf dem Gerät zur Verfügung, auf dem Sie sie erstellt haben. Um sie auf einem anderen Smartphone, Tablet oder Computer zu nutzen, öffnen Sie dort den Assistenten, wählen <strong>«Hat dir jemand einen Stimmcode gegeben?»</strong> und füllen <strong>«Mit Stimmcode hinzufügen»</strong> mit dem Stimmcode, dem Gerätenamen und einer kurzen Vorstellung aus.</p><p>Der Eigentümer der Stimme erhält eine E-Mail mit dieser Vorstellung und einem <strong>24 Stunden gültigen Bestätigungscode</strong>: Erst nach dessen Eingabe ist das Gerät freigegeben. So können Sie Ihre Stimme mit Partner, Kindern oder Großeltern teilen, und niemand kann sie ohne Ihre Zustimmung verwenden.</p>",
-  "privacy_h2": "Datenschutz und Kontrolle über Ihre Stimme",
+  "devices_h2": "Deine Stimme auf anderen Geräten und in der Familie nutzen",
+  "devices": "<p>Die Stimme steht sofort auf dem Gerät zur Verfügung, auf dem du sie erstellt hast. Um sie auf einem anderen Smartphone, Tablet oder Computer zu nutzen, öffne dort den Assistenten, wähle <strong>«Hat dir jemand einen Stimmcode gegeben?»</strong> und fülle <strong>«Mit Stimmcode hinzufügen»</strong> mit dem Stimmcode, dem Gerätenamen und einer kurzen Vorstellung aus.</p><p>Der Eigentümer der Stimme erhält eine E-Mail mit dieser Vorstellung und einem <strong>24 Stunden gültigen Bestätigungscode</strong>: Erst nach dessen Eingabe ist das Gerät freigegeben. So kannst du deine Stimme mit Partner, Kindern oder Großeltern teilen, und niemand kann sie ohne deine Zustimmung verwenden.</p>",
+  "privacy_h2": "Datenschutz und Kontrolle über deine Stimme",
   "privacy": [
-   "Sie können nur Ihre eigene Stimme aufnehmen; die Einwilligung wird vor der Aufnahme ausdrücklich abgefragt.",
-   "Über den Link in der E-Mail sehen Sie die freigegebenen Geräte und können <strong>die Stimme jederzeit löschen</strong>.",
+   "Du kannst nur deine eigene Stimme aufnehmen; die Einwilligung wird vor der Aufnahme ausdrücklich abgefragt.",
+   "Über den Link in der E-Mail siehst du die freigegebenen Geräte und kannst <strong>die Stimme jederzeit löschen</strong>.",
    "Auf jedem Gerät entfernt <strong>«Von diesem Gerät entfernen»</strong> die Stimme nur von diesem Gerät.",
-   "Die Stimme verfällt nach <strong>einem Jahr ohne Nutzung</strong> (jedes Hörbuch verlängert die Frist); 30 Tage vorher erhalten Sie eine Erinnerung per E-Mail.",
-   "Halten Sie den Stimmcode geheim: Wer ihn besitzt, kann die Nutzung Ihrer Stimme anfragen, braucht aber weiterhin Ihre Bestätigung."
+   "Die Stimme verfällt nach <strong>einem Jahr ohne Nutzung</strong> (jedes Hörbuch verlängert die Frist); 30 Tage vorher erhältst du eine Erinnerung per E-Mail.",
+   "Halte den Stimmcode geheim: Wer ihn besitzt, kann die Nutzung deiner Stimme anfragen, braucht aber weiterhin deine Bestätigung."
   ],
   "faq_h2": "Häufige Fragen",
   "faq": [
    [
     "Wie lang muss die Stimmprobe sein?",
-    "22 bis 25 Sekunden durchgehendes Sprechen, beim Vorlesen des vom Assistenten vorgeschlagenen Textes. Zu kurze oder zu lange Aufnahmen werden von der automatischen Prüfung abgelehnt, die Ihnen sagt, was zu korrigieren ist."
+    "22 bis 25 Sekunden durchgehendes Sprechen, beim Vorlesen des vom Assistenten vorgeschlagenen Textes. Zu kurze oder zu lange Aufnahmen werden von der automatischen Prüfung abgelehnt, die dir sagt, was zu korrigieren ist."
    ],
    [
     "Kann ich ein Buch in einer anderen Sprache als der meiner Stimmprobe vorlesen lassen?",
-    "Die Stimme wird für Bücher in der Sprache und dem Akzent angeboten, die Sie bei der Aufnahme gewählt haben. Für eine andere Sprache nehmen Sie Ihre Stimme in dieser Sprache erneut auf."
+    "Die Stimme wird für Bücher in der Sprache und dem Akzent angeboten, die du bei der Aufnahme gewählt hast. Für eine andere Sprache nimmst du deine Stimme in dieser Sprache erneut auf."
    ],
    [
     "Was passiert, wenn mir meine geklonte Stimme nicht gefällt?",
-    "Nach dem Anhören der beiden Hörproben können Sie die Stimme ablehnen und kurz begründen, warum. Die Stimme wird gelöscht und Sie erhalten per E-Mail einen Gutschein in Höhe des bezahlten Betrags für die Premium-Dienste der Plattform."
+    "Nach dem Anhören der beiden Hörproben kannst du die Stimme ablehnen und kurz begründen, warum. Die Stimme wird gelöscht und du erhältst per E-Mail einen Gutschein in Höhe des bezahlten Betrags für die Premium-Dienste der Plattform."
    ],
    [
     "Kann jemand anderes meine Stimme ohne Erlaubnis nutzen?",
-    "Nein. Ein neues Gerät braucht den Stimmcode und Ihre Zustimmung: Sie erhalten eine E-Mail mit dem Gerätenamen und der Vorstellung der anfragenden Person, und erst der Bestätigungscode, den Sie weitergeben (24 Stunden gültig), gibt das Gerät frei."
+    "Nein. Ein neues Gerät braucht den Stimmcode und deine Zustimmung: Du erhältst eine E-Mail mit dem Gerätenamen und der Vorstellung der anfragenden Person, und erst der Bestätigungscode, den du weitergibst (24 Stunden gültig), gibt das Gerät frei."
    ],
    [
     "Welche Dateien kann ich mit meiner Stimme in ein Hörbuch umwandeln?",
@@ -450,7 +450,7 @@
    ],
    [
     "Wie lange bleibt meine Stimme verfügbar?",
-    "Solange Sie sie nutzen: Die Stimme verfällt nach einem Jahr ohne Nutzung, und jedes erzeugte Hörbuch verlängert die Frist. Vor dem Ablauf erhalten Sie eine Erinnerung per E-Mail und können sie über den Verwaltungslink auch früher löschen."
+    "Solange du sie nutzt: Die Stimme verfällt nach einem Jahr ohne Nutzung, und jedes erzeugte Hörbuch verlängert die Frist. Vor dem Ablauf erhältst du eine Erinnerung per E-Mail und kannst sie über den Verwaltungslink auch früher löschen."
    ]
   ]
  },
@@ -546,93 +546,93 @@
   ]
  },
  "hi": {
-  "intro": "<p><strong>संक्षेप में:</strong> Audiobook Maker के साथ आप किसी भी किताब को <strong>अपनी ही आवाज़</strong> में पढ़वा सकते हैं. एक छोटा अंश पढ़ते हुए अपनी आवाज़ के 22&ndash;25 सेकंड रिकॉर्ड करें, अपनी क्लोन की गई आवाज़ में बने दो ट्रायल सुनें और पसंद आने पर <strong>★ प्रीमियम आवाज़ें</strong> टैब में वह आवाज़ चुनें: हर EPUB, PDF या TXT आपकी आवाज़ में पढ़ी गई ऑडियोबुक बन जाती है. अगर नतीजा पसंद न आए, तो आप उसे अस्वीकार करके चुकाई गई राशि के बराबर वाउचर पाते हैं.</p><p>यह उन माता-पिता के लिए आदर्श है जो दूर रहकर भी बच्चों को सोते समय कहानी सुनाना चाहते हैं, उन लेखकों के लिए जो अपनी किताबें ख़ुद पढ़ना चाहते हैं, पाठ्य सामग्री रिकॉर्ड करने वाले शिक्षकों के लिए, और हर उस व्यक्ति के लिए जो अपनों के लिए अपनी आवाज़ में एक किताब छोड़ना चाहता है.</p>",
+  "intro": "<p><strong>संक्षेप में:</strong> Audiobook Maker के साथ आप किसी भी किताब को <strong>अपनी ही आवाज़</strong> में पढ़वा सकते हैं। एक छोटा अंश पढ़ते हुए अपनी आवाज़ के 22&ndash;25 सेकंड रिकॉर्ड करें, अपनी क्लोन की गई आवाज़ में बने दो ट्रायल सुनें और पसंद आने पर <strong>★ प्रीमियम आवाज़ें</strong> टैब में वह आवाज़ चुनें: हर EPUB, PDF या TXT आपकी आवाज़ में पढ़ी गई ऑडियोबुक बन जाती है। अगर नतीजा पसंद न आए, तो आप उसे अस्वीकार करके चुकाई गई राशि के बराबर वाउचर पाते हैं।</p><p>यह उन माता-पिता के लिए आदर्श है जो दूर रहकर भी बच्चों को सोते समय कहानी सुनाना चाहते हैं, उन लेखकों के लिए जो अपनी किताबें ख़ुद पढ़ना चाहते हैं, पाठ्य सामग्री रिकॉर्ड करने वाले शिक्षकों के लिए, और हर उस व्यक्ति के लिए जो अपनों के लिए अपनी आवाज़ में एक किताब छोड़ना चाहता है।</p>",
   "need_h2": "आपको क्या चाहिए",
   "need": [
-   "एक <strong>शांत कमरा</strong> और माइक्रोफ़ोन: फ़ोन, लैपटॉप या हेडसेट का माइक्रोफ़ोन काफ़ी है.",
-   "सैंपल के लिए लगभग <strong>5 मिनट</strong> और ट्रायल बनने के लिए 1&ndash;4 मिनट का इंतज़ार.",
-   "एक मान्य <strong>ईमेल पता</strong>: आपको वॉइस कोड और आवाज़ को प्रबंधित करने या हटाने का लिंक मिलेगा.",
-   "बदलने के लिए किताब, <strong>EPUB, PDF या TXT</strong> फ़ॉर्मैट में.",
-   "सैंपल इन भाषाओं में रिकॉर्ड किया जा सकता है: हिंदी, अंग्रेज़ी, इतालवी, फ़्रेंच, स्पेनिश, जर्मन, पुर्तगाली, डच, चीनी, जापानी और कोरियाई."
+   "एक <strong>शांत कमरा</strong> और माइक्रोफ़ोन: फ़ोन, लैपटॉप या हेडसेट का माइक्रोफ़ोन काफ़ी है।",
+   "सैंपल के लिए लगभग <strong>5 मिनट</strong> और ट्रायल बनने के लिए 1&ndash;4 मिनट का इंतज़ार।",
+   "एक मान्य <strong>ईमेल पता</strong>: आपको वॉइस कोड और आवाज़ को प्रबंधित करने या हटाने का लिंक मिलेगा।",
+   "बदलने के लिए किताब, <strong>EPUB, PDF या TXT</strong> फ़ॉर्मैट में।",
+   "सैंपल इन भाषाओं में रिकॉर्ड किया जा सकता है: हिंदी, अंग्रेज़ी, इतालवी, फ़्रेंच, स्पेनिश, जर्मन, पुर्तगाली, डच, चीनी, जापानी और कोरियाई।"
   ],
   "steps_h2": "चरण-दर-चरण: आपकी आवाज़ से ऑडियोबुक तक",
   "steps": [
    [
     "आवाज़ का नमूना देने की प्रक्रिया खोलें",
-    "Audiobook Maker के होम पेज पर <strong>★ प्रीमियम आवाज़ें</strong> टैब खोलें और <strong>«अपनी आवाज़ का नमूना दें»</strong> पर क्लिक करें. शर्तें पढ़ें और <strong>«यह मेरी आवाज़ है और इसे उपयोग करने का मुझे अधिकार है»</strong> पर टिक करें: आप केवल अपनी ही आवाज़ का नमूना दे सकते हैं."
+    "Audiobook Maker के होम पेज पर <strong>★ प्रीमियम आवाज़ें</strong> टैब खोलें और <strong>«अपनी आवाज़ का नमूना दें»</strong> पर क्लिक करें। शर्तें पढ़ें और <strong>«यह मेरी आवाज़ है और इसे उपयोग करने का मुझे अधिकार है»</strong> पर टिक करें: आप केवल अपनी ही आवाज़ का नमूना दे सकते हैं।"
    ],
    [
     "भाषा, लहजा और आवाज़ का प्रकार चुनें",
-    "वह भाषा और लहजा चुनें जिसमें आप बोलेंगे, और बताएँ कि आवाज़ महिला की है या पुरुष की. इन्हीं से तय होता है कि आपको कौन-सा अंश पढ़ना है और यह आवाज़ किन किताबों के लिए उपलब्ध होगी."
+    "वह भाषा और लहजा चुनें जिसमें आप बोलेंगे, और बताएँ कि आवाज़ महिला की है या पुरुष की। इन्हीं से तय होता है कि आपको कौन-सा अंश पढ़ना है और यह आवाज़ किन किताबों के लिए उपलब्ध होगी।"
    ],
    [
     "सैंपल रिकॉर्ड या अपलोड करें",
-    "<strong>«रिकॉर्ड करें»</strong> दबाएँ और अंश को 22&ndash;25 सेकंड में शांति से, बिना रुके, ज़ोर से पढ़ें. या <strong>«एक ऑडियो फ़ाइल चुनें…»</strong> से कोई रिकॉर्डिंग अपलोड करें (wav, mp3, m4a, ogg या webm, 20 MB तक). आप इसे जितनी बार चाहें सुन और दोबारा रिकॉर्ड कर सकते हैं."
+    "<strong>«रिकॉर्ड करें»</strong> दबाएँ और अंश को 22&ndash;25 सेकंड में शांति से, बिना रुके, ज़ोर से पढ़ें। या <strong>«एक ऑडियो फ़ाइल चुनें…»</strong> से कोई रिकॉर्डिंग अपलोड करें (wav, mp3, m4a, ogg या webm, 20 MB तक). आप इसे जितनी बार चाहें सुन और दोबारा रिकॉर्ड कर सकते हैं।"
    ],
    [
     "स्वचालित गुणवत्ता जाँच पास करें",
-    "सैंपल का अपने-आप विश्लेषण और ट्रांसक्रिप्शन होता है: गलत अवधि, पृष्ठभूमि का शोर, लंबे विराम, विकृति, फ़ोन जैसी गुणवत्ता वाला ऑडियो या पाठ से मेल न खाता अंश होने पर ठीक करने का सटीक सुझाव दिखाया जाता है."
+    "सैंपल का अपने-आप विश्लेषण और ट्रांसक्रिप्शन होता है: गलत अवधि, पृष्ठभूमि का शोर, लंबे विराम, विकृति, फ़ोन जैसी गुणवत्ता वाला ऑडियो या पाठ से मेल न खाता अंश होने पर ठीक करने का सटीक सुझाव दिखाया जाता है।"
    ],
    [
     "ईमेल डालें और भुगतान करें",
-    "आवाज़ को नाम दें (वैकल्पिक), अपना ईमेल दो बार लिखें और <strong>«भुगतान करें और नमूने बनाएं»</strong> दबाएँ. कीमत भुगतान से पहले दिखाई जाती है; उसके तुरंत बाद आपको ईमेल से <strong>वॉइस कोड</strong> मिलता है."
+    "आवाज़ को नाम दें (वैकल्पिक), अपना ईमेल दो बार लिखें और <strong>«भुगतान करें और नमूने बनाएं»</strong> दबाएँ। कीमत भुगतान से पहले दिखाई जाती है; उसके तुरंत बाद आपको ईमेल से <strong>वॉइस कोड</strong> मिलता है।"
    ],
    [
     "दोनों ट्रायल सुनें",
-    "1&ndash;4 मिनट में आपकी क्लोन की गई आवाज़ में पढ़े गए दो छोटे अंश तैयार हो जाते हैं: एक <strong>सामान्य अंश</strong> और एक <strong>चुना गया अंश</strong>. इन्हें ध्यान से सुनें, हो सके तो हेडफ़ोन लगाकर."
+    "1&ndash;4 मिनट में आपकी क्लोन की गई आवाज़ में पढ़े गए दो छोटे अंश तैयार हो जाते हैं: एक <strong>सामान्य अंश</strong> और एक <strong>चुना गया अंश</strong>. इन्हें ध्यान से सुनें, हो सके तो हेडफ़ोन लगाकर।"
    ],
    [
     "स्वीकृत या अस्वीकार करें",
-    "नतीजा पसंद आए तो <strong>«स्वीकृत करें»</strong> दबाएँ. वरना <strong>«अस्वीकार करें और रिफंड मांगें»</strong> दबाएँ और थोड़े शब्दों में कारण लिखें: आवाज़ हटा दी जाती है और आपको ईमेल से चुकाई गई राशि का वाउचर मिलता है, जिसे प्रीमियम सेवाओं में इस्तेमाल किया जा सकता है."
+    "नतीजा पसंद आए तो <strong>«स्वीकृत करें»</strong> दबाएँ। वरना <strong>«अस्वीकार करें और रिफंड मांगें»</strong> दबाएँ और थोड़े शब्दों में कारण लिखें: आवाज़ हटा दी जाती है और आपको ईमेल से चुकाई गई राशि का वाउचर मिलता है, जिसे प्रीमियम सेवाओं में इस्तेमाल किया जा सकता है।"
    ],
    [
     "अपनी आवाज़ में ऑडियोबुक बनाएँ",
-    "अपनी EPUB, PDF या TXT फ़ाइल अपलोड करें, <strong>★ प्रीमियम आवाज़ें</strong> खोलें और सूची में सबसे ऊपर <strong>«आपकी आवाज़ें»</strong> समूह से अपनी आवाज़ चुनें (यह तब दिखता है जब किताब की भाषा आवाज़ की भाषा से मेल खाती है). लागत का अनुमान देखें और जनरेशन शुरू करें: आपको MP3 फ़ाइलें या अध्यायों वाली M4B ऑडियोबुक मिलती है, आपकी आवाज़ में."
+    "अपनी EPUB, PDF या TXT फ़ाइल अपलोड करें, <strong>★ प्रीमियम आवाज़ें</strong> खोलें और सूची में सबसे ऊपर <strong>«आपकी आवाज़ें»</strong> समूह से अपनी आवाज़ चुनें (यह तब दिखता है जब किताब की भाषा आवाज़ की भाषा से मेल खाती है). लागत का अनुमान देखें और जनरेशन शुरू करें: आपको MP3 फ़ाइलें या अध्यायों वाली M4B ऑडियोबुक मिलती है, आपकी आवाज़ में।"
    ]
   ],
   "tips_h2": "ऐसे सैंपल के लिए सुझाव जो आप जैसा लगे",
   "tips": [
-   "पर्दों, कालीन या फ़र्नीचर वाले छोटे कमरे में रिकॉर्ड करें: ख़ाली कमरों की गूँज क्लोन की गई आवाज़ में भी आ जाती है.",
-   "माइक्रोफ़ोन को मुँह से 15&ndash;20 सेमी दूर रखें और चिल्लाएँ नहीं: विकृत सैंपल से विकृत आवाज़ बनती है.",
-   "उसी लहजे में पढ़ें जो आप ऑडियोबुक में चाहते हैं: उपन्यासों के लिए शांत और स्वाभाविक, बच्चों की कहानियों के लिए थोड़ा जीवंत.",
-   "पंखे, एसी और नोटिफ़िकेशन बंद कर दें; सड़क की ओर खुलने वाली खिड़की के पास रिकॉर्ड न करें.",
-   "वॉइस मैसेज या फ़ोन कॉल को स्रोत के रूप में इस्तेमाल न करें: नैरो-बैंड ऑडियो गुणवत्ता जाँच में अस्वीकार हो जाता है."
+   "पर्दों, कालीन या फ़र्नीचर वाले छोटे कमरे में रिकॉर्ड करें: ख़ाली कमरों की गूँज क्लोन की गई आवाज़ में भी आ जाती है।",
+   "माइक्रोफ़ोन को मुँह से 15&ndash;20 सेमी दूर रखें और चिल्लाएँ नहीं: विकृत सैंपल से विकृत आवाज़ बनती है।",
+   "उसी लहजे में पढ़ें जो आप ऑडियोबुक में चाहते हैं: उपन्यासों के लिए शांत और स्वाभाविक, बच्चों की कहानियों के लिए थोड़ा जीवंत।",
+   "पंखे, एसी और नोटिफ़िकेशन बंद कर दें; सड़क की ओर खुलने वाली खिड़की के पास रिकॉर्ड न करें।",
+   "वॉइस मैसेज या फ़ोन कॉल को स्रोत के रूप में इस्तेमाल न करें: नैरो-बैंड ऑडियो गुणवत्ता जाँच में अस्वीकार हो जाता है।"
   ],
   "devices_h2": "दूसरे डिवाइस पर और परिवार के साथ अपनी आवाज़ का उपयोग",
-  "devices": "<p>आवाज़ उसी डिवाइस पर तुरंत उपलब्ध होती है जिस पर आपने उसे बनाया. किसी दूसरे फ़ोन, टैबलेट या कंप्यूटर पर इस्तेमाल करने के लिए वहाँ प्रक्रिया खोलें, <strong>«क्या किसी ने आपको वॉइस कोड दिया है?»</strong> चुनें और <strong>«वॉइस कोड से जोड़ें»</strong> में वॉइस कोड, डिवाइस का नाम और एक छोटा परिचय भरें.</p><p>आवाज़ के मालिक को उस परिचय के साथ एक ईमेल और <strong>24 घंटे तक मान्य पुष्टि कोड</strong> मिलता है: उसे डालने के बाद ही डिवाइस अधिकृत होता है. इस तरह आप अपनी आवाज़ जीवनसाथी, बच्चों या दादा-दादी के साथ साझा कर सकते हैं, और आपकी सहमति के बिना कोई उसका उपयोग नहीं कर सकता.</p>",
+  "devices": "<p>आवाज़ उसी डिवाइस पर तुरंत उपलब्ध होती है जिस पर आपने उसे बनाया। किसी दूसरे फ़ोन, टैबलेट या कंप्यूटर पर इस्तेमाल करने के लिए वहाँ प्रक्रिया खोलें, <strong>«क्या किसी ने आपको वॉइस कोड दिया है?»</strong> चुनें और <strong>«वॉइस कोड से जोड़ें»</strong> में वॉइस कोड, डिवाइस का नाम और एक छोटा परिचय भरें।</p><p>आवाज़ के मालिक को उस परिचय के साथ एक ईमेल और <strong>24 घंटे तक मान्य पुष्टि कोड</strong> मिलता है: उसे डालने के बाद ही डिवाइस अधिकृत होता है। इस तरह आप अपनी आवाज़ जीवनसाथी, बच्चों या दादा-दादी के साथ साझा कर सकते हैं, और आपकी सहमति के बिना कोई उसका उपयोग नहीं कर सकता।</p>",
   "privacy_h2": "आपकी आवाज़ पर गोपनीयता और नियंत्रण",
   "privacy": [
-   "आप केवल अपनी ही आवाज़ का नमूना दे सकते हैं, और रिकॉर्डिंग से पहले स्पष्ट सहमति माँगी जाती है.",
-   "ईमेल के लिंक से आप अधिकृत डिवाइस देख सकते हैं और कभी भी <strong>आवाज़ हटा</strong> सकते हैं.",
-   "हर डिवाइस पर <strong>«इस डिवाइस से हटाएं»</strong> आवाज़ को सिर्फ़ उसी डिवाइस से हटाता है.",
-   "आवाज़ <strong>एक साल तक उपयोग न होने</strong> पर समाप्त हो जाती है (हर ऑडियोबुक से अवधि फिर शुरू होती है); 30 दिन पहले ईमेल से याद दिलाया जाता है.",
-   "वॉइस कोड गोपनीय रखें: जिसके पास कोड है वह आपकी आवाज़ के उपयोग का अनुरोध कर सकता है, पर फिर भी आपकी पुष्टि ज़रूरी है."
+   "आप केवल अपनी ही आवाज़ का नमूना दे सकते हैं, और रिकॉर्डिंग से पहले स्पष्ट सहमति माँगी जाती है।",
+   "ईमेल के लिंक से आप अधिकृत डिवाइस देख सकते हैं और कभी भी <strong>आवाज़ हटा</strong> सकते हैं।",
+   "हर डिवाइस पर <strong>«इस डिवाइस से हटाएं»</strong> आवाज़ को सिर्फ़ उसी डिवाइस से हटाता है।",
+   "आवाज़ <strong>एक साल तक उपयोग न होने</strong> पर समाप्त हो जाती है (हर ऑडियोबुक से अवधि फिर शुरू होती है); 30 दिन पहले ईमेल से याद दिलाया जाता है।",
+   "वॉइस कोड गोपनीय रखें: जिसके पास कोड है वह आपकी आवाज़ के उपयोग का अनुरोध कर सकता है, पर फिर भी आपकी पुष्टि ज़रूरी है।"
   ],
   "faq_h2": "अक्सर पूछे जाने वाले प्रश्न",
   "faq": [
    [
     "आवाज़ का सैंपल कितना लंबा होना चाहिए?",
-    "22 से 25 सेकंड तक लगातार बोलना, प्रक्रिया द्वारा दिया गया अंश पढ़ते हुए. बहुत छोटी या बहुत लंबी रिकॉर्डिंग स्वचालित जाँच में अस्वीकार हो जाती है, जो बताती है कि क्या ठीक करना है."
+    "22 से 25 सेकंड तक लगातार बोलना, प्रक्रिया द्वारा दिया गया अंश पढ़ते हुए। बहुत छोटी या बहुत लंबी रिकॉर्डिंग स्वचालित जाँच में अस्वीकार हो जाती है, जो बताती है कि क्या ठीक करना है।"
    ],
    [
     "क्या मैं सैंपल से अलग भाषा में किताब पढ़वा सकता हूँ?",
-    "आवाज़ उन्हीं किताबों के लिए दिखाई जाती है जिनकी भाषा और लहजा सैंपल देते समय चुने गए थे. किसी दूसरी भाषा के लिए उस भाषा में अपनी आवाज़ का नया नमूना दें."
+    "आवाज़ उन्हीं किताबों के लिए दिखाई जाती है जिनकी भाषा और लहजा सैंपल देते समय चुने गए थे। किसी दूसरी भाषा के लिए उस भाषा में अपनी आवाज़ का नया नमूना दें।"
    ],
    [
     "अगर मुझे अपनी क्लोन की गई आवाज़ पसंद न आए तो क्या होगा?",
-    "दोनों ट्रायल सुनने के बाद आप संक्षेप में कारण लिखकर आवाज़ अस्वीकार कर सकते हैं. आवाज़ हटा दी जाती है और आपको ईमेल से चुकाई गई राशि का वाउचर मिलता है, जिसे प्लेटफ़ॉर्म की प्रीमियम सेवाओं में इस्तेमाल किया जा सकता है."
+    "दोनों ट्रायल सुनने के बाद आप संक्षेप में कारण लिखकर आवाज़ अस्वीकार कर सकते हैं। आवाज़ हटा दी जाती है और आपको ईमेल से चुकाई गई राशि का वाउचर मिलता है, जिसे प्लेटफ़ॉर्म की प्रीमियम सेवाओं में इस्तेमाल किया जा सकता है।"
    ],
    [
     "क्या कोई और मेरी अनुमति के बिना मेरी आवाज़ इस्तेमाल कर सकता है?",
-    "नहीं. नए डिवाइस के लिए वॉइस कोड और आपकी मंज़ूरी चाहिए: आपको डिवाइस के नाम और अनुरोध करने वाले के परिचय के साथ ईमेल मिलता है, और केवल आपके द्वारा दिया गया पुष्टि कोड (24 घंटे तक मान्य) ही उसे अधिकृत करता है."
+    "नहीं। नए डिवाइस के लिए वॉइस कोड और आपकी मंज़ूरी चाहिए: आपको डिवाइस के नाम और अनुरोध करने वाले के परिचय के साथ ईमेल मिलता है, और केवल आपके द्वारा दिया गया पुष्टि कोड (24 घंटे तक मान्य) ही उसे अधिकृत करता है।"
    ],
    [
     "मैं अपनी आवाज़ में किन फ़ाइलों को ऑडियोबुक बना सकता हूँ?",
-    "EPUB, PDF और TXT फ़ाइलें, वही फ़ॉर्मैट जो मानक आवाज़ों के लिए हैं. नतीजा MP3 फ़ाइलें या अध्यायों वाली M4B ऑडियोबुक हो सकता है, जो Apple Books और प्रमुख ऑडियोबुक प्लेयर के साथ काम करती है."
+    "EPUB, PDF और TXT फ़ाइलें, वही फ़ॉर्मैट जो मानक आवाज़ों के लिए हैं। नतीजा MP3 फ़ाइलें या अध्यायों वाली M4B ऑडियोबुक हो सकता है, जो Apple Books और प्रमुख ऑडियोबुक प्लेयर के साथ काम करती है।"
    ],
    [
     "मेरी आवाज़ कितने समय तक उपलब्ध रहती है?",
-    "जब तक आप उसका उपयोग करते हैं: आवाज़ एक साल तक उपयोग न होने पर समाप्त होती है और हर बनाई गई ऑडियोबुक अवधि को फिर से शुरू करती है. समाप्ति से पहले आपको याद दिलाने वाला ईमेल मिलता है, और आप प्रबंधन लिंक से उसे पहले भी हटा सकते हैं."
+    "जब तक आप उसका उपयोग करते हैं: आवाज़ एक साल तक उपयोग न होने पर समाप्त होती है और हर बनाई गई ऑडियोबुक अवधि को फिर से शुरू करती है। समाप्ति से पहले आपको याद दिलाने वाला ईमेल मिलता है, और आप प्रबंधन लिंक से उसे पहले भी हटा सकते हैं।"
    ]
   ]
  }

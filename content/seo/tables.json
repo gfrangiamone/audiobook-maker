@@ -189,24 +189,24 @@
   ],
   "fr": [
    [
-    "Importez votre ebook",
-    "Importez votre fichier EPUB, PDF ou TXT dans Audiobook Maker"
+    "Importe ton ebook",
+    "Importe ton fichier EPUB, PDF ou TXT dans Audiobook Maker"
    ],
    [
-    "Choisissez une voix",
-    "Sélectionnez une voix IA et la langue de narration parmi les options disponibles"
+    "Choisis une voix",
+    "Sélectionne une voix IA et la langue de narration parmi les options disponibles"
    ],
    [
-    "Sélectionnez les chapitres",
-    "Choisissez les chapitres à convertir ou sélectionnez le livre entier"
+    "Sélectionne les chapitres",
+    "Choisis les chapitres à convertir ou sélectionne le livre entier"
    ],
    [
-    "Lancez la conversion",
-    "Cliquez sur Générer et attendez le traitement text-to-speech. Pour les longues conversions, vous pouvez entrer votre email pour être notifié quand c'est prêt"
+    "Lance la conversion",
+    "Clique sur Générer et attends le traitement text-to-speech. Pour les longues conversions, tu peux saisir ton e-mail pour être prévenu quand c'est prêt"
    ],
    [
-    "Téléchargez le livre audio",
-    "Téléchargez votre livre audio en MP3 depuis le navigateur ou via le lien email, ou générez un flux RSS podcast"
+    "Télécharge le livre audio",
+    "Télécharge ton livre audio en MP3 depuis le navigateur ou via le lien reçu par e-mail, ou génère un flux RSS podcast"
    ]
   ],
   "es": [
@@ -234,23 +234,23 @@
   "de": [
    [
     "E-Book hochladen",
-    "Laden Sie Ihre EPUB-, PDF- oder TXT-Datei auf Audiobook Maker hoch"
+    "Lade deine EPUB-, PDF- oder TXT-Datei bei Audiobook Maker hoch"
    ],
    [
     "Stimme wählen",
-    "Wählen Sie eine KI-Stimme und Erzählsprache aus den verfügbaren Optionen"
+    "Wähle eine KI-Stimme und Erzählsprache aus den verfügbaren Optionen"
    ],
    [
     "Kapitel auswählen",
-    "Wählen Sie bestimmte Kapitel oder das ganze Buch"
+    "Wähle bestimmte Kapitel oder das ganze Buch"
    ],
    [
     "Konvertierung starten",
-    "Klicken Sie auf Generieren und warten Sie auf die Text-to-Speech-Verarbeitung. Bei langen Konvertierungen können Sie Ihre E-Mail eingeben, um benachrichtigt zu werden"
+    "Klicke auf Generieren und warte auf die Text-to-Speech-Verarbeitung. Bei langen Konvertierungen kannst du deine E-Mail eingeben, um benachrichtigt zu werden"
    ],
    [
     "Hörbuch herunterladen",
-    "Laden Sie Ihr Hörbuch im MP3-Format vom Browser oder über den E-Mail-Link herunter, oder erstellen Sie einen Podcast-RSS-Feed"
+    "Lade dein Hörbuch im MP3-Format vom Browser oder über den E-Mail-Link herunter, oder erstelle einen Podcast-RSS-Feed"
    ]
   ],
   "zh": [
@@ -268,7 +268,7 @@
    ],
    [
     "开始转换",
-    "点击生成，等待文字转语音处理完成。对于较长的转换，您可以输入电子邮件以便在完成时收到通知"
+    "点击生成，等待文字转语音处理完成。对于较长的转换，你可以输入电子邮件以便在完成时收到通知"
    ],
    [
     "下载有声书",
@@ -290,7 +290,7 @@
    ],
    [
     "रूपांतरण शुरू करें",
-    "जनरेट पर क्लिक करें और टेक्स्ट-टू-स्पीच प्रोसेसिंग की प्रतीक्षा करें. लंबे रूपांतरणों के लिए आप अपना ईमेल दर्ज कर सकते हैं ताकि तैयार होने पर सूचित किया जाए"
+    "जनरेट पर क्लिक करें और टेक्स्ट-टू-स्पीच प्रोसेसिंग की प्रतीक्षा करें। लंबे रूपांतरणों के लिए आप अपना ईमेल दर्ज कर सकते हैं ताकि तैयार होने पर सूचित किया जाए"
    ],
    [
     "ऑडियोबुक डाउनलोड करें",
