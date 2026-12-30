@@ -7,6 +7,8 @@ from pathlib import Path
 import content_store as cs
 import guide_content
 
+from test import i18n_ui
+
 GID = "how-text-to-speech-works"
 ROOT = Path(guide_content.__file__).resolve().parent
 # Nessun fornitore nei testi per l'utente (CLAUDE.md, regola 4).
@@ -58,8 +60,7 @@ def test_nessun_fornitore_nel_testo():
 def test_link_da_home_llms_e_guida_tts():
     head = (ROOT / "templates" / "_fragments" / "html_head.html").read_text(encoding="utf-8")
     assert f"/guide/{GID}/__GUIDE_SUFFIX__" in head and 'data-t="guide_how_tts"' in head
-    i18n = (ROOT / "templates" / "_fragments" / "i18n_data.js").read_text(encoding="utf-8")
-    assert i18n.count("guide_how_tts:") == 7
+    i18n_ui.valori("guide_how_tts")
     assert f"/guide/{GID}/" in (ROOT / "templates" / "pages" / "llms.txt").read_text(encoding="utf-8")
     for lang in ("en", "it", "fr", "es", "de", "zh"):
         assert f"/guide/{GID}/" in cs.content_text("guides", "text-to-speech-audiobook", f"{lang}.html"), lang

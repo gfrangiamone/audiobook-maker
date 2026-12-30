@@ -732,7 +732,7 @@ def _convert_mp3_to_m4b(mp3_path, m4b_path, chapters=None, title=None, author=No
 # Messaggi di avanzamento della conversione M4B.
 #
 # Il server li emette in inglese canonico e il client li traduce nella lingua
-# di chi guarda (chiavi `m4b_*` in templates/_fragments/i18n_data.js, mappa
+# di chi guarda (chiavi `m4b_*` in i18n/ui/, mappa
 # `SERVER_MSG_KEYS` in static/js/app/core.js): il processo di generazione non sa in che
 # lingua sta guardando l'utente, quindi qualunque messaggio scritto qui in
 # italiano finisce sotto gli occhi di un lettore inglese, francese o cinese.

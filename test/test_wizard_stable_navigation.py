@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from test.test_app_js_progress_resilience import APP, HEAD, I18N, _extract_fn
+from test import i18n_ui
+from test.test_app_js_progress_resilience import APP, HEAD, _extract_fn
 
 CSS = Path("static/css/style.css").read_text(encoding="utf-8")
 node = pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
@@ -122,7 +123,7 @@ def test_fumetti_senza_chiusura_a_tempo():
 
 
 def test_etichetta_altro_in_tutte_le_lingue():
-    assert len(re.findall(r'\bbtn_more:"[^"]+"', I18N)) == 7
+    assert all(i18n_ui.valori("btn_more").values())
 
 
 def test_un_solo_main_nella_pagina():

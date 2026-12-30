@@ -444,8 +444,8 @@ def _t(lang):
 
 
 # Nome di ogni lingua dell'interfaccia nella lingua stessa (selettore della pagina).
-UI_LANG_NAMES = {"it": "Italiano", "en": "English", "fr": "Français", "es": "Español",
-                 "de": "Deutsch", "zh": "中文", "hi": "हिन्दी", "pt": "Português", "nl": "Nederlands"}
+# Le lingue del sito dal registro, piu' le due che ha solo il catalogo.
+UI_LANG_NAMES = {**i18n.lang_field("name"), "pt": "Português", "nl": "Nederlands"}
 
 
 def ui_langs():

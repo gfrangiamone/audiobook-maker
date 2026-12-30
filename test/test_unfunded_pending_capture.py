@@ -21,6 +21,7 @@ import pytest
 
 import payment
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 
@@ -237,10 +238,7 @@ def test_create_order_immediate_payment_can_be_disabled(isolated_store, monkeypa
 def test_unfunded_i18n_key_in_all_languages():
     from pathlib import Path
     import re
-    text = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    found = re.findall(r'pay_paypal_unfunded:"([^"]+)"', text)
-    assert len(found) == 7, f"expected 7 languages, found {len(found)}"
-    assert all(v.strip() for v in found)
+    assert all(v.strip() for v in i18n_ui.valori("pay_paypal_unfunded").values())
 
 
 def test_frontend_shows_dedicated_unfunded_message():

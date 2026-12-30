@@ -4,7 +4,11 @@ Modulo foglia (solo stdlib). Prima: cinque loader identici dei file
 `i18n/*.json`, quattro lookup con tre fallback diversi, cinque funzioni di
 rilevamento lingua e ~55 copie di `.split("-")[0].lower()`.
 
-- `LANGS`: le sette lingue dell'interfaccia (SPA, pagine, email).
+- `LANG_INFO`: il registro delle lingue dell'interfaccia (SPA, pagine, email):
+  una riga per lingua, e da qui derivano selettore, bandiere, hreflang,
+  og:locale, rotte `/<lang>/` e traduzioni della community. `LANGS` ne sono i
+  codici, nello stesso ordine. Aggiungere una lingua = una riga qui piu' i suoi
+  testi (`test/test_i18n_completeness.py` elenca quelli che mancano).
 - `norm_lang(code)`: 'it-IT' -> 'it', None -> '' (o `default`).
 - `load(name)`: `i18n/<name>.json`, letto una volta; assente o corrotto -> {}
   con avviso, mai un'eccezione all'import.
@@ -20,10 +24,34 @@ import re
 import sys
 from pathlib import Path
 
-LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
+# Codice -> nome (nella lingua stessa, per il selettore), bandiera, codice
+# hreflang / `<html lang>` (BCP 47), og:locale, locale PayPal, nome inglese per i
+# prompt di traduzione.
+LANG_INFO = {
+    "it": {"name": "Italiano", "flag": "\U0001F1EE\U0001F1F9", "hreflang": "it",
+           "og": "it_IT", "paypal": "it-IT", "english": "Italian"},
+    "en": {"name": "English", "flag": "\U0001F1EC\U0001F1E7", "hreflang": "en",
+           "og": "en_US", "paypal": "en-US", "english": "English"},
+    "fr": {"name": "Français", "flag": "\U0001F1EB\U0001F1F7", "hreflang": "fr",
+           "og": "fr_FR", "paypal": "fr-FR", "english": "French"},
+    "es": {"name": "Español", "flag": "\U0001F1EA\U0001F1F8", "hreflang": "es",
+           "og": "es_ES", "paypal": "es-ES", "english": "Spanish"},
+    "de": {"name": "Deutsch", "flag": "\U0001F1E9\U0001F1EA", "hreflang": "de",
+           "og": "de_DE", "paypal": "de-DE", "english": "German"},
+    "zh": {"name": "中文", "flag": "\U0001F1E8\U0001F1F3", "hreflang": "zh-Hans",
+           "og": "zh_CN", "paypal": "zh-CN", "english": "Chinese"},
+    "hi": {"name": "हिन्दी", "flag": "\U0001F1EE\U0001F1F3", "hreflang": "hi",
+           "og": "hi_IN", "paypal": "en-IN", "english": "Hindi (Devanagari script)"},
+}
+LANGS = tuple(LANG_INFO)
 I18N_DIR = Path(__file__).resolve().parent / "i18n"
 _cache: dict = {}
 _ACCEPT_RE = re.compile(r"([a-zA-Z]{2,3})(?:-[a-zA-Z0-9]+)*(?:;q=([0-9.]+))?")
+
+
+def lang_field(field):
+    """{lingua: valore} di un campo del registro, nell'ordine di `LANGS`."""
+    return {code: info[field] for code, info in LANG_INFO.items()}
 
 
 def norm_lang(code, default=""):

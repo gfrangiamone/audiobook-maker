@@ -8,7 +8,7 @@ dict shaped as:
       "source_lang": "it",
       "it": {<input keys, original verbatim>},
       "en": {<input keys, translated>},
-      "fr": {...}, "es": {...}, "de": {...}, "zh": {...}, "hi": {...}
+      ...one entry per language of `i18n.LANGS`
     }
 
 translate_async() runs the call in a daemon thread and invokes a callback
@@ -21,23 +21,26 @@ import re
 import threading
 import traceback
 
+import i18n
 import llm_client
 import semantic_judge as sj
 
 
-LANGS: tuple[str, ...] = ("it", "en", "fr", "es", "de", "zh", "hi")
+LANGS: tuple[str, ...] = i18n.LANGS
 
 
-_TRANSLATE_SYSTEM_PROMPT = """You are a translation engine for the AudioBook Maker app.
-Translate the user-provided JSON content into 7 target languages: \
-Italian (it), English (en), French (fr), Spanish (es), German (de), \
-Chinese (zh), Hindi (hi).
+def _build_system_prompt() -> str:
+    names = [(lg, i18n.LANG_INFO[lg]["english"]) for lg in LANGS]
+    targets = ", ".join(f"{n.split(' (')[0]} ({lg})" for lg, n in names)
+    slots = ",\n".join(f'  "{lg}": {{ <same keys as input, {n} text> }}' for lg, n in names)
+    return f"""You are a translation engine for the AudioBook Maker app.
+Translate the user-provided JSON content into {len(LANGS)} target languages: {targets}.
 
 Rules:
 - Detect the source language of the input content.
 - For the source language, output the input text VERBATIM (do not edit, \
 improve, rephrase, or correct typos).
-- Translate accurately into the other 6 languages, preserving tone, \
+- Translate accurately into the other {len(LANGS) - 1} languages, preserving tone, \
 register, punctuation, emoji and newlines.
 - Keep these proper nouns / brand terms untranslated: AudioBook Maker, \
 EPUB, PDF, TXT, MP3, TTS.
@@ -49,16 +52,13 @@ URL character by character, never translate or shorten it.
 - Preserve every input key exactly.
 
 Output ONLY a single JSON object with this exact structure (no prose):
-{
-  "source_lang": "<two-letter ISO code: it/en/fr/es/de/zh/hi>",
-  "it": { <same keys as input, Italian text> },
-  "en": { ... English ... },
-  "fr": { ... French ... },
-  "es": { ... Spanish ... },
-  "de": { ... German ... },
-  "zh": { ... Chinese ... },
-  "hi": { ... Hindi (Devanagari) ... }
-}"""
+{{
+  "source_lang": "<two-letter ISO code: {'/'.join(LANGS)}>",
+{slots}
+}}"""
+
+
+_TRANSLATE_SYSTEM_PROMPT = _build_system_prompt()
 
 
 # Soglia sotto la quale una traduzione identica all'originale e' plausibile
@@ -250,10 +250,7 @@ _LANG_DROP_BELOW = 0.25
 # di traduzione con quello rilevato.
 _SRC_OVERRIDE_CONF = 0.80
 
-_LANG_NAMES_FULL = {
-    "it": "Italian", "en": "English", "fr": "French", "es": "Spanish",
-    "de": "German", "zh": "Chinese", "hi": "Hindi (Devanagari script)",
-}
+_LANG_NAMES_FULL = i18n.lang_field("english")
 
 
 def _slot_key(lg: str, k: str) -> str:

@@ -12,6 +12,8 @@ from pathlib import Path
 import page_brand
 import seo_content
 
+from test import i18n_ui
+
 LANGS = page_brand.SITE_LANGS
 
 
@@ -59,8 +61,7 @@ def test_faq_jsonld_della_home_invariato():
 def test_home_linka_la_pagina_content_della_sua_lingua():
     head = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
     assert 'href="/content/__LANG_CODE__/"' in head and 'data-t="guide_overview"' in head
-    i18n = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    assert i18n.count("guide_overview:") == len(LANGS)
+    i18n_ui.valori("guide_overview")
     client = _client()
     for lang in LANGS:
         assert f'href="/content/{lang}/"' in client.get(f"/{lang}/").get_data(as_text=True), lang

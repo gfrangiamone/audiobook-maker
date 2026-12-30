@@ -17,6 +17,7 @@ import html as html_mod
 import json
 import os
 from datetime import datetime, timezone
+from functools import partial
 from urllib.parse import urlencode
 
 from flask import Blueprint, current_app, jsonify, redirect, request, send_file, send_from_directory
@@ -136,33 +137,9 @@ def _serve_lang(lang: str):
         {"Content-Type": "text/html; charset=utf-8"},
     )
 
-@bp.route("/it/")
-def index_it():
-    return _serve_lang("it")
-
-@bp.route("/en/")
-def index_en():
-    return _serve_lang("en")
-
-@bp.route("/fr/")
-def index_fr():
-    return _serve_lang("fr")
-
-@bp.route("/es/")
-def index_es():
-    return _serve_lang("es")
-
-@bp.route("/de/")
-def index_de():
-    return _serve_lang("de")
-
-@bp.route("/zh/")
-def index_zh():
-    return _serve_lang("zh")
-
-@bp.route("/hi/")
-def index_hi():
-    return _serve_lang("hi")
+# Una rotta per lingua del sito (/it/, /en/, ...), dal registro `i18n.LANGS`.
+for _lc in _i18n.LANGS:
+    bp.add_url_rule(f"/{_lc}/", f"index_{_lc}", partial(_serve_lang, _lc))
 
 
 # ── FAQ Page (dedicated) ────────────────────────────────────────────

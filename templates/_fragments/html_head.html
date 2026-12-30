@@ -137,18 +137,12 @@ __REVIEWS_LD__
     <div class="toolbar">
       <div class="lang-switcher" id="langSwitcher">
         <div class="lang-current" id="langCurrent" role="combobox" tabindex="0" aria-expanded="false" aria-haspopup="listbox" aria-label="Select language" onclick="toggleLangDropdown()" onkeydown="handleLangKey(event)">
-          <span class="flag" id="langFlag">🇮🇹</span>
-          <span class="lang-code" id="langCode">IT</span>
+          <span class="flag" id="langFlag">__LANG_FLAG__</span>
+          <span class="lang-code" id="langCode">__LANG_LABEL__</span>
           <span class="chevron">▾</span>
         </div>
         <div class="lang-dropdown" id="langDropdown" role="listbox" aria-label="Available languages">
-          <div class="lang-option active" role="option" aria-selected="true" data-lang="it" onclick="selectLang('it')" onkeydown="handleLangOptionKey(event,'it')" tabindex="-1"><span class="flag">🇮🇹</span>Italiano</div>
-          <div class="lang-option" role="option" aria-selected="false" data-lang="en" onclick="selectLang('en')" onkeydown="handleLangOptionKey(event,'en')" tabindex="-1"><span class="flag">🇬🇧</span>English</div>
-          <div class="lang-option" role="option" aria-selected="false" data-lang="fr" onclick="selectLang('fr')" onkeydown="handleLangOptionKey(event,'fr')" tabindex="-1"><span class="flag">🇫🇷</span>Français</div>
-          <div class="lang-option" role="option" aria-selected="false" data-lang="es" onclick="selectLang('es')" onkeydown="handleLangOptionKey(event,'es')" tabindex="-1"><span class="flag">🇪🇸</span>Español</div>
-          <div class="lang-option" role="option" aria-selected="false" data-lang="de" onclick="selectLang('de')" onkeydown="handleLangOptionKey(event,'de')" tabindex="-1"><span class="flag">🇩🇪</span>Deutsch</div>
-          <div class="lang-option" role="option" aria-selected="false" data-lang="zh" onclick="selectLang('zh')" onkeydown="handleLangOptionKey(event,'zh')" tabindex="-1"><span class="flag">🇨🇳</span>中文</div>
-          <div class="lang-option" role="option" aria-selected="false" data-lang="hi" onclick="selectLang('hi')" onkeydown="handleLangOptionKey(event,'hi')" tabindex="-1"><span class="flag">🇮🇳</span>हिन्दी</div>
+__LANG_OPTIONS__
         </div>
       </div>
       <div class="acct-wrap" id="acctWrap">
@@ -1080,13 +1074,13 @@ __REVIEWS_LD__
   <!-- FOOTER BAR -->
   <footer class="footer-bar">
     <div class="footer-links">
-      <a href="#" id="aboutBtn"></a>
+      <a href="#" id="aboutBtn" data-t="about_link"></a>
       <span>&middot;</span>
       <a href="__CATALOG_HREF__" data-t="nav_catalog">__NAV_CATALOG__</a>
       <span>&middot;</span>
       <a href="https://github.com/gfrangiamone/audiobook-maker" target="_blank" rel="noopener">GitHub</a>
       <span>&middot;</span>
-      <a href="/privacy" id="privacyLink">Cookie e privacy</a>
+      <a href="/privacy" data-t="cookie_title"></a>
       <span>&middot;</span>
       <a href="#" id="supportBtn" data-t="footer_support"></a>
     </div>
@@ -1097,10 +1091,19 @@ __REVIEWS_LD__
   <div class="modal-overlay" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
     <div class="modal" style="max-width:560px">
       <div class="modal-head">
-        <h2 id="aboutTitle"></h2>
+        <h2 id="aboutTitle" data-t="about_title"></h2>
         <button class="modal-close" id="aboutClose" aria-label="Close">&times;</button>
       </div>
-      <div class="modal-body" id="aboutBody"></div>
+      <div class="modal-body">
+        <p class="about-text" data-t-html="about_p1"></p>
+        <p class="about-text" data-t-html="about_p2"></p>
+        <p class="about-text" data-t-html="about_p3"></p>
+        <p class="about-text" data-t-html="about_p4"></p>
+        <p class="about-text" data-t-html="about_p5"></p>
+        <p class="about-text" data-t-html="about_p6"></p>
+        <p class="about-contact">&#x2709;&#xFE0F; <a href="mailto:gfrangiamone@gmail.com">gfrangiamone@gmail.com</a> (Giuseppe Frangiamone)</p>
+        <p class="about-contact" style="margin-top:8px"><a href="https://github.com/gfrangiamone/audiobook-maker" target="_blank" rel="noopener">GitHub</a> &middot; <a href="https://alternativeto.net/software/audiobook-maker/" target="_blank" rel="noopener">AlternativeTo</a></p>
+      </div>
     </div>
   </div>
 
@@ -1585,4 +1588,3 @@ __REVIEWS_LD__
     </div>
   </div>
 
-<script>

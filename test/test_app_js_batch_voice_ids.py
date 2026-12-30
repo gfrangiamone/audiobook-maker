@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP = spa_js()
@@ -256,7 +257,5 @@ def test_il_batch_e_solo_la_variante_economica_di_abm_tts():
 
 
 def test_ritorno_dal_batch_in_ogni_lingua():
-    src = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
-        assert "Object.assign(L.%s,{batch_back_link:" % lang in src, lang
-    assert src.count("batch_back_note:") == 7
+    i18n_ui.valori("batch_back_link")
+    i18n_ui.valori("batch_back_note")

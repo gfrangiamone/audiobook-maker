@@ -1,5 +1,4 @@
 """Form pubblico "Contatta supporto": endpoint, validazione, email."""
-import re
 from pathlib import Path
 
 import pytest
@@ -8,6 +7,7 @@ import audiobook_app
 import routes_community
 import email_service
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 
@@ -171,9 +171,7 @@ def test_own_download_link_is_clickable(captured, monkeypatch):
 
 ROOT = Path(__file__).resolve().parent.parent
 HEAD = ROOT / "templates" / "_fragments" / "html_head.html"
-I18N = ROOT / "templates" / "_fragments" / "i18n_data.js"
 APP_JS = spa_js()
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 SUP_KEYS = [
     "footer_support", "sup_title", "sup_intro", "sup_email_label", "sup_email_ph",
     "sup_plan_label", "sup_plan_choose", "sup_plan_free", "sup_plan_premium",
@@ -203,15 +201,8 @@ def test_support_modal_markup_complete():
 
 
 def test_support_i18n_keys_in_all_langs():
-    js = I18N.read_text(encoding="utf-8")
-    missing = []
-    for lang in LANGS:
-        m = re.search(r"Object\.assign\(L\." + lang + r",\{(.*?footer_support.*?)\}\);", js)
-        block = m.group(1) if m else ""
-        for k in SUP_KEYS:
-            if f"{k}:" not in block:
-                missing.append(f"{lang}.{k}")
-    assert not missing, f"chiavi i18n mancanti: {missing}"
+    for k in SUP_KEYS:
+        i18n_ui.valori(k)
 
 
 def test_app_js_wires_support_form():

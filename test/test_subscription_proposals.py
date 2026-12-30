@@ -14,12 +14,12 @@ import account_page
 import accounts
 import i18n
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
 APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 T0 = 1_800_000_000
 
 
@@ -104,15 +104,14 @@ def test_row_not_saved_links_to_plans():
 
 def test_spa_keys_in_every_language():
     for k in ("pay_sub_hint", "acct_archive_nudge_near_full", "acct_archive_nudge_full"):
-        for lang in LANGS:
-            assert re.search(r"Object\.assign\(L\.%s,\{[^\n]*\b%s:\"[^\"]+\"" % (lang, k), I18N), \
-                f"{lang}.{k} mancante"
+        assert all(i18n_ui.valori(k).values()), k
 
 
 def test_spa_texts_name_no_provider():
-    block = I18N[I18N.index("pay_sub_hint:"):]
-    for name in ("PayPal", "Gemini", "DeepSeek", "VoxCPM", "Speechify", "Stripe"):
-        assert name not in block
+    for k in ("pay_sub_hint", "acct_archive_nudge_near_full", "acct_archive_nudge_full"):
+        for testo in i18n_ui.valori(k).values():
+            for name in ("PayPal", "Gemini", "DeepSeek", "VoxCPM", "Speechify", "Stripe"):
+                assert name not in testo, k
 
 
 def test_pay_modal_hint_markup_hidden_by_default_and_opens_new_tab():

@@ -9,14 +9,12 @@ DOM reale, nessun import da altri file di test.
 import re
 from pathlib import Path
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = (ROOT / "templates/_fragments/html_head.html").read_text(encoding="utf-8")
 APP_JS = spa_js()
-I18N = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-
-LOCALI = ("it", "en", "fr", "es", "de", "zh", "hi")
 
 NUOVE_CHIAVI = (
     "force_lang_title", "force_lang_hint", "force_lang_premium_yes",
@@ -51,23 +49,21 @@ def _tag_con_id(html, id_elemento):
     return m.group(0)
 
 
-# ── Le cinque chiavi i18n, in tutti e sette i locali ──
+# ── Le cinque chiavi i18n, in tutti i locali ──
 
 def test_le_chiavi_del_modale_sono_in_tutti_i_locali():
     for chiave in NUOVE_CHIAVI:
-        n = len(re.findall(r'\b%s\s*:' % chiave, I18N))
-        assert n == len(LOCALI), \
-            "%s definita %d volte, attese %d (una per locale)" % (chiave, n, len(LOCALI))
+        i18n_ui.valori(chiave)
 
 
 def test_nessun_nome_di_fornitore_nelle_chiavi_del_modale():
     parole_vietate = ("gemini", "google", "speechify", "simba",
                        "microsoft", "edge", "azure")
-    for chiave, valore in re.findall(r'(force_lang_\w+)\s*:\s*"([^"]*)"', I18N):
-        basso = valore.lower()
-        for parola in parole_vietate:
-            assert parola not in basso, \
-                "%s espone il nome di un fornitore: %r" % (chiave, valore)
+    for chiave in NUOVE_CHIAVI:
+        for valore in i18n_ui.valori(chiave).values():
+            for parola in parole_vietate:
+                assert parola not in valore.lower(), \
+                    "%s espone il nome di un fornitore: %r" % (chiave, valore)
 
 
 # ── Il pulsante non e' piu' nascosto ──
@@ -155,16 +151,12 @@ def test_confirmForceLang_scrive_source_forced_e_propaga():
 
 def test_le_chiavi_del_ritorno_sono_in_tutti_i_locali():
     for chiave in ("restore_lang_btn", "tip_restore_lang"):
-        n = len(re.findall(r'\b%s\s*:' % chiave, I18N))
-        assert n == len(LOCALI), \
-            "%s definita %d volte, attese %d (una per locale)" % (chiave, n, len(LOCALI))
+        i18n_ui.valori(chiave)
 
 
 def test_l_etichetta_del_ritorno_nomina_la_lingua():
     """«Riporta a Francese» dice dove si va; «Riporta» da solo no."""
-    valori = re.findall(r'\brestore_lang_btn\s*:\s*"([^"]*)"', I18N)
-    assert len(valori) == len(LOCALI)
-    for valore in valori:
+    for valore in i18n_ui.valori("restore_lang_btn").values():
         assert "{lang}" in valore, \
             "restore_lang_btn non nomina piu' la lingua: %r" % valore
 

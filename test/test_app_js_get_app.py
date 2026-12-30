@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP_JS = spa_js()
@@ -76,13 +77,9 @@ def test_ios_single_button_uses_scheme_and_label():
 
 
 def test_i18n_has_mobile_transfer_cta():
-    i18n = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    # una entry per lingua (7 blocchi: it/en/fr/es/de/zh/hi)
-    assert i18n.count("transfer_cta_mobile:") == 7
-    assert "Sposta su AudioBook Maker & Player" in i18n
-    # label secondaria iOS presente in tutti i 7 blocchi
-    assert i18n.count("transfer_open_in_app:") == 7
-    assert "Apri nell'app" in i18n
+    assert "Sposta su AudioBook Maker & Player" in i18n_ui.valori("transfer_cta_mobile")["it"]
+    # label secondaria iOS
+    assert "Apri nell'app" in i18n_ui.valori("transfer_open_in_app")["it"]
 
 
 HTML_HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")

@@ -157,7 +157,7 @@ def test_home_inglese_sulla_radice():
         assert f"{seo_ld.SITE_URL}/en/" not in html                # JSON-LD della home
     assert 'href="https://x/"' in guide_content.build_guide_html("podcast", "en", "https://x", "1.0")
     # applySEO riscrive canonical e hreflang nel browser (e Google esegue il JS)
-    js = (pathlib.Path(pb.__file__).parent / "templates/_fragments/seo_data.js").read_text(encoding="utf-8")
+    js = (pathlib.Path(pb.__file__).parent / "static/js/app/seo.js").read_text(encoding="utf-8")
     assert 'l==="en"?baseUrl+"/"' in js and "hl.href=homeUrl(l)" in js
     assert ':homeUrl(lang)' in js
     app.app.config["TESTING"] = True

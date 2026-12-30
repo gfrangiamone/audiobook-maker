@@ -18,11 +18,11 @@ from pathlib import Path
 
 import pytest
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 
 def _extract_fn(name):
@@ -73,7 +73,7 @@ def test_opt_listener_warns_when_retries_exhausted():
 
 
 def test_sse_lost_message_translated_in_all_languages():
-    assert I18N.count("sse_lost:") == 7, "chiave sse_lost mancante in qualche lingua"
+    i18n_ui.valori("sse_lost")
 
 
 def test_transfer_qr_retries():

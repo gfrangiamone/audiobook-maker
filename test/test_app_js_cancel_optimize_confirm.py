@@ -12,14 +12,13 @@ seconda volta e ha visto due addebiti.
 import json
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP = spa_js()
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 NEW_KEYS = (
     "opt_cancel_confirm_title", "opt_cancel_confirm_body", "opt_cancel_confirm_no",
@@ -45,7 +44,7 @@ def _extract_fn(name):
 
 @pytest.mark.parametrize("key", NEW_KEYS)
 def test_keys_translated_in_all_languages(key):
-    assert I18N.count(key + ":") == 7, "chiave %s mancante in qualche lingua" % key
+    i18n_ui.valori(key)
 
 
 def test_cancel_does_not_fire_before_reading_the_payment():

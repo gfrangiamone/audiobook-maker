@@ -4,6 +4,8 @@ test_voxcpm_frontend_assets.py; la logica pura gira in test/js/."""
 import re
 from pathlib import Path
 
+import i18n
+from test import i18n_ui
 from test.spa_js import spa_js
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,10 +13,9 @@ HTML = (ROOT / "templates/_fragments/html_head.html").read_text(encoding="utf-8"
 TAIL = (ROOT / "templates/_fragments/html_tail.html").read_text(encoding="utf-8")
 JS = spa_js()
 CASCATA = (ROOT / "static/js/audio_cascade.js").read_text(encoding="utf-8")
-I18N = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 VC_PATH = ROOT / "static/js/voice_clone.js"
 
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
+LANGS = i18n.LANGS
 
 
 def _estrai_funzione(src, nome):
@@ -33,10 +34,7 @@ def _estrai_funzione(src, nome):
 
 
 def _chiavi_i18n(lang):
-    chiavi = set()
-    for blocco in re.findall(r"Object\.assign\(L\." + lang + r",\{(.*?)\}\);", I18N, re.S):
-        chiavi.update(re.findall(r"(?:^|,)\s*([a-z_0-9]+)\s*:", blocco))
-    return chiavi
+    return set(i18n_ui.ui(lang))
 
 
 def test_vociMie_esportata():
@@ -163,15 +161,14 @@ def test_chiavi_task2_in_tutte_le_lingue():
 
 
 def test_nessun_nome_di_fornitore_nelle_chiavi_vc():
-    for blocco in re.findall(r"Object\.assign\(L\.[a-z]+,\{(.*?)\}\);", I18N, re.S):
-        for k, v in re.findall(r"(vc_[a-z_0-9]+)\s*:\s*\"((?:[^\"\\]|\\.)*)\"", blocco):
+    for lang in LANGS:
+        for k, v in i18n_ui.testi(lang).items():
             for brand in ("VoxCPM", "DeepSeek", "Gemini", "RunPod", "Google", "Microsoft"):
-                assert brand.lower() not in v.lower(), f"{k}: {brand}"
+                assert not k.startswith("vc_") or brand.lower() not in v.lower(), f"{lang}/{k}: {brand}"
 
 
 def test_hindi_in_devanagari():
-    chiavi_hi = re.findall(r"Object\.assign\(L\.hi,\{(.*?)\}\);", I18N, re.S)
-    testo = "".join(b for b in chiavi_hi if "vc_" in b)
+    testo = "".join(v for k, v in i18n_ui.testi("hi").items() if k.startswith("vc_"))
     assert re.search(r"[ऀ-ॿ]", testo), "le stringhe vc_ in hindi devono essere in devanagari"
 
 
@@ -323,9 +320,8 @@ def test_limite_mb_scritto_non_promesso():
     corpo = _estrai_funzione(VC, "vcInitPanel2")
     assert "mb.textContent" in corpo and "max_upload_mb" in corpo
     for lang in LANGS:
-        for blocco in re.findall(r"Object\.assign\(L\." + lang + r",\{(.*?)\}\);", I18N, re.S):
-            for _k, v in re.findall(r'(vc_up_hint|vc_or|vc_up_pick):"([^"]*)"', blocco):
-                assert "{" not in v, f"{lang}: segnaposto in una chiave applicata con data-t"
+        for k in ("vc_up_hint", "vc_or", "vc_up_pick"):
+            assert "{" not in i18n_ui.ui(lang)[k], f"{lang}: segnaposto in una chiave applicata con data-t"
 
 
 def test_registratore_senza_filtri_e_con_stop_automatico():
@@ -408,10 +404,9 @@ def test_durata_e_limiti_nei_messaggi_di_durata():
                   "vc_gate_long": ("{got}", "{max}"),
                   "vc_gate_heard": ("{heard}",)}
     for lang in LANGS:
-        for blocco in re.findall(r"Object\.assign\(L\." + lang + r",\{(.*?)\}\);", I18N, re.S):
-            for k, v in re.findall(r'(vc_gate_short|vc_gate_long|vc_gate_heard):"([^"]*)"', blocco):
-                for p in segnaposto[k]:
-                    assert p in v, f"{lang}/{k}: manca {p}"
+        for k, attesi in segnaposto.items():
+            for p in attesi:
+                assert p in i18n_ui.ui(lang)[k], f"{lang}/{k}: manca {p}"
 
 
 def test_chiavi_task3_in_tutte_le_lingue():
@@ -471,7 +466,7 @@ def test_il_pannello_del_pagamento_non_cita_i_testi_dei_brani():
     for morto in ("vcLoadCommonText", "S.extraLoadedFor", "demo_texts",
                   "vcExtraSel", "vcExtraText", "S.extraTexts", "vcShowExtraText"):
         assert morto not in VC, morto
-    assert "vc_p3_common" not in I18N and "vc_p3_extra_auto" not in I18N
+    assert "vc_p3_common" not in i18n_ui.tutto() and "vc_p3_extra_auto" not in i18n_ui.tutto()
 
 
 def test_il_secondo_brano_lo_sorteggia_il_server():
@@ -733,7 +728,7 @@ def test_niente_rigenerazione_nel_pannello_4():
     Restano solo rifiuto e approvazione, sulla stessa riga."""
     assert "vcRegen" not in VC and "regen_left" not in VC
     assert "vcRegen" not in HTML and "vc_regen" not in HTML
-    assert "vc_regen" not in I18N
+    assert "vc_regen" not in i18n_ui.tutto()
     p4 = HTML[HTML.index('id="vcP4"'):HTML.index('id="vcPMine"')]
     demos = p4[p4.index('id="vcDemos"'):p4.index('id="vcFailed"')]
     riga = demos[demos.index('class="vc-footer"'):]
@@ -757,10 +752,10 @@ def test_rifiuto_chiede_il_motivo():
     assert "reject_reason_required" in _estrai_funzione(VC, "vcApiErrMsg")
     for lang in LANGS:
         for k in ("vc_reject_reason", "vc_reject_reason_ph", "vc_err_reject_reason_required"):
-            m = re.search(r"Object\.assign\(L\.%s,\{[^\n]*\b%s:\"([^\"]*)\"" % (lang, k), I18N)
-            assert m and m.group(1).strip(), (lang, k)
+            testo = i18n_ui.ui(lang)[k]
+            assert testo.strip(), (lang, k)
             if k == "vc_err_reject_reason_required":
-                assert "{n}" in m.group(1), lang
+                assert "{n}" in testo, lang
 
 
 def _return_a_livello_zero(frammento):
@@ -1060,7 +1055,7 @@ def test_rimuovi_da_questo_dispositivo_chiede_conferma():
         assert {"vc_forget_ask", "vc_forget_ask_owner", "vc_forget_yes",
                 "vc_forget_no"} <= _chiavi_i18n(lang), lang
     # la voce puo' essere arrivata da un altro: la didascalia non dice «che hai registrato»
-    assert 'vc_mine_sample:"Il campione vocale registrato:"' in I18N
+    assert i18n_ui.ui("it")["vc_mine_sample"] == "Il campione vocale registrato:"
 
 
 def test_fumetto_promozionale_delle_voci_campionate():

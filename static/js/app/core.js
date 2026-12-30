@@ -4,7 +4,7 @@
 // il resto parte da DOMContentLoaded, qui sotto in INIT.
 
 // ═══════════════════ LANGUAGE DROPDOWN ═══════════════════
-const LANG_FLAGS={'it':'🇮🇹','en':'🇬🇧','fr':'🇫🇷','es':'🇪🇸','de':'🇩🇪','zh':'🇨🇳','hi':'🇮🇳'};
+const LANG_FLAGS=Object.fromEntries(ABM_LANGS.map(i=>[i.code,i.flag]));   // registro i18n.LANG_INFO
 function toggleLangDropdown(){
   const el=document.getElementById('langDropdown');
   const trigger=document.getElementById('langCurrent');
@@ -182,7 +182,7 @@ function t(k, replacements){
 // che lingua sta guardando chi legge: arrivano percio' in inglese canonico e si
 // traducono qui. Questa mappa e' l'altra meta' delle costanti M4B_MSG_* di
 // audio_utils.py — chi aggiunge un messaggio la' aggiunge una riga qui e la
-// chiave nelle sette lingue di i18n_data.js. Una stringa fuori mappa resta
+// chiave in ogni i18n/ui/<lang>.json. Una stringa fuori mappa resta
 // l'inglese che e' arrivato: ripiego voluto, meglio del vuoto.
 const SERVER_MSG_KEYS={
   "Converting to M4B...":"converting_m4b",
@@ -315,7 +315,7 @@ function setLang(l){
   // Sync URL with selected language (SEO: URL ↔ content coherence).
   // Prima di applySEO: il canonical si calcola dal pathname.
   var p='/'+l+'/';if(location.pathname!==p)history.replaceState(null,'',p);
-  applyI18n();buildAbout();applySEO(l);_setLangCookie(l);try{localStorage.setItem('abm_l',l)}catch(e){}
+  applyI18n();applySEO(l);_setLangCookie(l);try{localStorage.setItem('abm_l',l)}catch(e){}
   // Visible SEO block removed from template — language sync handled by UI only
   // Notify widgets that render i18n-aware content (feedback, news) so
   // they can re-render with the freshly selected UI language.
@@ -374,7 +374,7 @@ function toggleTheme(){
 // ═══════════════════ INIT ═══════════════════
 document.addEventListener('DOMContentLoaded',()=>{
   applyTheme(detectTheme());
-  cl=detectLang();applyI18n();buildAbout();applySEO(cl);_setLangCookie(cl);
+  cl=detectLang();applyI18n();applySEO(cl);_setLangCookie(cl);
   syncLangDropdown();
   setupKeyboardShortcuts();
   // Global scroll guard: Chrome loses scroll position on focus when page CSS
@@ -411,7 +411,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const themeBtn=document.getElementById('themeBtn');
   if(themeBtn)themeBtn.onclick=toggleTheme;
   const aboutBtn=document.getElementById('aboutBtn');
-  if(aboutBtn)aboutBtn.onclick=e=>{e.preventDefault();openAbout()};
+  if(aboutBtn)aboutBtn.onclick=e=>{e.preventDefault();const m=document.getElementById('aboutModal');if(m)m.classList.add('open')};
   const aboutClose=document.getElementById('aboutClose');
   if(aboutClose)aboutClose.onclick=()=>{const m=document.getElementById('aboutModal');if(m)m.classList.remove('open')};
   const aboutModal=document.getElementById('aboutModal');

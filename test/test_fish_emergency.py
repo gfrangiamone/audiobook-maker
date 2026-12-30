@@ -3,7 +3,6 @@ quando i blocchi passano al pod Drama 3, e vita del pod (`drama3_pod`)."""
 import base64
 import contextlib
 import io
-import pathlib
 import types
 import wave
 
@@ -16,6 +15,7 @@ import generation_engine as ge
 import premium_chunk
 from gemini_transport import TransportError
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 VOICE = "fish:s3pro:it-IT/Alessia"
@@ -429,8 +429,8 @@ def test_preview_timeout_is_unavailable_and_bad_audio_is_not():
 def test_client_shows_the_two_messages_in_every_language():
     js = spa_js()
     assert "data.can_generate?'preview_unavailable_can_generate':'preview_unavailable'" in js
-    i18n = pathlib.Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    assert i18n.count(",preview_unavailable:\"") == i18n.count(",preview_unavailable_can_generate:\"") == 7
+    i18n_ui.valori("preview_unavailable")
+    i18n_ui.valori("preview_unavailable_can_generate")
 
 
 # --- pod -------------------------------------------------------------------------------

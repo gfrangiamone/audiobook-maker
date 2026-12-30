@@ -3,10 +3,7 @@ HTML template for the Audiobook Maker landing page.
 
 The template is assembled from modular fragments at startup:
   - _fragments/html_head.html         : HTML structure, CSS, early JS
-  - _fragments/i18n_data.js           : UI translations (7 languages)
-  - _fragments/free_books_data.js     : Free book sites data + functions
-  - _fragments/about_data.js          : "About the project" modal (per-language texts)
-  - _fragments/seo_data.js            : SEO metadata per language + applySEO()
+  - i18n/ui/<lang>.json               : UI texts, page language + English (templates/seo_i18n.py)
   - _fragments/html_tail.html         : Active jobs monitor, applyI18n, main app logic, closing tags
   - _fragments/cookie_banner.js       : cookie consent banner, inlined at the top of <body>
                                         (__COOKIE_BANNER_JS__ in html_head.html)
@@ -40,19 +37,17 @@ if _BAIDU_TONGJI_ID:
 else:
     _BAIDU_TONGJI_SNIPPET = ""
 
+_I18N_SCRIPT = "<i18n>"     # non e' un file: lo scrive _i18n_script()
 _FRAGMENT_ORDER = [
     "html_head.html",
-    "i18n_data.js",
-    "free_books_data.js",
-    "about_data.js",
-    "seo_data.js",
+    _I18N_SCRIPT,
     "html_tail.html",
 ]
 
-def _i18n_fragment(lang: str) -> str:
-    """i18n della home di `lang` piu' `I18N_V`, l'impronta del contenuto di
-    ogni lingua non inclusa: js/app/core.js (_loadLang) ne ricava /i18n/<lang>.js?v=
-    con la cache di un anno.
+def _i18n_script(lang: str) -> str:
+    """Lingue del sito, testi della home di `lang` e `I18N_V`, l'impronta del
+    contenuto di ogni lingua non inclusa: js/app/core.js (_loadLang) ne ricava
+    /i18n/<lang>.js?v= con la cache di un anno.
 
     Solo l'impronta, non la versione dell'app: con la versione ogni deploy
     creava sei URL nuovi a contenuto identico (Search Console 16/11/2026).
@@ -60,17 +55,14 @@ def _i18n_fragment(lang: str) -> str:
     mette fra le "scansionate ma non indicizzate" malgrado l'X-Robots-Tag
     noindex (125 su 154 al 30/11/2026)."""
     from templates import seo_i18n
-    page = seo_i18n.i18n_page_js(lang)
-    ver = {}
-    for lc in seo_i18n._LANGS:
-        js = seo_i18n.i18n_lang_js(lc)
-        if js is None or f"\nL.{lc}={{" in page:
-            continue
-        ver[lc] = hashlib.sha1(js.encode("utf-8")).hexdigest()[:8]
-    return page + "var I18N_V=" + json.dumps(ver) + ";\n"
+    ver = {lc: hashlib.sha1(seo_i18n.i18n_lang_js(lc).encode("utf-8")).hexdigest()[:8]
+           for lc in i18n.LANGS if lc not in seo_i18n.page_langs(lang)}
+    return (f"<script>\n{seo_i18n.langs_js()}{seo_i18n.i18n_page_js(lang)}"
+            f"var I18N_V={json.dumps(ver)};\n</script>\n")
 
 
 # Mappe hreflang / og:locale e relativi tag: page_brand (foglia).
+import i18n
 import page_brand as _brand
 from og_image_data import og_image_url
 
@@ -95,7 +87,7 @@ def build_html_template(
       4. Version badge before </body>
 
     Args:
-        lang: Language code (it, en, fr, es, de, zh, hi).
+        lang: Language code (i18n.LANGS).
         seo: Dict with keys: title, desc, kw, ld_name, ld_desc.
         base_url: Base URL for canonical/hreflang (e.g. "https://audiobook-maker.com").
         version: Version string for the badge (e.g. "2.1").
@@ -109,13 +101,12 @@ def build_html_template(
         Complete HTML string with all SEO baked in.
     """
     # ── 1. Assemble fragments ──
-    # i18n_data.js (7 lingue, ~390 KB) entra solo con la lingua della pagina
-    # e l'inglese di fallback: le altre arrivano da /i18n/<lang>.js quando
-    # l'utente cambia lingua (setLang).
+    # I testi entrano solo con la lingua della pagina e l'inglese di ripiego:
+    # le altre arrivano da /i18n/<lang>.js quando l'utente cambia lingua (setLang).
     parts = []
     for fname in _FRAGMENT_ORDER:
-        if fname == "i18n_data.js":
-            parts.append(_i18n_fragment(lang))
+        if fname == _I18N_SCRIPT:
+            parts.append(_i18n_script(lang))
             continue
         fpath = _FRAGMENTS_DIR / fname
         parts.append(fpath.read_text(encoding="utf-8"))
@@ -179,8 +170,16 @@ def build_html_template(
     html = html.replace("__MAX_UPLOAD_MB__", str(_max_upload_mb))
     # Banner cookie inline in cima al <body>: il suo testo e' l'LCP per chi
     # arriva la prima volta, e da script defer compariva solo a fine parsing.
+    from templates import seo_i18n
+    texts = {**seo_i18n.SEO_TEXT["en"], **seo_i18n.SEO_TEXT[lang]}
     html = html.replace("__COOKIE_BANNER_JS__",
                         (_FRAGMENTS_DIR / "cookie_banner.js").read_text(encoding="utf-8"))
+    html = html.replace("__COOKIE_TEXTS__", seo_i18n._js(
+        {k: texts[f"cookie_{k}"] for k in ("title", "body", "accept", "reject")}))
+    # Selettore della lingua: voci dal registro, gia' sulla lingua della pagina.
+    html = html.replace("__LANG_OPTIONS__", seo_i18n.lang_options_html(lang))
+    html = html.replace("__LANG_FLAG__", i18n.LANG_INFO[lang]["flag"])
+    html = html.replace("__LANG_LABEL__", lang.upper())
 
     # ── 4. Inject version badge ──
     version_badge = ""
@@ -202,8 +201,7 @@ def build_html_template(
     # labels. We mirror the relevant subset of the JS i18n into Python and
     # fill the elements before serving. Client-side applyI18n() runs after
     # and overwrites idempotently, so no behavior change for human visitors.
-    from templates.seo_i18n import prefill_seo_text
-    html = prefill_seo_text(html, lang)
+    html = seo_i18n.prefill_seo_text(html, lang)
 
     # Insert version/updated badges before </body>
     html = html.replace(

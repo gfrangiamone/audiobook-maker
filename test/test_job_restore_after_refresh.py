@@ -18,7 +18,6 @@ import json
 import shutil
 import subprocess
 import time
-from pathlib import Path
 
 import pytest
 
@@ -26,6 +25,7 @@ import audiobook_app
 
 import token_store
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 CID = "restore-cid-12345"
@@ -412,15 +412,9 @@ def test_restore_entry_pct_behavior(tmp_path):
 
 # ------------------------------------------------------------ i18n
 
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("lang", ["it", "en", "fr", "es", "de", "zh", "hi"])
 @pytest.mark.parametrize("key", ["restore_running", "restore_done",
                                  "restore_other", "restore_new"])
-def test_restore_strings_exist_in_every_language(lang, key):
-    start = I18N.find("\n%s:{" % lang)
-    assert start >= 0, "blocco %s non trovato" % lang
-    end = I18N.find("\n", start + 1)
-    blocco = I18N[start:end if end > 0 else len(I18N)]
-    assert "%s:" % key in blocco, "%s manca in %s" % (key, lang)
+def test_restore_strings_exist_in_every_language(key):
+    i18n_ui.valori(key)

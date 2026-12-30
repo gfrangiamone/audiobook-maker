@@ -4,13 +4,12 @@ inclusione nella cache-key della stima, i18n in tutte le lingue)."""
 from pathlib import Path
 import re
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 NEW_KEYS = ["adv_options_title", "adv_read_round", "adv_read_square", "adv_paren_hint",
             "adv_st_read", "adv_st_skip", "adv_st_edit"]
 
@@ -57,27 +56,8 @@ def test_toggle_retriggers_estimate():
 
 
 def test_i18n_keys_all_langs():
-    def block(lang):
-        m = re.search(rf'(?:^|[,\s{{]){lang}\s*:\s*\{{', I18N, re.MULTILINE)
-        assert m, f"lang block {lang} not found"
-        brace = I18N.rfind("{", m.start(), m.end())
-        depth = 0
-        for i in range(brace, len(I18N)):
-            if I18N[i] == "{":
-                depth += 1
-            elif I18N[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    return I18N[brace:i]
-        return ""
-
-    missing = []
-    for lang in LANGS:
-        b = block(lang)
-        for k in NEW_KEYS:
-            if f"{k}:" not in b:
-                missing.append(f"{lang}.{k}")
-    assert not missing, f"missing i18n keys: {missing}"
+    for key in NEW_KEYS:
+        i18n_ui.valori(key)
 
 
 def test_default_tonde_e_quadre_escluse_e_riepilogo_visibile():
@@ -96,7 +76,6 @@ def test_default_tonde_e_quadre_escluse_e_riepilogo_visibile():
 
 
 def test_il_suggerimento_spiega_i_due_default():
-    for lang in LANGS:
-        block = re.search(rf"\b{lang}:\{{(.*?)\n", I18N, re.S).group(1)
-        hint = re.search(r'adv_paren_hint:"([^"]*)"', block).group(1)
-        assert len(hint) > 60, lang
+    for lang, hint in i18n_ui.valori("adv_paren_hint").items():
+        # Cinese, giapponese e coreano dicono lo stesso con meno caratteri.
+        assert len(hint) > (40 if lang in ("zh", "ja", "ko") else 60), lang

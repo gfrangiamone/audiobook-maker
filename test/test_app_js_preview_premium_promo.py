@@ -8,17 +8,14 @@ tab PREMIUM. I gate (tab Standard attiva, tab PREMIUM disponibile, mai dopo la
 scoperta, una volta al giorno) sono quello che lo separa da un banner
 pubblicitario: se cadono, va rimesso il test, non tolto.
 """
-import re
 from pathlib import Path
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 CSS = Path("static/css/style.css").read_text(encoding="utf-8")
-
-LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
 
 
 def _extract_fn(name):
@@ -49,9 +46,8 @@ def test_bolla_dentro_il_wrapper_del_player():
 
 
 def test_testo_tradotto_in_tutte_le_lingue():
-    found = re.findall(r'preview_premium_promo:"([^"]+)"', I18N)
-    assert len(found) == len(LANGS), found
-    assert len(set(found)) == len(LANGS), "traduzioni duplicate: %r" % (found,)
+    found = i18n_ui.valori("preview_premium_promo")
+    assert len(set(found.values())) == len(found), "traduzioni duplicate: %r" % (found,)
 
 
 def test_la_bolla_esce_solo_sul_play_dell_anteprima():

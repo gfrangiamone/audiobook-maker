@@ -35,7 +35,7 @@ def test_home_con_le_query_native(lang):
     for q in HOME[lang]:
         assert q in seo["title"].lower(), q
     assert len(seo["title"]) <= 60 and len(seo["desc"]) <= 160
-    js = (ROOT / "templates" / "_fragments" / "seo_data.js").read_text(encoding="utf-8")
+    js = seo_i18n.i18n_lang_js(lang)
     assert seo["title"] in js and seo["desc"] in js, "server e client devono dire lo stesso"
 
 

@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,18 +67,14 @@ def test_appjs_accenti_simba_dalle_voci():
 
 def test_tratti_simba_tradotti_in_tutte_le_lingue_e_mostrati():
     """Ogni tratto (stile/timbro) del catalogo tracciato ha la sua chiave
-    trait_* in tutte e sette le lingue della SPA, e la combo voce Simba li
+    trait_* in tutte le lingue della SPA, e la combo voce Simba li
     mostra accanto al nome."""
     import json
     voci = json.loads((ROOT / "speechify_voices.json").read_text(encoding="utf-8"))["voices"]
     tratti = {t for v in voci for t in v.get("traits", [])}
     assert tratti, "catalogo senza tratti"
-    js = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
-        riga = next(r for r in js.splitlines()
-                    if r.startswith("Object.assign(L.%s,{trait_" % lang))
-        mancanti = [t for t in tratti if "trait_%s:" % t.replace("-", "_") not in riga]
-        assert not mancanti, (lang, mancanti)
+    for t in tratti:
+        i18n_ui.valori("trait_%s" % t.replace("-", "_"))
     app = spa_js()
     ramo = _estrai_funzione(app, "updVoicesPremium")
     ramo = ramo[ramo.index("_isSpeechifyModelSelected()"):]
@@ -97,10 +94,5 @@ def test_appjs_toggle_and_payload_senza_emozione():
 
 
 def test_i18n_simba_label():
-    # La fonte unica delle traduzioni della SPA e' il dict inline in
-    # templates/_fragments/i18n_data.js.
-    js = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    assert "lbl_emotion" not in js and "emotion_none" not in js
-    # In tutte e sette le lingue: il ripiego su L.en farebbe trapelare
-    # un'etichetta diversa.
-    assert js.count('lbl_model_simba:"Speechify.AI Simba 3.5"') == 7
+    assert "lbl_emotion" not in i18n_ui.tutto() and "emotion_none" not in i18n_ui.tutto()
+    assert set(i18n_ui.valori("lbl_model_simba").values()) == {"Speechify.AI Simba 3.5"}

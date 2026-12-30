@@ -18,6 +18,7 @@ import voice_clone as vc
 import voice_utils as vu
 import voxcpm_catalog
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "voxcpm_catalog")
@@ -342,5 +343,4 @@ def test_frontend_fast_rilegge_le_voci_in_attesa_delle_clip():
     assert "m.fast_ready===false" in corpo and "<30000" in corpo
     i = js.index("function _onPremiumModelChanged(")
     assert "_refreshMineIfFastPending();" in js[i:js.index("\n}\n", i)]
-    i18n = open("templates/_fragments/i18n_data.js", encoding="utf-8").read()
-    assert i18n.count("vc_err_voice_not_ready:") == i18n.count("vc_err_voice_gone:")
+    i18n_ui.valori("vc_err_voice_not_ready")

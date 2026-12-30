@@ -5,13 +5,12 @@ Ticket 14/11/2026: utente Android, 10 tentativi in due giorni, nessuna POST
 leggeva il file scelto da Drive/«Recenti»/allegati: fetch rifiutata, la barra
 simulata restava all'85% e l'unico segnale era un "Error: Failed to fetch".
 """
-import pathlib
 import re
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 JS = spa_js()
-I18N = pathlib.Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 
 def _analyze_fn():
@@ -44,10 +43,9 @@ def test_reset_hides_without_fake_100():
     assert "100%" not in body
 
 
-def test_message_present_in_all_seven_languages():
-    found = re.findall(r'err_upload_unreadable:"([^"]*)"', I18N)
-    assert len(found) == 7, f"chiave presente in {len(found)} lingue su 7"
-    assert all(len(m) > 60 for m in found)
-    assert len(set(found)) == 7, "due lingue condividono lo stesso testo"
-    for m in found:
+def test_message_present_in_every_language():
+    found = i18n_ui.valori("err_upload_unreadable")
+    assert all(len(m) > 60 for m in found.values())
+    assert len(set(found.values())) == len(found), "due lingue condividono lo stesso testo"
+    for m in found.values():
         assert "Download" in m or "Descargas" in m or "Téléchargements" in m

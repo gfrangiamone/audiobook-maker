@@ -12,31 +12,21 @@ from pathlib import Path
 
 import pytest
 
+import i18n
 from templates import seo_i18n
-from templates.seo_i18n import SEO_TEXT, _parse_i18n, prefill_seo_text
+from templates.seo_i18n import SEO_TEXT, prefill_seo_text
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_parser_legge_oggetto_principale_e_object_assign(tmp_path):
-    js = tmp_path / "i18n.js"
-    js.write_text(
-        'const L={\nit:{a:"uno",langs:{en:"Inglese",it:"Italiano"},b:"l\\\'altro \\"x\\" \\u00e8"},\n'
-        'en:{a:"one",b:"other"}\n};\n'
-        'Object.assign(L.it,{a:"uno bis",c:"tre"});\n', encoding="utf-8")
-    got = _parse_i18n(js)
-    assert got["it"] == {"a": "uno bis", "b": "l'altro \"x\" è", "c": "tre"}
-    assert got["en"] == {"a": "one", "b": "other"}
-
-
-def test_parser_copre_tutte_le_lingue_reali():
-    for lang in seo_i18n._LANGS:
+def test_testi_di_ogni_lingua():
+    assert tuple(SEO_TEXT) == i18n.LANGS
+    for lang in i18n.LANGS:
         assert len(SEO_TEXT[lang]) > 600, lang
-    # chiavi aggiunte dai blocchi Object.assign in coda al file
-    assert SEO_TEXT["it"]["faq_q1"]
-    assert SEO_TEXT["it"]["s1_title"]
+        assert "langs" not in SEO_TEXT[lang]        # tabella, non un testo
 
 
 def test_prefill_riempie_ogni_elemento_vuoto():
@@ -75,7 +65,7 @@ def test_home_renderizzata_senza_data_t_vuoti():
 
 def test_canonical_della_radice_resta_radice():
     """applySEO non deve riscrivere il canonical di / in /{lang}/."""
-    js = (ROOT / "templates/_fragments/seo_data.js").read_text(encoding="utf-8")
+    js = (ROOT / "static/js/app/seo.js").read_text(encoding="utf-8")
     assert 'location.pathname==="/"?baseUrl+"/"' in js
     assert 'can.href=pageUrl' in js and 'og_url.content=pageUrl' in js
     assert 'baseUrl + "/" + lang + "/"' not in js
@@ -87,37 +77,39 @@ def test_canonical_della_radice_resta_radice():
 
 # ── Home con le sole traduzioni della sua lingua (+ inglese) ──
 
-def test_split_copre_tutto_il_file():
-    assert seo_i18n._I18N_SPLIT is not None, "i18n_data.js ha un blocco che lo split non riconosce"
-
-
-def test_split_non_riconosciuto_ricade_sul_file_intero(monkeypatch):
-    monkeypatch.setattr(seo_i18n, "_I18N_SPLIT", seo_i18n._split_i18n("const L={it:{a:\"x\"}};\nfoo();\n"))
-    assert seo_i18n._I18N_SPLIT is None
-    assert seo_i18n.i18n_page_js("it") == seo_i18n._I18N_SRC
-    assert seo_i18n.i18n_lang_js("fr") is None
-
-
 @pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
-def test_pagina_piu_lingue_caricate_dopo_uguale_al_file_intero(tmp_path):
-    """Per ogni lingua della home: L dopo il caricamento delle altre lingue
-    (setLang) deve essere identico a quello del file intero."""
-    full = tmp_path / "full.js"
-    full.write_text(seo_i18n._I18N_SRC + "\nconsole.log(JSON.stringify(L));\n", encoding="utf-8")
-    ref = json.loads(subprocess.run(["node", str(full)], capture_output=True, text=True,
-                                    encoding="utf-8", check=True).stdout)
-    for lang in seo_i18n._LANGS:
-        page = seo_i18n.i18n_page_js(lang)
-        inline = {"en", lang}
-        assert len(page) < len(seo_i18n._I18N_SRC) / 2, lang
-        rest = "".join(seo_i18n.i18n_lang_js(o) for o in seo_i18n._LANGS if o not in inline)
+def test_lingue_caricate_dopo_uguali_ai_file(tmp_path):
+    """Per ogni home: quello che il browser legge dopo il caricamento delle
+    altre lingue (setLang) e' il contenuto dei file, piu' i metadati `seo`."""
+    for lang in i18n.LANGS:
+        inline = set(seo_i18n.page_langs(lang))
+        assert inline == {"en", lang}
+        rest = "".join(seo_i18n.i18n_lang_js(o) for o in i18n.LANGS if o not in inline)
         js = tmp_path / f"{lang}.js"
-        js.write_text(page + "\nconst first=JSON.stringify(Object.keys(L).sort());\n" + rest
-                      + "\nconsole.log(JSON.stringify({first:JSON.parse(first),L}));\n", encoding="utf-8")
+        js.write_text(seo_i18n.i18n_page_js(lang) + "\nconst first=Object.keys(L).sort();\n" + rest
+                      + "\nconsole.log(JSON.stringify({first,L}));\n", encoding="utf-8")
         got = json.loads(subprocess.run(["node", str(js)], capture_output=True, text=True,
                                         encoding="utf-8", check=True).stdout)
         assert got["first"] == sorted(inline)
-        assert got["L"] == ref, lang
+        assert tuple(sorted(got["L"])) == tuple(sorted(i18n.LANGS))
+        for lc, testi in got["L"].items():
+            assert testi.pop("seo")["title"] == seo_i18n._SEO_META[lc]["title"], lc
+            assert testi == i18n_ui.ui(lc), lc
+
+
+def test_selettore_e_registro_delle_lingue_nella_home():
+    """Voci del selettore, bandiere e hreflang vengono da `i18n.LANG_INFO`."""
+    from templates.index_page import build_html_template
+    for lang in i18n.LANGS:
+        html = build_html_template(lang, {"title": "x"}, "https://audiobook-maker.com", "1.0", "", "")
+        assert re.findall(r'data-lang="(\w+)"', html) == list(i18n.LANGS)
+        assert re.search(r'<div class="lang-option active"[^>]*data-lang="(\w+)"', html).group(1) == lang
+        assert f'id="langCode">{lang.upper()}<' in html
+        assert f'id="langFlag">{i18n.LANG_INFO[lang]["flag"]}<' in html
+        registro = json.loads(re.search(r"const ABM_LANGS=(\[.*?\]);", html).group(1))
+        assert [(r["code"], r["hreflang"]) for r in registro] == \
+            [(c, i["hreflang"]) for c, i in i18n.LANG_INFO.items()]
+        assert "__LANG_" not in html and "__COOKIE_" not in html
 
 
 def test_home_inline_solo_la_sua_lingua_e_inglese():
@@ -127,7 +119,7 @@ def test_home_inline_solo_la_sua_lingua_e_inglese():
     assert "L.it={" in html and "L.en={" in html and "L.fr={" not in html
     m = re.search(r"var I18N_V=(\{.*?\});", html)
     ver = json.loads(m.group(1))
-    assert sorted(ver) == ["de", "es", "fr", "hi", "zh"]
+    assert sorted(ver) == sorted(set(i18n.LANGS) - {"it", "en"})
     assert all(re.fullmatch(r"[0-9a-f]{8}", v) for v in ver.values())
     # Nessun URL intero nell'HTML: Google lo estrarrebbe dallo script inline
     # (Search Console 30/11/2026: 125 /i18n/*.js fra le "non indicizzate").
@@ -202,7 +194,7 @@ def test_home_senza_la_vecchia_guida_podcast():
     from templates.index_page import build_html_template
     html = build_html_template("it", {"title": "t"}, "", "1.0")
     assert "buildPodcastGuide" not in html and "data:image" not in html
-    assert "/guide/podcast/it/" in html and "openAbout" in html
+    assert "/guide/podcast/it/" in html and 'data-t="about_title"' in html
 
 
 def test_banner_cookie_inline_in_cima_al_body():

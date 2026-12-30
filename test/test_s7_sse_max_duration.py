@@ -2,11 +2,11 @@
 `analyzed`, mai terminale per il builder) restava aperto per sempre e teneva
 un thread del dev server. Ora `_sse_stream` chiude dopo `SSE_MAX_SEC`
 (ABM_SSE_MAX_SEC, default 1800); il client EventSource riapre da solo."""
-import os
 import time
 
 import audiobook_app
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 
@@ -93,8 +93,4 @@ def test_progress_page_reports_a_vanished_job():
     assert "t('sse_lost')" in body
     assert "async function _sseJobState(url)" in js
     assert "r.status===404)return 'gone'" in js[js.index("async function _sseJobState(url)"):]
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "templates", "_fragments", "i18n_data.js"), encoding="utf-8") as f:
-        i18n = f.read()
-    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
-        assert f"Object.assign(L.{lang},{{gen_job_gone:" in i18n
+    i18n_ui.valori("gen_job_gone")

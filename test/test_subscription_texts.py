@@ -10,6 +10,8 @@ import accounts
 import email_service
 import i18n
 
+from test import i18n_ui
+
 LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
 _PH = re.compile(r"\{(\w+)\}")
 
@@ -42,8 +44,7 @@ def test_no_provider_names_in_subscription_texts():
 
 
 def test_oneoff_notice_updated():
-    with open("templates/_fragments/i18n_data.js", encoding="utf-8") as f:
-        js = f.read()
+    js = i18n_ui.tutto()
     assert "nessun abbonamento, nessun" not in js and "no subscription, no recurring" not in js
     assert "no subscription or recurring charge needed" in js
     with open("templates/_fragments/html_head.html", encoding="utf-8") as f:

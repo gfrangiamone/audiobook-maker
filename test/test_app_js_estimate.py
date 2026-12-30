@@ -1,10 +1,9 @@
 """Test statici sul source di app.js per verificare la presenza del meccanismo di stima combinata."""
-from pathlib import Path
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP = spa_js()
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 
 def test_has_request_combined_estimate():
@@ -80,7 +79,7 @@ def test_free_quota_exhausted_one_text_without_network_hint():
     assert "t('free_quota_exhausted')" in helper
     assert APP.count("_freeQuotaExhaustedText(") == 4
     assert "free_quota_network" not in APP and "quota_scope" not in APP
-    assert "free_quota_network" not in I18N
+    assert "free_quota_network" not in i18n_ui.tutto()
 
 
 def _fn(name):

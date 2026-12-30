@@ -9,6 +9,9 @@ import email_service
 import pocket_catalog
 import voxcpm_catalog
 
+import i18n
+from test import i18n_ui
+
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = re.compile(r"voxcpm", re.I)
 
@@ -44,13 +47,9 @@ def test_nessuna_pagina_admin_dice_ancora_fast():
 
 def test_spa_strings_never_name_the_engine():
     # Chiavi, classi CSS e commenti possono dire voxcpm: i testi no.
-    src = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    values = re.findall(r':"((?:[^"\\]|\\.)*)"', src)
-    assert values
-    bad = [v[:80] for v in values if re.search(r"VoxCPM|VOXCPM", v)]
-    assert not bad
-    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
-        assert f'Object.assign(L.{lang},{{lbl_model_voxcpm:"ABM TTS"' in src, lang
+    assert not [(lg, k) for lg in i18n.LANGS for k, v in i18n_ui.testi(lg).items()
+                if re.search(r"VoxCPM|VOXCPM", v)]
+    assert set(i18n_ui.valori("lbl_model_voxcpm").values()) == {"ABM TTS"}
 
 
 def test_server_texts_never_name_the_engine():

@@ -16,6 +16,7 @@ import re
 import json
 import os
 import i18n as _i18n
+from content_store import content_json
 import retry_util
 import seo_ld
 from ratelimit import cooldown_counter as _cooldown_counter, sliding_check as _sliding_check
@@ -8754,95 +8755,24 @@ app.register_blueprint(routes_dl.bp)
 # HTML TEMPLATE (assembled from modular components)
 # ----------------------------------------------------------------------
 
-# ----------------------------------------------------------------------
-# SEO DATA  -  usato sia per il pre-rendering server-side che per sitemap.xml
-# Mantienilo allineato con seo_data.js (che gestisce il cambio lingua client-side)
-# ----------------------------------------------------------------------
+# Metadati SEO della home (title, description, keywords, JSON-LD) per lingua:
+# content/seo/meta.json, unica copia per il server e per il cambio lingua nel
+# browser (static/js/app/seo.js li riceve con i testi della lingua).
+_SEO_DATA = content_json("seo", "meta.json")
 
-_SEO_DATA = {
-    "it": {
-        "title":   "EPUB/PDF in Audiolibro Gratis MP3/M4B | Audiobook Maker",
-        "tagline": "Convertitore Gratuito da EPUB e PDF in Audiolibro",
-        "subtitle":"Converti i tuoi EPUB e PDF in audiolibri con voci neurali di alta qualità",
-        "desc":    "Converti i tuoi ebook EPUB e PDF in audiolibri MP3 e M4B (con capitoli incorporati) gratis con voci AI naturali. Convertitore online gratuito text-to-speech: carica il tuo libro, scegli la voce e scarica l'audiolibro professionale. Nessuna installazione, funziona dal browser.",
-        "kw":      "convertitore epub audiolibro, pdf in audiolibro, creare m4b con capitoli, audiolibro gratis online, text to speech italiano, sintesi vocale libro, ebook in audio, audiolibri per dislessia, audiolibri per ipovedenti, alternativa elevenlabs gratis, generatore podcast rss, audiobook maker",
-        "ld_name": "Audiobook Maker",
-        "ld_desc": "Convertitore online gratuito per trasformare ebook EPUB e PDF in audiolibri MP3 e M4B con capitoli e voci neurali TTS AI. Supporta 6 lingue, selezione capitoli e generazione feed podcast RSS.",
-    },
-    "en": {
-        "title":   "Free EPUB/PDF to MP3 & M4B Audiobook | Audiobook Maker",
-        "tagline": "Free EPUB & PDF to Audiobook Converter",
-        "subtitle":"Convert your EPUBs and PDFs into audiobooks with high-quality neural voices",
-        "desc":    "Free EPUB and PDF to audio converter: turn ebooks into MP3 or M4B audiobooks with chapters, read by natural AI voices. Works in your browser, no sign-up.",
-        "kw":      "epub to audiobook converter, pdf to audiobook, m4b with chapters, free audiobook maker, text to speech audiobook, ai audiobook generator, ebook to mp3, audiobook for dyslexia, accessible audiobook, listen to PDF, elevenlabs alternative free, podcast rss generator",
-        "ld_name": "Audiobook Maker",
-        "ld_desc": "Free online tool to convert EPUB and PDF ebooks into MP3 and M4B audiobooks (with chapters) using neural AI TTS voices. Supports 6 languages, chapter selection, and podcast RSS feed generation.",
-    },
-    "fr": {
-        "title":   "Créer un livre audio gratuit avec l'IA (PDF, EPUB)",
-        "tagline": "Transformer un PDF ou un EPUB en livre audio gratuit",
-        "subtitle":"Créez un livre audio avec l'IA : transformez vos PDF et EPUB en audio, gratuitement",
-        "crumb":   "Convertisseur en ligne",
-        "desc":    "Créez un livre audio gratuit avec l'IA : importez un PDF ou un EPUB, choisissez une voix française naturelle, récupérez le MP3 ou M4B. Sans inscription.",
-        "kw":      "créer un livre audio, créer un livre audio gratuit, livre audio ia, créer un livre audio avec l'ia, faire un livre audio, convertir pdf en audio, transformer un livre en audio, pdf en livre audio, convertir epub en mp3, ebook en audio, créer m4b avec chapitres, text to speech français, synthèse vocale livre, livre audio dyslexie, livre audio malvoyants, audiobook maker",
-        "ld_name": "Audiobook Maker",
-        "ld_desc": "Outil en ligne gratuit pour créer un livre audio avec l'IA à partir d'un PDF ou d'un EPUB : voix neuronales dans plus de 50 langues, MP3 et M4B avec chapitres, flux RSS podcast.",
-    },
-    "es": {
-        "title":   "EPUB/PDF a Audiolibro Gratis MP3/M4B | Audiobook Maker",
-        "tagline": "Convertidor Gratuito de EPUB y PDF a Audiolibro",
-        "subtitle":"Convierte tus EPUB y PDF en audiolibros con voces neurales de alta calidad",
-        "desc":    "Convierte un PDF, EPUB o libro en audiolibro gratis con IA: súbelo, elige una voz natural en español y descarga MP3 o M4B con capítulos. Online y sin registro.",
-        "kw":      "convertidor epub audiolibro, pdf a audiolibro, crear m4b con capítulos, audiolibro gratis online, text to speech español, síntesis de voz libro, ebook en audio, audiolibro para dislexia, audiolibro para ciegos, alternativa elevenlabs gratis, generador podcast rss, audiobook maker",
-        "ld_name": "Audiobook Maker",
-        "ld_desc": "Herramienta online gratuita para crear audiolibros con IA a partir de PDF y EPUB: voces neuronales en más de 50 idiomas, MP3 y M4B con capítulos, feed podcast RSS.",
-        "crumb":   "Convertidor online",
-    },
-    "de": {
-        "title":   "Hörbuch mit KI kostenlos erstellen | Audiobook Maker",
-        "tagline": "Kostenloser EPUB- & PDF-zu-Hörbuch-Konverter",
-        "subtitle":"Konvertieren Sie EPUBs und PDFs in Hörbücher mit neuronalen Stimmen",
-        "desc":    "Hörbuch mit KI kostenlos erstellen: PDF oder E-Book hochladen, natürliche deutsche Stimme wählen, MP3 oder M4B mit Kapiteln laden. Ohne Installation.",
-        "kw":      "epub zu hörbuch konverter, pdf zu hörbuch, m4b mit kapiteln erstellen, hörbuch erstellen kostenlos, hörbuch mit ki erstellen, ki hörbuch erstellen kostenlos, pdf in audio umwandeln, text to speech deutsch, sprachsynthese buch, ebook in audio umwandeln, hörbuch für legasthenie, barrierefreies hörbuch, elevenlabs alternative kostenlos, podcast rss generator, audiobook maker",
-        "ld_name": "Audiobook Maker",
-        "ld_desc": "Kostenloses Online-Tool zum Konvertieren von EPUB- und PDF-E-Books in MP3-Hörbücher mit neuronalen KI-TTS-Stimmen. Unterstützt 6 Sprachen und Podcast-RSS-Feed-Generierung.",
-        "crumb":   "Online-Konverter",
-    },
-    "zh": {
-        "title":   "免费在线EPUB/PDF转MP3/M4B有声书转换器 | Audiobook Maker",
-        "tagline": "免费EPUB和PDF转有声书转换器",
-        "subtitle":"使用高品质神经网络AI语音将EPUB和PDF电子书免费转换为有声读物",
-        "desc":    "在您的浏览器中免费、安全、快速地将EPUB和PDF电子书转换为高质量MP3或M4B（含章节）有声读物。由AI神经网络语音驱动。无需安装，支持章节选择和专业M4B格式输出。免费在线文字转语音转换器，支持50多种语言。",
-        "kw":      "epub转有声书, pdf转有声书, m4b章节制作, 免费有声书制作, 免费在线文字转语音, 文字转语音有声书, 电子书转mp3, 电子书转音频, ai语音朗读, 阅读障碍有声书, 无障碍有声书, 有声书转换器, elevenlabs替代品, 播客rss生成器, audiobook maker",
-        "ld_name": "Audiobook Maker",
-        "ld_desc": "免费在线工具，利用神经网络AI文字转语音技术将EPUB和PDF电子书转换为MP3有声书。支持6种语言、章节选择和播客RSS订阅生成。",
-        "crumb":   "在线转换器",
-    },
-    "hi": {
-        "title":   "मुफ़्त EPUB/PDF से MP3/M4B ऑडियोबुक कनवर्टर | Audiobook Maker",
-        "tagline": "मुफ़्त EPUB और PDF से ऑडियोबुक कनवर्टर",
-        "subtitle":"उच्च गुणवत्ता वाली न्यूरल आवाज़ों के साथ अपनी EPUB और PDF को ऑडियोबुक में बदलें",
-        "desc":    "अपनी EPUB और PDF ईबुक को प्राकृतिक AI आवाज़ों के साथ मुफ़्त में MP3 या M4B ऑडियोबुक (अध्यायों के साथ) में बदलें. मुफ़्त ऑनलाइन टेक्स्ट-टू-स्पीच कनवर्टर: अपनी पुस्तक अपलोड करें, एक आवाज़ चुनें, और अपनी पेशेवर ऑडियोबुक डाउनलोड करें. कोई इंस्टॉलेशन नहीं, ब्राउज़र में काम करता है.",
-        "kw":      "epub से ऑडियोबुक कनवर्टर, pdf से ऑडियोबुक, अध्यायों के साथ m4b, मुफ़्त ऑडियोबुक मेकर, टेक्स्ट टू स्पीच ऑडियोबुक, ai ऑडियोबुक जनरेटर, ebook से mp3, डिस्लेक्सिया के लिए ऑडियोबुक, सुलभ ऑडियोबुक, elevenlabs मुफ़्त विकल्प, पॉडकास्ट rss जनरेटर, audiobook maker",
-        "ld_name": "Audiobook Maker",
-        "ld_desc": "EPUB और PDF ईबुक को न्यूरल AI TTS आवाज़ों के साथ MP3 और M4B ऑडियोबुक (अध्यायों के साथ) में बदलने के लिए मुफ़्त ऑनलाइन टूल. 7 भाषाओं, अध्याय चयन और पॉडकास्ट RSS फ़ीड जनरेशन का समर्थन.",
-        "crumb":   "ऑनलाइन कनवर्टर",
-    },
-}
-
-_SUPPORTED_LANGS = list(_SEO_DATA.keys())  # ['it', 'en', 'fr', 'es', 'de', 'zh', 'hi']
+_SUPPORTED_LANGS = list(_i18n.LANGS)
 
 # Pre-rendering: una copia HTML per lingua, pronta a startup.
 # Nessun costo a request-time; ogni risposta è un semplice return di stringa.
 HTML_TEMPLATES: dict[str, str] = {
     lang: build_html_template(
         lang=lang,
-        seo=seo,
+        seo=_SEO_DATA[lang],
         base_url=BASE_URL,
         version=__version__,
         updated_date=get_formatted_date(),
     )
-    for lang, seo in _SEO_DATA.items()
+    for lang in _SUPPORTED_LANGS
 }
 
 # Template dedicati per la root (/): canonical punta a BASE_URL/ (se stesso),
@@ -8851,13 +8781,13 @@ HTML_TEMPLATES: dict[str, str] = {
 HTML_ROOT_TEMPLATES: dict[str, str] = {
     lang: build_html_template(
         lang=lang,
-        seo=seo,
+        seo=_SEO_DATA[lang],
         base_url=BASE_URL,
         version=__version__,
         canonical_url=f"{BASE_URL}/" if BASE_URL else "",
         updated_date=get_formatted_date(),
     )
-    for lang, seo in _SEO_DATA.items()
+    for lang in _SUPPORTED_LANGS
 }
 
 

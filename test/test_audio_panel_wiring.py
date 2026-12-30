@@ -1,7 +1,7 @@
 """Cablaggio del pannello «Impostazioni audio»: markup, id e stringhe.
 
 La cascata lingua -> modello -> accento -> voce vive in tre file diversi
-(app.js legge il DOM, html_head.html lo definisce, i18n_data.js lo scrive).
+(app.js legge il DOM, html_head.html lo definisce, i18n/ui/ lo scrive).
 Le rotture piu' probabili non sono di logica ma di collegamento: un id
 rinominato, una chiave mancante in un locale, un blocco di markup spostato
 nel posto sbagliato. Sono quelle che questi test difendono.
@@ -10,12 +10,12 @@ import json
 import re
 from pathlib import Path
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = (ROOT / "templates/_fragments/html_head.html").read_text(encoding="utf-8")
 APP_JS = spa_js()
-I18N = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 LOCALI = ("it", "en", "fr", "es", "de", "zh", "hi")
 
@@ -178,11 +178,6 @@ NOMI_MODELLI = {
 }
 
 
-def _valori_lbl_model():
-    """(chiave, valore) di ogni `lbl_model_*:"..."` del file i18n."""
-    return re.findall(r'(lbl_model_\w+)\s*:\s*"([^"]*)"', I18N)
-
-
 def test_i_modelli_premium_mostrano_il_loro_nome_proprio():
     """Un nome di prodotto non si traduce: lo stesso testo in ogni locale.
 
@@ -190,22 +185,16 @@ def test_i_modelli_premium_mostrano_il_loro_nome_proprio():
     chiave c'e': l'unico posto dove questi nomi vivono e' il VALORE della
     chiave, ed e' li' che vanno protetti.
     """
-    trovati = _valori_lbl_model()
-    assert trovati, "nessuna chiave lbl_model_* trovata"
     for chiave, atteso in NOMI_MODELLI.items():
-        valori = [v for k, v in trovati if k == chiave]
-        assert len(valori) == len(LOCALI), \
-            "%s ha %d valori, attesi %d" % (chiave, len(valori), len(LOCALI))
-        assert set(valori) == {atteso}, \
-            "%s non e' %r ovunque: %s" % (chiave, atteso, sorted(set(valori)))
+        valori = set(i18n_ui.valori(chiave).values())
+        assert valori == {atteso}, \
+            "%s non e' %r ovunque: %s" % (chiave, atteso, sorted(valori))
 
 
 def test_le_etichette_dei_modelli_esistono_in_tutti_i_locali():
     for chiave in ("lbl_model_flash31", "lbl_model_flash38",
                    "lbl_model_simba", "lbl_model_voxcpm"):
-        n = len(re.findall(r'\b%s\s*:' % chiave, I18N))
-        assert n == len(LOCALI), \
-            "%s definita in %d locali su %d" % (chiave, n, len(LOCALI))
+        i18n_ui.valori(chiave)
 
 
 # ── F4: le due classi di rottura piu' probabili del pannello ──
@@ -220,14 +209,12 @@ CHIAVI_PANNELLO_AUDIO = (
 )
 
 
-def test_chiavi_i18n_del_pannello_audio_in_tutti_e_sette_i_locali():
+def test_chiavi_i18n_del_pannello_audio_in_tutti_i_locali():
     """Una chiave che manca in un locale non rompe niente: ripiega
     sull'inglese, in silenzio, e l'utente legge una frase nella lingua
     sbagliata in mezzo alle altre."""
     for chiave in CHIAVI_PANNELLO_AUDIO:
-        n = len(re.findall(r'\b%s\s*:' % chiave, I18N))
-        assert n == len(LOCALI), \
-            "%s definita %d volte, attese %d (una per locale)" % (chiave, n, len(LOCALI))
+        i18n_ui.valori(chiave)
 
 
 ID_PANNELLO_AUDIO = (
@@ -440,10 +427,7 @@ def test_ogni_frase_della_nota_nomina_il_valore_nuovo():
     lingua legge una frase monca; se manca nel codice, l'utente legge
     «{voice}» a schermo."""
     for chiave, segnaposto in SEGNAPOSTO_NOTE.items():
-        valori = re.findall(r'\b%s\s*:\s*"([^"]*)"' % chiave, I18N)
-        assert len(valori) == len(LOCALI), \
-            "%s definita in %d locali su %d" % (chiave, len(valori), len(LOCALI))
-        for valore in valori:
+        for valore in i18n_ui.valori(chiave).values():
             assert segnaposto in valore, \
                 "%s non nomina piu' il valore: %r" % (chiave, valore)
     piatto = _codice(_corpo("_showCascadeNote"))

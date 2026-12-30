@@ -5,24 +5,21 @@ Il server risponde `error: "voice_model_unavailable"` (503) o
 come messaggio tradotto, mai come codice grezzo, e senza nominare provider.
 """
 import re
-from pathlib import Path
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP = spa_js()
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
-LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
 KEYS = ("err_voice_model_unavailable", "err_voice_model_disabled")
 PROVIDERS = ("Gemini", "Google", "DeepSeek", "Speechify", "VoxCPM", "Cloudflare", "Vertex")
 
 
 def test_chiavi_tradotte_in_tutte_le_lingue_senza_provider():
     for key in KEYS:
-        found = re.findall(key + r':"([^"]+)"', I18N)
-        assert len(found) == len(LANGS), (key, found)
-        assert len(set(found)) == len(LANGS), "traduzioni duplicate: %r" % (found,)
-        for txt in found:
+        found = i18n_ui.valori(key)
+        assert len(set(found.values())) == len(found), "traduzioni duplicate: %r" % (found,)
+        for txt in found.values():
             assert not any(p in txt for p in PROVIDERS), txt
 
 

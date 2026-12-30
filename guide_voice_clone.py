@@ -5,7 +5,7 @@ Contenuti in 7 lingue, registrati in guide_content.py. Passi e FAQ stanno qui
 come dati strutturati: da una sola fonte nascono sia l'HTML visibile sia il
 JSON-LD HowTo/FAQPage, così testo e schema non possono divergere.
 
-Le etichette fra «» sono quelle reali dell'interfaccia (i18n_data.js): se
+Le etichette fra «» sono quelle reali dell'interfaccia (i18n/ui/): se
 cambiano là vanno aggiornate anche qui. Nessun provider nominato.
 """
 

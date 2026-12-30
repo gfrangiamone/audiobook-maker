@@ -29,6 +29,7 @@ import pending_jobs
 import recovery
 from epub_to_tts import BookInfo, Chapter
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 CID = "hb-restart-cid-0001"
@@ -252,11 +253,8 @@ def test_spa_shows_restart_message():
     stop = js[js.index("function _stopProgressJobGone(id,why){"):]
     stop = stop[:stop.index("\n}")]
     assert "t('gen_job_restart')" in stop and "t('gen_job_restart_quota')" in stop
-    i18n = _js("templates/_fragments/i18n_data.js")
-    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
-        assert f"Object.assign(L.{lang},{{gen_job_restart:" in i18n
-        line = i18n[i18n.index(f"Object.assign(L.{lang},{{gen_job_restart:"):]
-        assert "gen_job_restart_quota:" in line[:line.index("\n")]
+    i18n_ui.valori("gen_job_restart")
+    i18n_ui.valori("gen_job_restart_quota")
 
 
 def test_heartbeat_job_already_delivered_is_not_rerun(env, monkeypatch, started):

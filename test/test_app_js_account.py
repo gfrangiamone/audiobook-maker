@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
+from test import i18n_ui
 from test.spa_js import spa_files, spa_js
 
 APP = spa_js()
 HEAD = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 
 ACCT_KEYS = [
     "acct_login", "acct_logout", "acct_history", "acct_modal_title", "acct_modal_intro",
@@ -121,26 +121,20 @@ def test_login_and_logout_give_feedback_toast():
 
 
 @pytest.mark.parametrize("key", ACCT_KEYS)
-def test_i18n_key_in_all_seven_languages(key):
-    assert len(re.findall(r"\b%s:" % key, I18N)) == 7, key
+def test_i18n_key_in_every_language(key):
+    assert all(v.strip() for v in i18n_ui.valori(key).values()), key
 
 
 def test_i18n_no_provider_names_in_account_strings():
-    # Ogni blocco lingua e' una singola riga lunghissima con tutte le chiavi
-    # della SPA: un controllo per riga intera darebbe falsi positivi su testi
-    # preesistenti non collegati (es. FAQ). Isoliamo i soli valori acct_*.
-    n = 0
-    for m in re.finditer(r'acct_\w+:"((?:[^"\\]|\\.)*)"', I18N):
-        n += 1
-        assert not re.search(r"DeepSeek|Gemini|Speechify|VoxCPM", m.group(1))
-    # Senza questo conteggio un rename silenzioso della chiave svuoterebbe
-    # l'iterazione e il test passerebbe comunque (review M-7).
-    assert n == 7 * len(ACCT_KEYS)
+    # Solo le chiavi dell'account: altri testi (es. FAQ) nominano i fornitori.
+    for key in ACCT_KEYS:
+        for testo in i18n_ui.valori(key).values():
+            assert not re.search(r"DeepSeek|Gemini|Speechify|VoxCPM", testo), key
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
 def test_js_syntax():
-    for f in (*spa_files(), "templates/_fragments/i18n_data.js"):
+    for f in spa_files():
         subprocess.run(["node", "--check", f], check=True)
 
 
@@ -291,20 +285,14 @@ FP_KEYS = ["fp_title", "fp_body", "fp_activate", "fp_decline", "fp_on_toast",
 
 
 def test_free_nudge_text_carries_the_quota_in_all_languages():
-    values = re.findall(r'\bacct_free_nudge:"([^"]*)"', I18N)
-    assert len(values) == 7 and all(v.count("{quota}") == 1 for v in values)
+    assert all(v.count("{quota}") == 1 for v in i18n_ui.valori("acct_free_nudge").values())
 
 
 @pytest.mark.parametrize("key", FP_KEYS)
-def test_free_offer_key_in_all_seven_languages(key):
-    assert len(re.findall(r"\b%s:" % key, I18N)) == 7, key
-    matches = list(re.finditer(r'\b%s:"((?:[^"\\]|\\.)*)"' % key, I18N))
-    # senza questo conteggio un valore non letto dalla regex salterebbe il
-    # controllo sui nomi di provider senza far fallire nulla
-    assert len(matches) == 7, key
-    for m in matches:
-        assert m.group(1).strip(), key
-        assert not re.search(r"DeepSeek|Gemini|Speechify|VoxCPM", m.group(1))
+def test_free_offer_key_in_every_language(key):
+    for testo in i18n_ui.valori(key).values():
+        assert testo.strip(), key
+        assert not re.search(r"DeepSeek|Gemini|Speechify|VoxCPM", testo)
 
 
 def test_free_offer_flow_wiring():

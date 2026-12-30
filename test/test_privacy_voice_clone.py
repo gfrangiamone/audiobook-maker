@@ -1,11 +1,12 @@
 """La sezione privacy sulle voci campionate (spec §11): presente in IT ed EN,
 numerazione delle sezioni coerente, data aggiornata, riga di riassunto SEO
 in tutte le lingue."""
-import pathlib
 import re
 
 import privacy_content
 import seo_content
+
+from test import i18n_ui
 
 
 def _html(lang):
@@ -47,10 +48,8 @@ def test_ripiego_del_modello_studio_in_informativa_e_consenso():
     l'informativa e, senza nomi di fornitori, il consenso in ogni lingua."""
     assert "server temporaneo che gestiamo noi presso RunPod" in _html("it")
     assert "temporary server that we operate at RunPod" in _html("en")
-    js = pathlib.Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    consensi = re.findall(r'vc_p1_t2:"([^"]*)"', js)
+    consensi = i18n_ui.valori("vc_p1_t2").values()
     riserva = ("riserva", "backup", "secours", "reserva", "Ersatzserver", "备用", "बैकअप")
-    assert len(consensi) == 7
     assert all(any(k in t for k in riserva) for t in consensi)
     assert not any(n in t.lower() for t in consensi for n in ("fish", "runpod", "drama"))
 

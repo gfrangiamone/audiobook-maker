@@ -15,11 +15,10 @@ import re
 import audio_utils
 import generation_engine
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 APP_JS = spa_js()
-I18N = Path("templates/_fragments/i18n_data.js")
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 # Chiavi che il client usa senza passare da SERVER_MSG_KEYS, e che quindi la
 # mappa non basta a proteggere.
 CHIAVI_FUORI_MAPPA = {"opt_chapter"}
@@ -83,20 +82,12 @@ def test_ogni_messaggio_con_i_buchi_ha_la_sua_chiave():
 
 
 def test_ogni_chiave_della_mappa_esiste_in_tutte_le_lingue():
-    testo = I18N.read_text(encoding="utf-8")
-    mancanti = []
     for chiave in sorted(set(_mappa_client().values()) | CHIAVI_FUORI_MAPPA):
-        trovate = len(re.findall(rf"(?:^|[,{{]){re.escape(chiave)}\s*:", testo))
-        if trovate != len(LANGS):
-            mancanti.append(f"{chiave}: {trovate}/{len(LANGS)}")
-    assert not mancanti, "chiavi non presenti in tutte le lingue: " + ", ".join(mancanti)
+        i18n_ui.valori(chiave)
 
 
 def test_le_traduzioni_del_capitolo_usano_i_buchi_giusti():
-    testo = I18N.read_text(encoding="utf-8")
-    valori = re.findall(r'opt_chapter:"([^"]*)"', testo)
-    assert len(valori) == len(LANGS), f"opt_chapter in {len(valori)}/{len(LANGS)} lingue"
-    for v in valori:
+    for v in i18n_ui.valori("opt_chapter").values():
         buchi = set(re.findall(r"\{(\w+)\}", v))
         assert buchi == BUCHI_OPT_CHAPTER, f"buchi sbagliati in {v!r}: {sorted(buchi)}"
 

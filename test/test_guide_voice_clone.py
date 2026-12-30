@@ -6,6 +6,8 @@ import re
 import guide_content
 import guide_voice_clone as gvc
 
+from test import i18n_ui
+
 GID = "voice-cloning-audiobook"
 LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 _LD_RE = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.S)
@@ -54,11 +56,11 @@ def test_etichette_ui_citate_esistono_in_i18n():
     from pathlib import Path
     import unicodedata
     # NFC: l'hindi ha la stessa lettera sia precomposta sia scomposta.
-    i18n = unicodedata.normalize("NFC", Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8"))
     for lang in LANGS:
+        voci = {unicodedata.normalize("NFC", v) for v in i18n_ui.testi(lang).values()}
         body = unicodedata.normalize("NFC", gvc.body(lang))
         for label in re.findall(r"«([^»]+)»", body):
-            assert f':"{label}"' in i18n or f':"★ {label}"' in i18n, (lang, label)
+            assert label in voci or f"★ {label}" in voci, (lang, label)
 
 
 def test_nessun_provider_nominato():
@@ -77,9 +79,7 @@ def test_link_in_home_i18n_seo_e_llms():
     head = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
     assert f"/guide/{GID}/__GUIDE_SUFFIX__" in head
     assert 'data-t="guide_voice_clone"' in head
-    i18n = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    for lang in LANGS:
-        assert f"Object.assign(L.{lang},{{guide_voice_clone:" in i18n
+    i18n_ui.valori("guide_voice_clone")
     # I testi SEO vivono in content/seo/content.json (C2), non nel modulo.
     seo = Path("content/seo/content.json").read_text(encoding="utf-8").replace('\\"', '"')
     assert f'href="/guide/{GID}/"' in seo

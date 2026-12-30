@@ -1,24 +1,17 @@
 """Le etichette del pannello VoxCPM esistono in tutte le lingue dell'interfaccia.
 
-Il file i18n mette le chiavi in due posti: il blocco base `L.<lingua>:{...}`
-e gli `Object.assign(L.<lingua>,{...})` in coda. Le chiavi premium stanno nei
-secondi, quindi qui si guardano entrambi — test_i18n_completeness.py legge
-solo il primo, ed e' il motivo per cui non copre queste chiavi.
-
-Sette lingue, `hi` incluso: a differenza di `accent_*`/`lbl_model_simba`
-(dove l'hindi ricade su `L.en`), qui il dizionario copre anche `hi` — quindi
-la copertura si verifica esplicitamente, non si assume.
+Il ripiego della SPA e' l'inglese: una chiave mancante non si vede dai log, la
+legge l'utente. Per questo la copertura si verifica lingua per lingua.
 """
 import re
 from pathlib import Path
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 ROOT = Path(__file__).resolve().parents[1]
-I18N = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 JS = spa_js()
 
-LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 
 CHIAVI_PANNELLO = [
@@ -27,7 +20,7 @@ CHIAVI_PANNELLO = [
     "voxcpm_demo_common", "voxcpm_demo_styled", "voxcpm_demo_hint",
 ]
 # Snapshot dei caratteri del catalogo al 2026-08-28. NON e' un requisito:
-# serve solo a verificare che il dizionario copra le sei lingue in modo
+# serve solo a verificare che il dizionario copra le lingue in modo
 # uniforme. Nessun test confronta questa lista con voices.json (D10).
 CHIAVI_PERSONA = [
     "persona_audiobook_slow", "persona_bright_lively", "persona_casual_drawl",
@@ -42,51 +35,30 @@ CHIAVI_PERSONA = [
 ]
 
 
-def _blocchi(lang):
-    """Tutti i frammenti che assegnano chiavi a una lingua."""
-    fuori = re.findall(
-        r"Object\.assign\(L\.%s\s*,\s*\{(.*?)\}\s*\)\s*;" % re.escape(lang),
-        I18N, re.DOTALL)
-    return "\n".join(fuori)
-
-
-def _ha(lang, chiave):
-    # re.MULTILINE: _blocchi() concatena i blocchi con "\n", quindi il
-    # confine fra due Object.assign successivi e' un fine-riga, non una
-    # virgola o una graffa. Senza MULTILINE, "^" matcha solo l'inizio
-    # assoluto della stringa e la prima chiave di ogni blocco (tranne il
-    # primissimo dell'intero file) risulterebbe "mancante" anche se presente.
-    return re.search(r'(?:^|[,{])\s*"?%s"?\s*:' % re.escape(chiave),
-                     _blocchi(lang), re.MULTILINE) is not None
-
-
 def test_le_etichette_del_pannello_ci_sono_in_tutte_le_lingue():
-    mancanti = [f"{l}.{k}" for l in LANGS for k in CHIAVI_PANNELLO if not _ha(l, k)]
-    assert not mancanti, f"chiavi mancanti: {mancanti}"
+    for k in CHIAVI_PANNELLO:
+        i18n_ui.valori(k)
 
 
 def test_le_chiavi_del_carattere_sono_sparite():
     # §17.4: la combo CARATTERE non esiste piu'; le sue chiavi non devono
     # sopravviverle nel dizionario, dove sembrerebbero ancora in uso.
-    assert "lbl_character" not in I18N
-    assert "character_all" not in I18N
+    assert "lbl_character" not in i18n_ui.tutto()
+    assert "character_all" not in i18n_ui.tutto()
 
 
 def test_i_caratteri_noti_sono_tradotti_in_tutte_le_lingue():
-    mancanti = [f"{l}.{k}" for l in LANGS for k in CHIAVI_PERSONA if not _ha(l, k)]
-    assert not mancanti, f"chiavi mancanti: {mancanti}"
+    for k in CHIAVI_PERSONA:
+        i18n_ui.valori(k)
 
 
 def test_le_traduzioni_non_sono_la_chiave_tecnica():
     # Una traduzione uguale alla chiave sarebbe peggio di nessuna traduzione:
     # passerebbe il test sopra fingendo un lavoro non fatto.
-    for lang in LANGS:
-        blocco = _blocchi(lang)
-        for k in CHIAVI_PERSONA:
-            m = re.search(r'%s\s*:\s*"([^"]*)"' % re.escape(k), blocco)
-            if m:
-                assert m.group(1).strip(), f"{lang}.{k} vuota"
-                assert m.group(1) != k.replace("persona_", "").replace("_", "-")
+    for k in CHIAVI_PERSONA:
+        for lang, testo in i18n_ui.valori(k).items():
+            assert testo.strip(), f"{lang}.{k} vuota"
+            assert testo != k.replace("persona_", "").replace("_", "-")
 
 
 def test_la_traduzione_ricade_e_non_si_rompe():
@@ -124,10 +96,8 @@ def test_hi_e_davvero_in_devanagari():
     # dell'inglese) passerebbe test_i_caratteri_noti_sono_tradotti... senza
     # essere una traduzione in hindi. Ogni chiave hi.* deve contenere almeno
     # un carattere Devanagari (U+0900-U+097F).
-    blocco = _blocchi("hi")
     for k in CHIAVI_PANNELLO + CHIAVI_PERSONA:
         if k == "lbl_model_voxcpm":
             continue  # nome di prodotto (§17.4): identico in tutte le lingue
-        m = re.search(r'%s\s*:\s*"([^"]*)"' % re.escape(k), blocco)
-        assert m, f"hi.{k} mancante"
-        assert DEVANAGARI.search(m.group(1)), f"hi.{k} non e' in Devanagari: {m.group(1)!r}"
+        testo = i18n_ui.ui("hi")[k]
+        assert DEVANAGARI.search(testo), f"hi.{k} non e' in Devanagari: {testo!r}"

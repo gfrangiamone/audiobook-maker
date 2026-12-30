@@ -765,7 +765,7 @@ def test_senza_r2_il_bucket_non_accende_il_catalogo(monkeypatch):
 
 
 def test_home_ha_la_faq_del_catalogo_con_il_link(client):
-    # FAQ della home (i18n_data.js, pre-riempita lato server), la prima della
+    # FAQ della home (i18n/ui/, pre-riempita lato server), la prima della
     # card, e pagina /faq/ con il link cliccabile.
     # Il link porta all'indice della lingua della pagina, se il catalogo la ha;
     # l'elenco delle lingue comprende il francese (26/11/2026).

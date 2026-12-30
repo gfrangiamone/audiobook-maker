@@ -6,16 +6,14 @@ import json
 import re
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
 import audiobook_app
+from test import i18n_ui
 from test.test_app_js_progress_resilience import APP, _extract_fn
 from test.test_gen_details_panel import _done_job, _progress_body
 
-LANGS = ("it", "en", "fr", "es", "de", "zh", "hi")
-I18N = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 node = pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
 
 
@@ -37,9 +35,7 @@ def test_standard_dichiara_la_finestra_standard():
 
 def test_testi_senza_ore_fisse_in_ogni_lingua():
     for key in ("p5_desc", "p5_desc_library"):
-        testi = re.findall(r'\b%s:"([^"]*)"' % key, I18N)
-        assert len(testi) == len(LANGS)
-        for testo in testi:
+        for testo in i18n_ui.valori(key).values():
             assert testo.count("{h}") == 1 and "24" not in testo
 
 

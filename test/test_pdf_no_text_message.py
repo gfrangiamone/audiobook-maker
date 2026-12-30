@@ -7,10 +7,10 @@ col codice stabile `pdf_no_text` e il frontend lo traduce (chiave err_pdf_no_tex
 presente in tutte e 7 le lingue) spiegando la via d'uscita: passare da un OCR.
 """
 import pathlib
-import re
 
 import pytest
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 fitz = pytest.importorskip("fitz")
@@ -52,13 +52,11 @@ def test_frontend_localises_the_code():
     assert "t('err_pdf_no_text')" in js
 
 
-def test_message_present_in_all_seven_languages():
-    data = pathlib.Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    found = re.findall(r'err_pdf_no_text:"([^"]*)"', data)
-    assert len(found) == 7, f"chiave presente in {len(found)} lingue su 7"
-    assert all(len(m) > 40 for m in found), "traduzione vuota o troncata"
+def test_message_present_in_every_language():
+    found = i18n_ui.valori("err_pdf_no_text")
+    assert all(len(m) > 40 for m in found.values()), "traduzione vuota o troncata"
     # Nessuna lingua deve aver ereditato il testo di un'altra.
-    assert len(set(found)) == 7, "due lingue condividono lo stesso testo"
+    assert len(set(found.values())) == len(found), "due lingue condividono lo stesso testo"
 
 
 def test_no_italian_left_in_pdf_parser_user_errors():

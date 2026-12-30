@@ -1056,8 +1056,7 @@ def _render_dl_page(token, book_title, remaining_str, dl_type, lang="en", m4b_av
     # Whitelist della lingua prima di interpolarla in contesti JS/HTML della pagina
     # (difesa XSS): `lang` arriva dal token e dovrebbe essere un codice a 2 lettere,
     # ma non vogliamo dipendere da quella garanzia in un literal JavaScript.
-    _SUPPORTED_DL_LANGS = ("en", "it", "fr", "es", "de", "zh", "hi")
-    safe_lang = _i18n.safe_lang(lang, supported=_SUPPORTED_DL_LANGS)
+    safe_lang = _i18n.safe_lang(lang)
     lang = safe_lang
 
     # Sec (XSS): book_title proviene dai metadati EPUB/PDF (controllati dall'autore del file).

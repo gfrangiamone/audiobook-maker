@@ -8,6 +8,7 @@ import pytest
 
 import audiobook_app as app
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -41,4 +42,4 @@ def test_spa_localizes_job_not_found():
     # createOrder passa da _VOICE_MODEL_ERR: il codice deve stare nella mappa.
     assert "job_not_found:['err_job_not_found'" in js
     assert "_d.error_code==='job_not_found'" in js
-    assert _read("templates/_fragments/i18n_data.js").count("err_job_not_found:") == 7
+    i18n_ui.valori("err_job_not_found")

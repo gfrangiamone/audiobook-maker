@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 import requests
 
+import i18n
 import payment
 import retry_util
 from env_utils import env_str
@@ -35,8 +36,7 @@ _CERT_HOSTS = ("api.paypal.com", "api.sandbox.paypal.com", "api-m.paypal.com",
                "api-m.sandbox.paypal.com")
 _SIG_HEADERS = ("PAYPAL-TRANSMISSION-ID", "PAYPAL-TRANSMISSION-TIME", "PAYPAL-TRANSMISSION-SIG",
                 "PAYPAL-AUTH-ALGO", "PAYPAL-CERT-URL")
-_LOCALES = {"it": "it-IT", "en": "en-US", "fr": "fr-FR", "es": "es-ES", "de": "de-DE",
-            "zh": "zh-CN", "hi": "en-IN"}
+_LOCALES = i18n.lang_field("paypal")
 _ATTEMPTS = 3
 _sleep = time.sleep          # i test la sostituiscono
 

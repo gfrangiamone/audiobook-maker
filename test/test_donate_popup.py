@@ -14,10 +14,11 @@ import page_brand
 import routes_dl
 from i18n import LANGS
 
+from test import i18n_ui
+
 ROOT = Path(__file__).resolve().parent.parent
 HEAD = (ROOT / "templates/_fragments/html_head.html").read_text(encoding="utf-8")
 TAIL = (ROOT / "templates/_fragments/html_tail.html").read_text(encoding="utf-8")
-I18N = (ROOT / "templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
 DL = (ROOT / "templates/pages/dl_page.html").read_text(encoding="utf-8")
 
 DONATE_URL = "https://www.paypal.com/donate/?hosted_button_id=QY5ZEBUULE4PQ"
@@ -65,17 +66,9 @@ def test_bust_static_refs_prefix_and_missing_file():
     assert '/static/js/nope.js?v=9.9.0"' in out
 
 
-def _lang_blocks(js):
-    starts = [(m.start(), m.group(1)) for m in re.finditer(r"^([a-z]{2}):\{", js, re.M)]
-    return {lang: js[pos:(starts[i + 1][0] if i + 1 < len(starts) else len(js))]
-            for i, (pos, lang) in enumerate(starts)}
-
-
 def test_spa_overlay_texts_in_all_languages():
-    blocks = _lang_blocks(I18N)
-    for lang in LANGS:
-        for key in ("donate_pp_body", "donate_pp_reopen", "donate_pp_close"):
-            assert re.search(rf'{key}:"[^"]+"', blocks[lang]), (lang, key)
+    for key in ("donate_pp_body", "donate_pp_reopen", "donate_pp_close"):
+        assert all(i18n_ui.valori(key).values()), key
 
 
 def test_dl_page_overlay_texts_in_all_languages():

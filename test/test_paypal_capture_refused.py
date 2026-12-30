@@ -14,13 +14,12 @@ Copre:
   - il frontend riavvia il checkout (`actions.restart`) su INSTRUMENT_DECLINED.
   - la chiave i18n `pay_paypal_declined` esiste in tutte le lingue.
 """
-from pathlib import Path
-import re
 
 import pytest
 
 import payment
 
+from test import i18n_ui
 from test.spa_js import spa_js
 
 
@@ -106,7 +105,4 @@ def test_frontend_restarts_checkout_on_instrument_declined():
 
 
 def test_declined_i18n_key_in_all_languages():
-    text = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    found = re.findall(r'pay_paypal_declined:"([^"]+)"', text)
-    assert len(found) == 7, f"expected 7 languages, found {len(found)}"
-    assert all(v.strip() for v in found)
+    assert all(v.strip() for v in i18n_ui.valori("pay_paypal_declined").values())

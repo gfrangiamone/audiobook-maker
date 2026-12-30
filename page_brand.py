@@ -60,12 +60,10 @@ def render_page(name, values):
     return html
 
 # Lingua dell'interfaccia -> codice hreflang / attributo lang (BCP 47) e
-# locale Open Graph. L'ordine e' quello di SITE_LANGS: e' anche l'ordine
-# dei tag emessi in pagina e nella sitemap.
-HREFLANG = {"it": "it", "en": "en", "fr": "fr", "es": "es", "de": "de", "zh": "zh-Hans", "hi": "hi"}
-OG_LOCALE = {"it": "it_IT", "en": "en_US", "fr": "fr_FR", "es": "es_ES", "de": "de_DE",
-             "zh": "zh_CN", "hi": "hi_IN"}
-assert tuple(HREFLANG) == SITE_LANGS and tuple(OG_LOCALE) == SITE_LANGS
+# locale Open Graph, dal registro `i18n.LANG_INFO`. L'ordine e' quello di
+# SITE_LANGS: e' anche l'ordine dei tag emessi in pagina e nella sitemap.
+HREFLANG = i18n.lang_field("hreflang")
+OG_LOCALE = i18n.lang_field("og")
 # Lingue di pagina oltre a quelle del sito: l'interfaccia del catalogo
 # gratuito c'e' anche in portoghese e olandese (free_catalog.UI_LANG_NAMES).
 EXTRA_HTML_LANGS = ("pt", "nl")

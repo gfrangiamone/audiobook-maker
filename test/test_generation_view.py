@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from test.test_app_js_progress_resilience import APP, HEAD, I18N, _extract_fn
+from test import i18n_ui
+from test.test_app_js_progress_resilience import APP, HEAD, _extract_fn
 
 CSS = Path("static/css/style.css").read_text(encoding="utf-8")
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node non disponibile")
@@ -109,7 +110,7 @@ def test_errore_visibile_anche_dal_passo_1_e_tradotto():
     assert "'aerr'" in _extract_fn("showPErr")
     for code in ("generation_failed", "optimization_failed"):
         assert "%s:['err_job_failed'" % code in APP
-    assert len(re.findall(r"\berr_job_failed:\"", I18N)) == 7
+    i18n_ui.valori("err_job_failed")
 
 
 def test_etichetta_visibile_sui_campi_email():

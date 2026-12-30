@@ -7,6 +7,8 @@ import guide_content
 import payment
 import routes_pages
 
+from test import i18n_ui
+
 LANGS = ["it", "en", "fr", "es", "de", "zh", "hi"]
 GID = "vouchers"
 
@@ -79,8 +81,7 @@ def test_links_from_home_donations_and_llms():
     head = Path("templates/_fragments/html_head.html").read_text(encoding="utf-8")
     assert head.count(f"/guide/{GID}/__GUIDE_SUFFIX__") == 2
     assert 'data-t="guide_vouchers"' in head and 'data-t="donate_voucher_link"' in head
-    i18n = Path("templates/_fragments/i18n_data.js").read_text(encoding="utf-8")
-    assert i18n.count("guide_vouchers:") == 7
-    assert i18n.count("donate_voucher_link:") == 7
+    i18n_ui.valori("guide_vouchers")
+    i18n_ui.valori("donate_voucher_link")
     llms = Path("templates/pages/llms.txt").read_text(encoding="utf-8")
     assert f"__P0__/guide/{GID}/" in llms

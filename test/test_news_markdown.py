@@ -186,10 +186,8 @@ def test_news_create_keeps_markdown_body():
 # ─────────────────── traduzione: il markup deve sopravvivere ────────────
 
 def test_translator_prompt_protects_markdown_and_urls():
-    src = Path("community_translator.py").read_text(encoding="utf-8")
-    i = src.index("_TRANSLATE_SYSTEM_PROMPT")
-    prompt = src[i:src.index('"""', src.index('"""', i) + 3)]
-    low = prompt.lower()
+    import community_translator
+    low = community_translator._TRANSLATE_SYSTEM_PROMPT.lower()
     assert "markdown" in low
     assert "url" in low
 
