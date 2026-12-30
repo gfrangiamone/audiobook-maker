@@ -82,5 +82,29 @@
   "push_done_body": "जनरेशन पूरा हुआ: अपनी लाइब्रेरी से फ़ाइल डाउनलोड करें।",
   "push_error_title": "जनरेशन विफल",
   "push_error_body": "कार्य रुक गया: विवरण के लिए ऐप खोलें।"
+ },
+ "ja": {
+  "faq_title": "よくある質問 — Audiobook Maker",
+  "reviews_heading": "ユーザーレビュー",
+  "reviews_average": "平均",
+  "reviews_based_on": "{n}件のレビュー",
+  "reviews_none": "レビューはまだありません。",
+  "reviews_anonymous": "匿名",
+  "push_done_title": "オーディオブックが完成しました",
+  "push_done_body": "作成が完了しました。ライブラリからファイルをダウンロードしてください。",
+  "push_error_title": "作成に失敗しました",
+  "push_error_body": "処理が止まりました。アプリを開いて詳細を確認してください。"
+ },
+ "ko": {
+  "faq_title": "자주 묻는 질문 — Audiobook Maker",
+  "reviews_heading": "사용자 리뷰",
+  "reviews_average": "평균",
+  "reviews_based_on": "리뷰 {n}개 기준",
+  "reviews_none": "아직 리뷰가 없어요.",
+  "reviews_anonymous": "익명",
+  "push_done_title": "오디오북 준비 완료",
+  "push_done_body": "생성이 끝났어요. 라이브러리에서 파일을 다운로드하세요.",
+  "push_error_title": "생성 실패",
+  "push_error_body": "작업이 멈췄어요. 앱을 열어 자세한 내용을 확인하세요."
  }
 }

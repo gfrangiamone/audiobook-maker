@@ -44,6 +44,10 @@ LANG_INFO = {
            "og": "zh_CN", "paypal": "zh-CN", "english": "Chinese"},
     "hi": {"name": "हिन्दी", "flag": "\U0001F1EE\U0001F1F3", "hreflang": "hi",
            "og": "hi_IN", "paypal": "en-IN", "english": "Hindi (Devanagari script)"},
+    "ja": {"name": "日本語", "flag": "\U0001F1EF\U0001F1F5", "hreflang": "ja",
+           "og": "ja_JP", "paypal": "ja-JP", "english": "Japanese"},
+    "ko": {"name": "한국어", "flag": "\U0001F1F0\U0001F1F7", "hreflang": "ko",
+           "og": "ko_KR", "paypal": "ko-KR", "english": "Korean"},
 }
 LANGS = tuple(LANG_INFO)
 I18N_DIR = Path(__file__).resolve().parent / "i18n"

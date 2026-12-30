@@ -131,5 +131,43 @@
       "premium_opt": "PREMIUM आवाज़ और AI टेक्स्ट ऑप्टिमाइज़ेशन वाली ऑडियोबुक",
       "voice_clone": "आपकी आवाज़ का सैंपलिंग"
     }
+  },
+  "ja": {
+    "subject": "Audiobook Makerのお支払い領収書 — EUR {amount}",
+    "heading": "お支払いありがとうございます。",
+    "amount": "金額",
+    "txid": "取引ID",
+    "service": "サービス",
+    "project": "プロジェクト",
+    "info": "このメールは領収書として保管してください。請求書が必要な場合はお問い合わせください。",
+    "refund": "サービスを完了できなかった場合は、{days}日間有効なバウチャーで自動的に返金します（技術的な障害の場合は{pct}%増額します）。",
+    "delivery": "処理が完了したら、ダウンロードリンクを<strong>{dest}</strong>にお送りします。別のアドレスで受け取るには、完了する前に作成ページで入力してください。",
+    "service_names": {
+      "optimization": "AIテキスト最適化",
+      "translation": "本の翻訳",
+      "translation_opt": "本の翻訳とAIテキスト最適化",
+      "premium": "PREMIUM音声のオーディオブック",
+      "premium_opt": "PREMIUM音声のオーディオブックとAIテキスト最適化",
+      "voice_clone": "声の登録"
+    }
+  },
+  "ko": {
+    "subject": "Audiobook Maker 결제 영수증 — EUR {amount}",
+    "heading": "결제해 주셔서 고마워요.",
+    "amount": "금액",
+    "txid": "거래 ID",
+    "service": "서비스",
+    "project": "프로젝트",
+    "info": "이 이메일을 영수증으로 보관하세요. 세금계산서가 필요하면 문의해 주세요.",
+    "refund": "서비스를 완료하지 못하면 {days}일 동안 유효한 바우처로 자동 환불돼요(기술적 장애인 경우 {pct}% 추가).",
+    "delivery": "처리가 끝나면 다운로드 링크를 <strong>{dest}</strong>(으)로 보내 드려요. 다른 주소로 받으려면 작업이 끝나기 전에 생성 페이지에서 입력하세요.",
+    "service_names": {
+      "optimization": "AI 텍스트 최적화",
+      "translation": "책 번역",
+      "translation_opt": "책 번역과 AI 텍스트 최적화",
+      "premium": "PREMIUM 음성 오디오북",
+      "premium_opt": "PREMIUM 음성 오디오북과 AI 텍스트 최적화",
+      "voice_clone": "내 목소리 등록"
+    }
   }
 }

@@ -43,7 +43,7 @@ SUPPORT_EMAIL = env_str("ABM_SUPPORT_EMAIL", "support@audiobook-maker.com")
 BASE_URL = env_str("ABM_BASE_URL").rstrip("/")
 
 # ---------------------------------------------------------------------------
-# Voce campionata: testi email in sette lingue (i18n/voice_clone_emails.json)
+# Voce campionata: testi email per lingua (i18n/voice_clone_emails.json)
 # ---------------------------------------------------------------------------
 
 _VC_I18N = _i18n.load("voice_clone_emails")
@@ -815,7 +815,7 @@ def _try_send_voxcpm_digest():
 # Payment emails
 # ---------------------------------------------------------------------------
 
-# Ricevuta di pagamento in sette lingue (i18n/receipt_emails.json): testi
+# Ricevuta di pagamento, testi per lingua (i18n/receipt_emails.json): testi
 # piu' `service_names` = etichette del servizio pagato per `kind`, fissato dalla
 # route di creazione dell'ordine in job["pay_receipt_kind"] (vedi
 # api_paypal_capture_order); "voice_clone" per il campionamento di una voce.
@@ -889,7 +889,7 @@ def _send_payment_receipt_email(order_id, email, amount_eur, kind="optimization"
     _send_email(email, subject, html_body)
 
 
-# Email del buono di rimborso, in sette lingue (i18n/voucher_emails.json).
+# Email del buono di rimborso, testi per lingua (i18n/voucher_emails.json).
 # `{what}` e' l'operazione fallita, presa da `what_names` secondo il `kind` del
 # job; `{bonus}` vale "" quando il buono non e' maggiorato (annullamento
 # volontario).
@@ -922,7 +922,7 @@ def _send_voucher_email(code, email, amount_eur, book_title, kind="optimization"
 
 
 # ---------------------------------------------------------------------------
-# Voce campionata: email transazionali in sette lingue (spec \u00a78)
+# Voce campionata: email transazionali per lingua (spec \u00a78)
 # ---------------------------------------------------------------------------
 
 def _i18n_table(table, lang):

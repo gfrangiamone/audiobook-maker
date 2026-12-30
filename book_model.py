@@ -79,7 +79,7 @@ class BookInfo:
 _SECTION_LABELS = {
     "it": "Sezione", "en": "Section", "fr": "Section", "es": "Sección",
     "de": "Abschnitt", "pt": "Seção", "nl": "Sectie", "ru": "Раздел",
-    "zh": "章节", "ja": "セクション", "hi": "अनुभाग", "ar": "قسم",
+    "zh": "章节", "ja": "セクション", "hi": "अनुभाग", "ar": "قسم", "ko": "섹션",
 }
 
 
@@ -101,6 +101,7 @@ LEAD_SECTION_TITLE_IT = "Premessa"
 _LEAD_LABELS = {
     "it": LEAD_SECTION_TITLE_IT, "en": "Preface", "fr": "Avant-propos", "es": "Preámbulo",
     "de": "Vorbemerkung", "pt": "Preâmbulo", "nl": "Voorwoord", "ru": "Предисловие",
+    "zh": "前言", "ja": "まえがき", "ko": "머리말", "hi": "भूमिका",
 }
 
 

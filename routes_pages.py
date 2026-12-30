@@ -495,7 +495,7 @@ def sitemap_xml():
 {alternates}
   </url>""")
 
-    # Content SEO pages — 7 lingue
+    # Content SEO pages, una per lingua
     content_alternates = _alts(lambda lc: f"{_base_url()}/content/{lc}/", f"{_base_url()}/content/en/")
     for lc in page_brand.SITE_LANGS:
         urls.append(f"""  <url>
@@ -506,7 +506,7 @@ def sitemap_xml():
 {content_alternates}
   </url>""")
 
-    # FAQ pages — 7 lingue, priority 0.8 (high value for featured snippets)
+    # FAQ pages, una per lingua, priority 0.8 (high value for featured snippets)
     faq_alternates = _alts(lambda lc: f"{_base_url()}/faq/{lc}/", f"{_base_url()}/faq/en/")
     for lc in page_brand.SITE_LANGS:
         urls.append(f"""  <url>
@@ -518,7 +518,7 @@ def sitemap_xml():
   </url>""")
 
     # Guide pages — schema path-based: EN su /guide/<id>/ (x-default, lc=="en"),
-    # altre lingue su /guide/<id>/<lang>/. N guide × 7 lingue URL totali.
+    # altre lingue su /guide/<id>/<lang>/. Un URL per guida e per lingua.
     for guide_id in sorted(_VALID_GUIDES):
         # Per-language alternates (hreflang) condivise da tutte le varianti.
         guide_alternates = _alts(lambda lc, g=guide_id: f"{_base_url()}{_guide_path(g, lc)}",

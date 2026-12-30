@@ -96,5 +96,33 @@
   "bridge_return": "किताब मिल गई? उसे मुफ़्त ऑडियोबुक में बदलें",
   "bridge_return_cta": "ईबुक अपलोड करें",
   "bridge_close": "बंद करें"
+ },
+ "ja": {
+  "updated": "最終更新",
+  "published": "公開日",
+  "crumb": "ガイド",
+  "cta": "Audiobook Makerを無料で試す",
+  "footer_tagline": "EPUB・PDFをオーディオブックに変換する、無料のオープンソースツール。400種類以上のAI音声、50以上の言語に対応。",
+  "footer_cta": "変換を始める",
+  "bridge_title": "電子書籍をダウンロードしたら、オーディオブックで聴きませんか？",
+  "bridge_body": "EPUBやPDFをAudiobook Makerにアップロードすると、数分でチャプターと表紙つきのMP3・M4Bオーディオブックになります。無料、登録不要です。",
+  "bridge_cta": "電子書籍をオーディオブックにする",
+  "bridge_return": "読みたい本は見つかりましたか？無料でオーディオブックにできます",
+  "bridge_return_cta": "電子書籍をアップロード",
+  "bridge_close": "閉じる"
+ },
+ "ko": {
+  "updated": "마지막 업데이트",
+  "published": "게시일",
+  "crumb": "가이드",
+  "cta": "Audiobook Maker 무료로 써 보기",
+  "footer_tagline": "EPUB/PDF를 오디오북으로 바꾸는 무료 오픈 소스 변환기. 400개가 넘는 AI 음성, 50개가 넘는 언어.",
+  "footer_cta": "변환 시작하기",
+  "bridge_title": "전자책을 받았나요? 오디오북으로 들어 보세요",
+  "bridge_body": "EPUB이나 PDF를 Audiobook Maker에 업로드하면 몇 분 만에 챕터와 표지가 있는 MP3 또는 M4B 오디오북이 돼요. 무료이고 가입도 필요 없어요.",
+  "bridge_cta": "전자책을 오디오북으로 만들기",
+  "bridge_return": "책을 찾았나요? 무료로 오디오북으로 만들어 보세요",
+  "bridge_return_cta": "전자책 업로드",
+  "bridge_close": "닫기"
  }
 }

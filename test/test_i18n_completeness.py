@@ -91,6 +91,25 @@ def test_ogni_guida_e_scritta_in_ogni_lingua(guida, lang):
         assert [f[:60] for f in re.findall(r">([^<>]{40,})<", testo) if f in frasi] == []
 
 
+def _etichette_diapositive(lang):
+    testo = (ROOT / "content/guides/how-text-to-speech-works" / f"{lang}.html").read_text(encoding="utf-8")
+    return re.findall(r'data-(?:prev|next|all|deck|nav-label)="([^"]+)"', testo.split("\n", 1)[0])
+
+
+@pytest.mark.parametrize("lang", [c for c in i18n.LANGS if c != "en"])
+def test_etichette_delle_diapositive_tradotte(lang):
+    inglese, qui = _etichette_diapositive("en"), _etichette_diapositive(lang)
+    assert len(qui) == len(inglese) == 5
+    assert not set(qui) & set(inglese)
+
+
+@pytest.mark.parametrize("lang", i18n.LANGS)
+def test_tabelle_larghe_scorrevoli_sul_telefono(lang):
+    """Senza `tablewrap` la tabella dei motori allargava la pagina intera."""
+    testo = (ROOT / "content/guides/text-to-speech-audiobook" / f"{lang}.html").read_text(encoding="utf-8")
+    assert testo.count('<div class="tablewrap"><table>') == testo.count("<table") >= 2
+
+
 # ── Tono, fornitori, codici HTML ───────────────────────────────────────────
 
 # Il sito da' del tu: «du» in tedesco, «tu» in francese, «你» in cinese. In

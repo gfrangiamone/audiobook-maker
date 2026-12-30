@@ -1,0 +1,66 @@
+
+<p>Gemini TTSは、Audiobook MakerのPREMIUM音声を支えるニューラル音声エンジンです。このガイドでは、使える音声と対応言語、プロンプトで話し方を調整する方法を紹介します。</p>
+
+<h2 id="voices">音声の一覧</h2>
+<p>それぞれに個性のある30種類の音声があります。音声の名前は固定で、説明は声の自然な印象をひとことで表したものです。</p>
+<table>
+  <thead><tr><th>音声</th><th>特徴</th></tr></thead>
+  <tbody>
+    <tr><td>Zephyr</td><td>明るい</td></tr>
+    <tr><td>Puck</td><td>陽気な</td></tr>
+    <tr><td>Charon</td><td>解説向き</td></tr>
+    <tr><td>Kore</td><td>しっかりした</td></tr>
+    <tr><td>Fenrir</td><td>興奮気味の</td></tr>
+    <tr><td>Leda</td><td>若々しい</td></tr>
+    <tr><td>Orus</td><td>しっかりした</td></tr>
+    <tr><td>Aoede</td><td>軽やかな</td></tr>
+    <tr><td>Callirrhoe</td><td>気さくな</td></tr>
+    <tr><td>Autonoe</td><td>明るい</td></tr>
+    <tr><td>Enceladus</td><td>息まじりの</td></tr>
+    <tr><td>Iapetus</td><td>明瞭な</td></tr>
+    <tr><td>Umbriel</td><td>気さくな</td></tr>
+    <tr><td>Algieba</td><td>なめらかな</td></tr>
+    <tr><td>Despina</td><td>なめらかな</td></tr>
+    <tr><td>Erinome</td><td>明瞭な</td></tr>
+    <tr><td>Algenib</td><td>しゃがれた</td></tr>
+    <tr><td>Rasalgethi</td><td>解説向き</td></tr>
+    <tr><td>Laomedeia</td><td>陽気な</td></tr>
+    <tr><td>Achernar</td><td>やわらかい</td></tr>
+    <tr><td>Alnilam</td><td>しっかりした</td></tr>
+    <tr><td>Schedar</td><td>安定した</td></tr>
+    <tr><td>Gacrux</td><td>大人びた</td></tr>
+    <tr><td>Pulcherrima</td><td>積極的な</td></tr>
+    <tr><td>Achird</td><td>親しみやすい</td></tr>
+    <tr><td>Zubenelgenubi</td><td>くだけた</td></tr>
+    <tr><td>Vindemiatrix</td><td>やさしい</td></tr>
+    <tr><td>Sadachbia</td><td>生き生きとした</td></tr>
+    <tr><td>Sadaltager</td><td>博識な</td></tr>
+    <tr><td>Sulafat</td><td>温かい</td></tr>
+  </tbody>
+</table>
+
+<h2 id="languages">対応言語</h2>
+<p>Gemini TTSは次の言語に対応しています（かっこ内はBCP-47コードです）：</p>
+<p>日本語 （ja）、英語 （en）、中国語・普通話 （cmn）、韓国語 （ko）、アイスランド語 （is）、アゼルバイジャン語 （az）、アフリカーンス語 （af）、アムハラ語 （am）、アラビア語 （ar）、アルバニア語 （sq）、アルメニア語 （hy）、イタリア語 （it）、インドネシア語 （id）、ウクライナ語 （uk）、ウルドゥー語 （ur）、エストニア語 （et）、オディア語 （or）、オランダ語 （nl）、カタルーニャ語 （ca）、ガリシア語 （gl）、カンナダ語 （kn）、ギリシャ語 （el）、グジャラート語 （gu）、クロアチア語 （hr）、コンカニ語 （kok）、ジャワ語 （jv）、ジョージア語 （ka）、シンド語 （sd）、シンハラ語 （si）、スウェーデン語 （sv）、スペイン語 （es）、スロバキア語 （sk）、スロベニア語 （sl）、スワヒリ語 （sw）、セブアノ語 （ceb）、セルビア語 （sr）、タイ語 （th）、タミル語 （ta）、チェコ語 （cs）、テルグ語 （te）、デンマーク語 （da）、ドイツ語 （de）、トルコ語 （tr）、ネパール語 （ne）、ノルウェー語（ニーノシュク） （nn）、ノルウェー語（ブークモール） （nb）、ハイチ・クレオール語 （ht）、パシュトー語 （ps）、バスク語 （eu）、ハンガリー語 （hu）、パンジャブ語 （pa）、ヒンディー語 （hi）、フィリピン語 （fil）、フィンランド語 （fi）、フランス語 （fr）、ブルガリア語 （bg）、ベトナム語 （vi）、ヘブライ語 （he）、ベラルーシ語 （be）、ペルシャ語 （fa）、ベンガル語 （bn）、ポーランド語 （pl）、ポルトガル語 （pt）、マイティリー語 （mai）、マケドニア語 （mk）、マダガスカル語 （mg）、マラーティー語 （mr）、マラヤーラム語 （ml）、マレー語 （ms）、ミャンマー語 （my）、モンゴル語 （mn）、ラトビア語 （lv）、リトアニア語 （lt）、ルーマニア語 （ro）、ルクセンブルク語 （lb）、ロシア語 （ru）。</p>
+
+<h2 id="prompting">プロンプトの書き方</h2>
+<p>話し方は、読み上げるテキストからモデルが自動的に判断します。文中のタグや、項目ごとにまとめた指示を加えると、さらに細かく調整できます。</p>
+<h3>文中に入れる音声タグ</h3>
+<p><code>[whispers]</code>（ささやく）、<code>[laughs]</code>（笑う）、<code>[excitedly]</code>（興奮して）、<code>[bored]</code>（退屈そうに）、<code>[shouting]</code>（叫ぶ）のようなタグを文中に入れると、声の調子、速さ、感情が変わります。いろいろな言い方を自由に試してみてください。</p>
+<h3>より細かい指示の要素</h3>
+<ul>
+  <li><strong>Audio Profile</strong>（声の人物像） &mdash; 登場人物の名前と役柄。</li>
+  <li><strong>Scene</strong>（場面） &mdash; 雰囲気や場所を決める状況の説明。</li>
+  <li><strong>Director&rsquo;s Notes</strong>（演出の指示） &mdash; 話し方、テンポ、アクセントなどの演技の指示。</li>
+  <li><strong>Sample Context</strong>（前後の文脈） &mdash; 自然に語り始めるための背景。</li>
+  <li><strong>Transcript</strong>（台本） &mdash; 実際に読み上げる言葉と音声タグ。</li>
+</ul>
+<h3>うまく仕上げるコツ</h3>
+<p>すべてを細かく指定する必要はありません &mdash; モデルに任せる余地を残したほうが、自然になることが多いです。具体的な指示と自由度のバランスをとり、単に感情を書くよりも、制作現場の用語や複数の特徴を組み合わせて伝えましょう。</p>
+<h3>Audiobook Makerでの使い方</h3>
+<p>Audiobook Makerは章のテキストをそのまま朗読するので、指示はテキストの中に書き込みます。方法は2つあります：</p>
+<ul>
+  <li>アップロードする前に、<strong>TXT</strong>ファイルを編集してタグや指示を直接書き込む。</li>
+  <li>または、作成された<strong>.ABM</strong>ファイルをダウンロードし、章のテキストを編集して、変更した<strong>.ABM</strong>をAudiobook Makerにもう一度アップロードする。</li>
+</ul>
+<p style="font-size:.85rem;color:var(--txm)">出典：<a href="https://ai.google.dev/gemini-api/docs/speech-generation" rel="nofollow noopener" target="_blank">Google AI &mdash; 音声生成</a></p>

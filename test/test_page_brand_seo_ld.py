@@ -15,7 +15,7 @@ def test_maps_follow_site_langs():
     # pt e nl (interfaccia del catalogo gratuito) restano tali; vuoto o None -> en.
     assert pb.html_lang("pt") == "pt" and pb.html_lang("nl") == "nl"
     assert pb.html_lang("") == "en" and pb.html_lang(None) == "en"
-    assert seo_ld.IN_LANGUAGES == ["it", "en", "fr", "es", "de", "zh-Hans", "hi"]
+    assert seo_ld.IN_LANGUAGES == ["it", "en", "fr", "es", "de", "zh-Hans", "hi", "ja", "ko"]
 
 
 def test_hreflang_links_html_and_sitemap():
@@ -82,7 +82,7 @@ def test_pages_use_shared_hreflang_and_ld():
     n_urls = sitemap.count("<url>")
     assert sitemap.count("<xhtml:link") == n_urls * (len(pb.SITE_LANGS) + 1)
     home = c.get("/en/").data.decode("utf-8")
-    assert '"inLanguage": ["it", "en", "fr", "es", "de", "zh-Hans", "hi"]' in home
+    assert f'"inLanguage": {json.dumps(seo_ld.IN_LANGUAGES)}' in home
     guide = c.get("/guide/podcast/zh/").data.decode("utf-8")
     assert '"inLanguage": "zh-Hans"' in guide and '<meta property="og:locale" content="zh_CN">' in guide
     assert guide.count('og:locale:alternate') == len(pb.SITE_LANGS) - 1

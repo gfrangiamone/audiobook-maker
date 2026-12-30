@@ -573,7 +573,7 @@ def test_le_pagine_dei_link_email_seguono_la_lingua_del_browser(client, tmp_path
     assert "Audiobook Maker" in corpo and "<svg" in corpo and 'class="brand" href="/"' in corpo
     # la lingua dipende dall'header: senza Vary una cache la congelerebbe
     assert "Accept-Language" in r.headers.get("Vary", "")
-    r = client.get(f"/vc/{tok}/delete", headers={"Accept-Language": "ja"})
+    r = client.get(f"/vc/{tok}/delete", headers={"Accept-Language": "ru"})
     assert 'lang="en"' in r.data.decode("utf-8") and b"Delete your voice sample" in r.data
     # ?lang= non conta piu': decide solo il browser
     r = client.get(f"/vc/{tok}/delete?lang=de", headers={"Accept-Language": "it"})

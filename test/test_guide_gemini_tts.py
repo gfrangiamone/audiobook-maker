@@ -21,7 +21,7 @@ def test_build_html_all_langs_no_fallback_text():
         assert 'id="languages"' in html
         assert 'id="prompting"' in html
         assert "Zephyr" in html
-        assert "(cmn)" in html
+        assert "(cmn)" in html or "（cmn）" in html      # in giapponese le parentesi sono larghe
         assert "<title>" in html and "Gemini" in html
 
 

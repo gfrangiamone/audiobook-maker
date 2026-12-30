@@ -3088,7 +3088,7 @@ def _stats_month_by_lang() -> dict:
 # ROUTES
 # ----------------------------------------------------------------------
 
-#  -  -  -  Rotte per lingua (/it/, /en/, /fr/, /es/, /de/, /zh/, /hi/)  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -
+#  -  -  -  Rotte per lingua (/it/, /en/... una per lingua di i18n.LANG_INFO)  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -
 # Ogni URL ha HTML pre-renderizzato con meta tag, title, hreflang e canonical
 # corretti per quella lingua  -  indicizzabili da Google come pagine distinte.
 

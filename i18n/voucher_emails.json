@@ -103,5 +103,35 @@
       "optimization": "AI टेक्स्ट ऑप्टिमाइज़ेशन",
       "translation": "अनुवाद"
     }
+  },
+  "ja": {
+    "subject": "Audiobook Maker — 返金バウチャー EUR {amount}",
+    "heading": "返金バウチャー",
+    "failed": "<strong>{title}</strong>: {what}を完了できませんでした。お支払いの全額をバウチャー{bonus}で返金しました。",
+    "bonus": "（{pct}%増額）",
+    "code": "バウチャーコード",
+    "value": "金額",
+    "expiry": "有効期限",
+    "use": "使うときは、バウチャーでの支払いを選び、このコードとメールアドレス<strong>{email}</strong>を入力してください。どの有料サービスにも使えます。",
+    "note": "このバウチャーは本人専用で、繰り返し使えます。金額より安い買い物をした場合、残高は有効期限まで残ります。",
+    "what_names": {
+      "optimization": "AIテキスト最適化",
+      "translation": "翻訳"
+    }
+  },
+  "ko": {
+    "subject": "Audiobook Maker — 환불 바우처 EUR {amount}",
+    "heading": "환불 바우처",
+    "failed": "<strong>{title}</strong>: {what} 작업을 마치지 못했어요. 결제한 금액 전부를 바우처{bonus}로 환불했어요.",
+    "bonus": "({pct}% 추가)",
+    "code": "바우처 코드",
+    "value": "금액",
+    "expiry": "만료일",
+    "use": "사용하려면 바우처 결제를 선택하고 이 코드와 이메일 <strong>{email}</strong>을 함께 입력하세요. 모든 유료 서비스에 쓸 수 있어요.",
+    "note": "이 바우처는 본인만 사용할 수 있고 여러 번 쓸 수 있어요. 금액보다 적게 쓰면 남은 잔액은 만료일까지 그대로 남아요.",
+    "what_names": {
+      "optimization": "AI 텍스트 최적화",
+      "translation": "번역"
+    }
   }
 }

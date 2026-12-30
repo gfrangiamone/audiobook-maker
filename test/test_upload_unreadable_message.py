@@ -48,4 +48,4 @@ def test_message_present_in_every_language():
     assert all(len(m) > 60 for m in found.values())
     assert len(set(found.values())) == len(found), "due lingue condividono lo stesso testo"
     for m in found.values():
-        assert "Download" in m or "Descargas" in m or "Téléchargements" in m
+        assert any(k in m for k in ("Download", "Descargas", "Téléchargements", "ダウンロード", "다운로드")), m

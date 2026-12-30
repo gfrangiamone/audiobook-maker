@@ -1,0 +1,74 @@
+
+<section>
+<h2>오디오북을 비공개 팟캐스트로 만들기</h2>
+<p>Audiobook Maker는 오디오 파일과 함께 RSS 2.0 피드가 담긴 <strong>팟캐스트 패키지</strong>를 만들어 줘요. 팟캐스트로 들으려면 인터넷에서 접속할 수 있는 웹 서버에 파일을 올려야 해요. 가장 좋은 방법은 <strong>내 웹사이트</strong>나 호스팅 공간이에요. 혼자 쓰거나 몇몇 친구와 공유하는 정도라면 이 가이드에서 소개하는 <strong>Netlify</strong> 같은 무료 서비스를 써도 돼요.</p>
+<div style="background:#fff3cd;border-left:4px solid #f0c040;padding:10px 14px;border-radius:6px;margin:0 0 18px;font-size:.92rem;color:#5a4510"><strong>권장 용도:</strong> 이 방법은 개인용이나 친구, 가족과 공유하는 용도예요. Netlify는 월 100 GB의 무료 대역폭을 제공해서 충분하고도 남아요. 널리 공개하려면 자체 웹 호스팅을 고려하세요.</div>
+</section>
+
+<section>
+<h2>단계별 안내: 오디오북을 팟캐스트로 공개하기</h2>
+<ol>
+<li><strong>M4B 형식으로 오디오북 만들기</strong> — Audiobook Maker에 EPUB이나 PDF 파일을 업로드하고 언어와 음성을 고른 다음 출력 형식으로 <strong>M4B</strong>를 선택하세요. 챕터와 표지가 들어 있는 M4B 파일 하나가 만들어져요. 오디오북의 전문 표준 형식이에요.</li>
+<li><strong>팟캐스트 RSS 패키지도 만들기</strong> — M4B를 만든 뒤 <strong>팟캐스트 RSS</strong>로 다시 생성하면 RSS 피드 XML 파일과 챕터별 MP3 파일이 담긴 ZIP을 받아요(팟캐스트에는 에피소드마다 오디오 파일이 하나씩 필요해요).</li>
+<li><strong>무료 Netlify 계정 만들기</strong> — <strong>app.netlify.com</strong>에 접속해 이메일이나 GitHub로 가입하세요. 신용카드는 필요 없어요. 무료 요금제에는 대역폭 100 GB, 저장 공간 10 GB, 자동 HTTPS가 포함돼요.</li>
+<li><strong>Netlify에 업로드하기</strong> — Netlify 대시보드의 <strong>Sites</strong>에서 압축을 푼 폴더 전체를 점선 영역으로 끌어다 놓으세요. 몇 초 만에 사이트가 공개돼요. 그런 다음 <em>Site configuration → Change site name</em>에서 이름을 바꾸세요(예: <code>my-audiobook.netlify.app</code>).</li>
+<li><strong>피드 확인하기</strong> — 브라우저에서 피드 URL을 여세요: <br><code>https://your-site-name.netlify.app/podcast.xml</code><br>챕터 제목이 담긴 XML 내용이 보이면 팟캐스트가 준비된 거예요!</li>
+</ol>
+</section>
+
+<section>
+<h2>팟캐스트를 앱에 추가하기</h2>
+<table>
+<thead><tr><th>앱</th><th>플랫폼</th><th>추가 방법</th></tr></thead>
+<tbody>
+<tr><td><strong>Apple Podcasts</strong></td><td>iOS / Mac</td><td><strong>iPhone:</strong> 보관함 → 더 보기 → URL로 프로그램 팔로우 → 피드 URL 붙여 넣기<br><strong>Mac:</strong> 파일 → URL로 프로그램 팔로우</td></tr>
+<tr><td><strong>Pocket Casts</strong></td><td>Android / iOS / 웹</td><td>검색 → 피드 URL 붙여 넣기 → 구독</td></tr>
+<tr><td><strong>AntennaPod</strong></td><td>Android</td><td>+ → URL로 팟캐스트 추가 → URL 붙여 넣기</td></tr>
+<tr><td><strong>Overcast</strong></td><td>iOS</td><td>+ → Add URL → 피드 URL 붙여 넣기</td></tr>
+<tr><td><strong>Podcast Addict</strong></td><td>Android</td><td>+ → RSS 피드 → URL 붙여 넣기</td></tr>
+</tbody>
+</table>
+<div style="background:#fff0f0;border-left:4px solid #e04040;padding:8px 14px;border-radius:6px;margin:12px 0;font-size:.9rem;color:#802020"><strong>참고:</strong> Spotify는 비공개 RSS 피드 추가를 지원하지 않아요. 위에 있는 앱 중 하나를 사용하세요.</div>
+</section>
+
+<section>
+<h2>오디오북을 팟캐스트로 들으면 좋은 점</h2>
+<ul>
+<li><strong>자동 북마크</strong> — 기기가 바뀌어도 멈춘 곳에서 바로 이어 들을 수 있어요</li>
+<li><strong>에피소드 순서</strong> — 챕터가 차례대로 재생되고 자동으로 다음으로 넘어가요</li>
+<li><strong>풍부한 정보</strong> — 표지, 챕터 제목, 책 정보가 팟캐스트 앱에 보여요</li>
+<li><strong>재생 속도 조절</strong> — 1.5배, 2배 등 원하는 속도로 듣고 취침 타이머도 쓸 수 있어요</li>
+<li><strong>스트리밍</strong> — 모든 파일을 내려받을 필요 없이 챕터별로 바로 들을 수 있어요</li>
+<li><strong>가족과 공유</strong> — 피드 URL을 가족에게 보내세요. 가족에게는 Netlify 계정이 필요 없어요</li>
+</ul>
+</section>
+
+<section>
+<h2>팟캐스트 공개 요령</h2>
+<ul>
+<li><strong>에피소드 업데이트:</strong> Netlify에 파일을 다시 업로드하면 이전 버전이 교체돼요. 팟캐스트 앱은 다음 새로고침 때 변경 사항을 가져와요.</li>
+<li><strong>여러 권:</strong> 오디오북마다 Netlify 사이트를 따로 만들면 피드를 정리하기 쉬워요.</li>
+<li><strong>저장 공간 한도:</strong> Netlify 무료 요금제의 저장 공간은 10 GB예요(장편 오디오북 약 12권). 다 들은 책을 지워 공간을 확보하세요.</li>
+<li><strong>개인정보:</strong> 팟캐스트 URL은 기술적으로는 공개되어 있지만(링크가 있으면 누구나 구독 가능), 팟캐스트 디렉터리나 검색 엔진에는 나타나지 않아요. “비공개”란 목록에 올라가지 않는다는 뜻이에요.</li>
+<li><strong>사용자 도메인:</strong> Netlify는 무료 요금제에서도 사용자 도메인을 지원하므로 나만의 URL을 쓸 수 있어요.</li>
+</ul>
+</section>
+
+<section>
+<h2>자주 묻는 질문</h2>
+<details><summary>Netlify에서 팟캐스트를 호스팅하는 게 정말 무료인가요?</summary>
+<p>네. Netlify의 무료 Starter 요금제에는 월 100 GB 대역폭과 10 GB 저장 공간이 포함돼요. 일반적인 오디오북 팟캐스트(에피소드 10~20개, 각 약 5 MB)를 개인용으로 쓰기에는 충분해요. 한도를 넘으면 Netlify Pro(월 $19)로 올리거나 자체 호스팅으로 옮기면 돼요.</p>
+</details>
+<details><summary>오디오북에 MP3 대신 M4B를 쓰는 이유는 무엇인가요?</summary>
+<p>M4B는 오디오북의 전문 표준 형식이에요. M4B 파일 하나에 모든 챕터가 이동 표시로 들어 있고 표지와 메타데이터도 담겨요. Apple Books를 비롯한 주요 오디오북 앱에서 지원해요. 호환성만 보면 MP3가 좋지만, 챕터 이동이 되는 M4B가 훨씬 편하게 들을 수 있어요.</p>
+</details>
+<details><summary>Apple Podcasts나 Spotify 디렉터리에 팟캐스트를 등록할 수 있나요?</summary>
+<p>비공개 Netlify 피드로는 안 돼요. Apple Podcasts Connect와 Spotify for Podcasters는 이미지 크기, 카테고리 등 특정 요건을 갖추고 승인된 플랫폼에 올라간 피드를 요구해요. Netlify를 쓰는 방법은 <strong>개인용 비공개 팟캐스트 전용</strong>이에요. 내 책을 듣거나 가까운 친구, 가족과 공유하기에 알맞아요.</p>
+</details>
+<details><summary>Netlify를 쓰고 싶지 않다면 어떻게 하나요?</summary>
+<p>정적 웹 호스팅이라면 무엇이든 돼요. GitHub Pages, Cloudflare Pages, Vercel, 내 웹 서버 등을 쓸 수 있어요. 압축을 푼 팟캐스트 폴더를 웹에서 접속할 수 있는 곳에 업로드하면 RSS 피드 URL이 팟캐스트 앱에서 작동해요. Netlify는 무료이고 빠르며 설정이 필요 없어서 추천해요.</p>
+</details>
+<details><summary>팟캐스트 앱에서 에피소드를 내려받아 오프라인으로 들을 수 있나요?</summary>
+<p>네. 팟캐스트 앱에서 피드를 구독하면 다른 팟캐스트처럼 에피소드를 내려받아 오프라인으로 들을 수 있어요. 다운로드 관리, 재생 위치, 삭제는 앱이 자동으로 처리해요.</p>
+</details>
+</section>

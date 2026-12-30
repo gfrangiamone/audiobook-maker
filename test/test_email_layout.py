@@ -203,7 +203,7 @@ def test_premium_emails_english_and_fallback(monkeypatch):
     sent = _capture(monkeypatch)
     es._send_gemini_overload_email("u@x.it", 4.0, "", voucher_code=None, retry_after_sec=3600, lang="en")
     es._send_gemini_failed_refund_email("u@x.it", 5.0, "Book", "budget", voucher_code="V", lang="pt")
-    es._send_gemini_failed_refund_email("u@x.it", 5.0, "Book", "testo <b>libero</b>", lang="ja-JP")
+    es._send_gemini_failed_refund_email("u@x.it", 5.0, "Book", "testo <b>libero</b>", lang="ru-RU")
     es._send_gemini_cancelled_partial_email("u@x.it", 2.0, 0.5, 1.5, None, "Book", "https://x/d", lang="ru")
     (s1, h1), (s2, h2), (s3, h3), (s4, h4) = sent
     assert s1 == "Audiobook Maker — Generation not started, refund issued (4.00 EUR)"
@@ -217,15 +217,17 @@ def test_premium_emails_english_and_fallback(monkeypatch):
 
 
 def test_premium_emails_translated_languages(monkeypatch):
-    """C4b (2026-10-09): fr/es/de/zh/hi hanno i loro testi; nessun placeholder
+    """C4b (2026-10-09): ogni lingua ha i suoi testi; nessun placeholder
     o nome di fornitore nel risultato."""
     sent = _capture(monkeypatch)
-    expected = {"fr": "Génération", "es": "Generación", "de": "Generierung", "zh": "生成", "hi": "जनरेशन"}
+    expected = {"fr": "Génération", "es": "Generación", "de": "Generierung", "zh": "生成", "hi": "जनरेशन",
+                "ja": "作成", "ko": "생성"}
+    assert set(expected) == set(i18n.LANGS) - {"it", "en"}
     for lang in expected:
         es._send_gemini_overload_email("u@x.it", 4.0, "", voucher_code=None, retry_after_sec=7200, lang=lang)
         es._send_gemini_failed_refund_email("u@x.it", 5.0, "Book", "quota", voucher_code="V", lang=lang)
         es._send_gemini_cancelled_partial_email("u@x.it", 2.0, 0.5, 1.5, None, "Book", "https://x/d", lang=lang)
-    assert len(sent) == 15
+    assert len(sent) == 3 * len(expected)
     for i, lang in enumerate(expected):
         for subj, html in sent[3 * i:3 * i + 3]:
             assert expected[lang] in subj and "Audiobook Maker" in subj

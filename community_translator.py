@@ -160,7 +160,7 @@ def translate_to_italian(text: str, *, timeout: float = 60.0) -> dict | None:
 
 
 def translate(payload: dict[str, str], *, timeout: float = 90.0) -> dict | None:
-    """Translate a flat dict of strings into all 6 languages.
+    """Translate a flat dict of strings into every site language but Italian.
 
     Returns the translation dict, or None on failure.
     """

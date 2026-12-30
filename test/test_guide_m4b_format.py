@@ -18,7 +18,8 @@ def test_meta_fits_serp_limits():
     for lang, m in meta.items():
         assert len(m["title"]) <= 60, lang
         assert len(m["desc"]) <= 155, lang
-        assert "m4a vs m4b" in m["kw"] or "m4a与m4b" in m["kw"] or "m4a बनाम m4b" in m["kw"], lang
+        confronto = ("m4a vs m4b", "m4a与m4b", "m4a बनाम m4b", "m4aとm4bの違い", "m4a m4b 차이")
+        assert any(k in m["kw"] for k in confronto), lang
 
 
 def test_bodies_cover_open_and_convert():

@@ -68,7 +68,7 @@ def _has_url(text: str) -> bool:
 # "approved: true/false" non lo permetteva: il prompt decideva anche la
 # severita', e per cambiarla bisognava riscriverlo.
 #
-# I commenti arrivano in 7 lingue: le istruzioni restano in inglese (come
+# I commenti arrivano in ogni lingua: le istruzioni restano in inglese (come
 # ogni stringa di sistema non localizzata del progetto), il testo giudicato
 # resta nella lingua in cui e' stato scritto.
 def _questions():

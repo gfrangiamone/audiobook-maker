@@ -1,7 +1,7 @@
 """
 Guida SEO/GEO «Audiolibri con la tua voce»: /guide/voice-cloning-audiobook/.
 
-Contenuti in 7 lingue, registrati in guide_content.py. Passi e FAQ stanno qui
+Contenuti in ogni lingua del sito, registrati in guide_content.py. Passi e FAQ stanno qui
 come dati strutturati: da una sola fonte nascono sia l'HTML visibile sia il
 JSON-LD HowTo/FAQPage, così testo e schema non possono divergere.
 

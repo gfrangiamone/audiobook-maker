@@ -50,7 +50,8 @@ def test_ripiego_del_modello_studio_in_informativa_e_consenso():
     assert "server temporaneo che gestiamo noi presso RunPod" in _html("it")
     assert "temporary server that we operate at RunPod" in _html("en")
     consensi = i18n_ui.valori("vc_p1_t2").values()
-    riserva = ("riserva", "backup", "secours", "reserva", "Ersatzserver", "备用", "बैकअप")
+    riserva = ("riserva", "backup", "secours", "reserva", "Ersatzserver", "备用", "बैकअप",
+               "予備", "예비")
     assert all(any(k in t for k in riserva) for t in consensi)
     assert not any(n in t.lower() for t in consensi for n in ("fish", "runpod", "drama"))
 
@@ -73,5 +74,5 @@ def test_riassunto_seo_in_tutte_le_lingue():
         blob = seo_content._CONTENT[lang]["privacy"]
         testo = str(blob).lower()
         assert any(
-            k in testo for k in ("voce", "voice", "voix", "voz", "stimme", "声音", "आवाज़")
+            k in testo for k in ("voce", "voice", "voix", "voz", "stimme", "声音", "आवाज़", "音声", "음성")
         ), lang

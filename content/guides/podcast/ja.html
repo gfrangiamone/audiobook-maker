@@ -1,0 +1,74 @@
+
+<section>
+<h2>オーディオブックを非公開ポッドキャストにする</h2>
+<p>Audiobook Makerは音声ファイルとあわせて、RSS 2.0フィードを含む<strong>ポッドキャスト一式</strong>を作成できます。ポッドキャストとして聴くには、インターネットからアクセスできるウェブサーバーにファイルを公開します。理想は<strong>自分のウェブサイト</strong>やレンタルサーバーです。自分だけで使う場合や、少人数の友だちと共有する場合は、このガイドで紹介する<strong>Netlify</strong>のような無料サービスも使えます。</p>
+<div style="background:#fff3cd;border-left:4px solid #f0c040;padding:10px 14px;border-radius:6px;margin:0 0 18px;font-size:.92rem;color:#5a4510"><strong>おすすめの使い方：</strong> この方法は、自分用や、友だち・家族との共有を想定しています。Netlifyの無料枠は月100 GBの通信量があり、十分すぎるほどです。一般に公開する場合は、自分のサーバーの利用を検討してください。</div>
+</section>
+
+<section>
+<h2>手順：オーディオブックをポッドキャストとして公開する</h2>
+<ol>
+<li><strong>M4B形式でオーディオブックを作成する</strong> — Audiobook MakerにEPUBまたはPDFをアップロードし、言語と音声を選び、出力形式で<strong>M4B</strong>を選びます。チャプターと表紙が入った1つのM4Bファイルができます。オーディオブックの標準的な形式です。</li>
+<li><strong>ポッドキャストRSSのセットも作成する</strong> — M4Bができたら、<strong>ポッドキャストRSS</strong>を選んでもう一度作成します。RSSフィードのXMLファイルと、章ごとのMP3ファイルが入ったZIPができます（ポッドキャストには1エピソードにつき1つの音声ファイルが必要です）。</li>
+<li><strong>Netlifyの無料アカウントを作る</strong> — <strong>app.netlify.com</strong>を開き、メールアドレスかGitHubで登録します。クレジットカードは不要です。無料プランには、100 GBの通信量、10 GBの保存容量、自動のHTTPSが含まれます。</li>
+<li><strong>Netlifyにアップロードする</strong> — Netlifyの管理画面の<strong>Sites</strong>で、解凍したフォルダごと点線の枠にドラッグします。数秒で公開されます。そのあと<em>Site configuration → Change site name</em>で名前を変えましょう（例：<code>my-audiobook.netlify.app</code>）。</li>
+<li><strong>フィードを確認する</strong> — ブラウザでフィードのURLを開きます：<br><code>https://your-site-name.netlify.app/podcast.xml</code><br>章のタイトルが入ったXMLが表示されれば、ポッドキャストの準備は完了です!</li>
+</ol>
+</section>
+
+<section>
+<h2>ポッドキャストをアプリに登録する</h2>
+<table>
+<thead><tr><th>アプリ</th><th>対応環境</th><th>追加方法</th></tr></thead>
+<tbody>
+<tr><td><strong>Apple Podcasts</strong></td><td>iOS / Mac</td><td><strong>iPhone:</strong> ライブラリ → その他 → URLで番組をフォロー → フィードのURLを貼り付け<br><strong>Mac:</strong> ファイル → URLで番組をフォロー</td></tr>
+<tr><td><strong>Pocket Casts</strong></td><td>Android / iOS / Web版</td><td>検索 → フィードのURLを貼り付け → 購読</td></tr>
+<tr><td><strong>AntennaPod</strong></td><td>Android</td><td>+ → URLでポッドキャストを追加 → URLを貼り付け</td></tr>
+<tr><td><strong>Overcast</strong></td><td>iOS</td><td>+ → Add URL → フィードのURLを貼り付け</td></tr>
+<tr><td><strong>Podcast Addict</strong></td><td>Android</td><td>+ → RSSフィード → URLを貼り付け</td></tr>
+</tbody>
+</table>
+<div style="background:#fff0f0;border-left:4px solid #e04040;padding:8px 14px;border-radius:6px;margin:12px 0;font-size:.9rem;color:#802020"><strong>ご注意：</strong> Spotifyは非公開のRSSフィードの追加に対応していません。上のアプリのいずれかを使ってください。</div>
+</section>
+
+<section>
+<h2>オーディオブックをポッドキャストで聴くメリット</h2>
+<ul>
+<li><strong>続きから再生</strong> — 端末を変えても、止めたところからすぐに再開できます</li>
+<li><strong>順番どおりに再生</strong> — 章が順番に再生され、自動で次に進みます</li>
+<li><strong>本の情報も表示</strong> — 表紙、章のタイトル、本の情報がアプリに表示されます</li>
+<li><strong>速度を変えられる</strong> — 1.5倍、2倍など好きな速さで聴け、スリープタイマーも使えます</li>
+<li><strong>ストリーミング</strong> — すべてのファイルをダウンロードしなくても、章ごとに再生できます</li>
+<li><strong>家族と共有</strong> — フィードのURLを送るだけ。相手にNetlifyのアカウントは必要ありません</li>
+</ul>
+</section>
+
+<section>
+<h2>公開のヒント</h2>
+<ul>
+<li><strong>エピソードの更新：</strong> Netlifyにファイルをもう一度アップロードすると、前の内容と入れ替わります。ポッドキャストアプリには、次の更新時に反映されます。</li>
+<li><strong>複数の本：</strong> オーディオブックごとにNetlifyのサイトを分けると、フィードを整理しやすくなります。</li>
+<li><strong>容量の上限：</strong> Netlifyの無料枠は10 GBです（長編のオーディオブック約12冊分）。聴き終わった本を削除して空きを増やしましょう。</li>
+<li><strong>プライバシー：</strong> ポッドキャストのURLは技術的には公開されています（リンクを知っている人なら誰でも登録できます）が、ポッドキャストの一覧や検索エンジンには表示されません。「非公開」とは、一覧に載らないという意味です。</li>
+<li><strong>独自ドメイン：</strong> Netlifyは無料プランでも独自ドメインに対応しているので、自分だけのURLにすることもできます。</li>
+</ul>
+</section>
+
+<section>
+<h2>よくある質問</h2>
+<details><summary>Netlifyは本当に無料でポッドキャストを公開できますか？</summary>
+<p>はい。Netlifyの無料プラン（Starter）には、月100 GBの通信量と10 GBの保存容量が含まれます。一般的なオーディオブックのポッドキャスト（10〜20エピソード、1つ約5 MB）なら、個人利用には十分です。上限を超える場合は、Netlify Pro（月19ドル）に変更するか、自分のサーバーに移せます。</p>
+</details>
+<details><summary>オーディオブックには、なぜMP3ではなくM4Bを使うのですか？</summary>
+<p>M4Bはオーディオブックの標準的な形式です。1つのファイルに、すべての章の目印、表紙、本の情報が入ります。Apple Booksをはじめ、主なオーディオブックアプリで再生できます。互換性を重視するならMP3ですが、章ごとに移動できるM4Bのほうがずっと聴きやすくなります。</p>
+</details>
+<details><summary>Apple PodcastsやSpotifyの一覧に登録できますか？</summary>
+<p>Netlifyの非公開フィードではできません。Apple Podcasts ConnectやSpotify for Podcastersでは、画像のサイズやカテゴリなどの条件を満たし、認められたサービスで公開されたフィードが必要です。Netlifyを使う方法は<strong>自分用の非公開ポッドキャスト専用</strong>です。自分の本を聴いたり、親しい友だちや家族と共有したりするのに向いています。</p>
+</details>
+<details><summary>Netlifyを使いたくない場合は？</summary>
+<p>静的サイトを公開できるサービスなら、どれでも使えます。GitHub Pages、Cloudflare Pages、Vercel、自分のウェブサーバーなどです。解凍したポッドキャストのフォルダを、ウェブからアクセスできる場所にアップロードするだけで、RSSフィードのURLがアプリで使えます。Netlifyは無料で速く、設定が要らないのでおすすめです。</p>
+</details>
+<details><summary>エピソードをダウンロードして、オフラインで聴けますか？</summary>
+<p>はい。アプリでフィードを登録すれば、ほかのポッドキャストと同じように、エピソードをダウンロードしてオフラインで聴けます。ダウンロードの管理、再生位置、削除はアプリが自動で行います。</p>
+</details>
+</section>
