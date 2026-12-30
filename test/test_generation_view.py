@@ -109,7 +109,7 @@ def test_dopo_l_annullo_si_resta_al_passo_4():
 def test_errore_visibile_anche_dal_passo_1_e_tradotto():
     assert "'aerr'" in _extract_fn("showPErr")
     for code in ("generation_failed", "optimization_failed"):
-        assert "%s:['err_job_failed'" % code in APP
+        assert "%s:'err_job_failed'" % code in APP
     i18n_ui.valori("err_job_failed")
 
 

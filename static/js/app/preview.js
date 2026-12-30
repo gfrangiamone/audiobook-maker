@@ -236,7 +236,7 @@ async function previewRead(){
   const _origTxt=prevTxt?prevTxt.textContent:'';
   btn.disabled=true;
   btn.classList.add('loading');
-  if(prevTxt)prevTxt.textContent=t('prev_loading')||'Generazione anteprima in corso…';
+  if(prevTxt)prevTxt.textContent=t('prev_loading');
   const _restoreBtn=()=>{btn.classList.remove('loading');if(prevTxt)prevTxt.textContent=_origTxt;};
 
   // Hide previous player if any
@@ -279,18 +279,9 @@ async function previewRead(){
         // - code=budget_exceeded: budget EUR daily -> suggerisci voci Standard
         // - default (no code): servizio non configurato (env mancanti)
         const data=await r.json().catch(()=>({}));
-        const c=data && data.code;
-        if(c==='quota_exhausted'){
-          alert((data && data.error)||t('gemini_quota_exhausted')||'Il modello voci PREMIUM ha raggiunto il limite giornaliero. Riprova piu` tardi o seleziona un modello differente.');
-        }else if(c==='preview_unavailable'){
-          // Studio: nessun modello delle anteprime risponde. can_generate: il
-          // libro ha ancora un ripiego, quindi si puo' provare a generarlo.
-          alert(t(data.can_generate?'preview_unavailable_can_generate':'preview_unavailable'));
-        }else if(c==='budget_exceeded'){
-          alert((data && data.error)||t('gemini_budget_exceeded')||'Le voci PREMIUM hanno raggiunto il budget giornaliero. Riprova piu` tardi o seleziona una voce Standard.');
-        }else{
-          alert(t('gemini_not_configured'));
-        }
+        // Studio: can_generate = il libro ha ancora un ripiego, quindi si puo'
+        // provare a generarlo anche senza anteprima.
+        alert(data.can_generate?t('preview_unavailable_can_generate'):apiErr(data,'err_voice_model_unavailable'));
         _prevLoading=false;btn.disabled=false;_restoreBtn();
         return;
       }
@@ -301,20 +292,14 @@ async function previewRead(){
       // lo stesso esito (non e` transient di rete).
       if(r.status===502){
         const data=await r.json().catch(()=>({}));
-        if(data && data.code==='empty_response'){
-          const reason=data.finish_reason||'unknown';
-          const tmpl=t('gemini_empty_response')||'Il modello TTS non ha prodotto audio (motivo: {reason}). Riprova o seleziona una voce o un modello differente.';
-          alert(tmpl.replace('{reason}',reason));
-        }else{
-          alert((data && data.error) || t('prev_error'));
-        }
+        alert(apiErr(data,'prev_error'));
         _prevLoading=false;btn.disabled=false;_restoreBtn();
         return;
       }
       // 504: timeout server-side (il servizio TTS non ha risposto entro 30s).
       // Tipicamente indica overload temporaneo del modello: invito a retry.
       if(r.status===504){
-        alert(t('gemini_timeout')||'Il servizio TTS impiega troppo tempo a rispondere. Riprova tra qualche secondo o seleziona una voce differente.');
+        alert(t('gemini_timeout'));
         _prevLoading=false;btn.disabled=false;_restoreBtn();
         return;
       }
@@ -322,7 +307,7 @@ async function previewRead(){
         // Tentativo di parse JSON per estrarre error message strutturato.
         const data=await r.json().catch(()=>({}));
         _prevLoading=false;btn.disabled=false;_restoreBtn();
-        alert((data && data.error) || t('prev_error'));
+        alert(apiErr(data,'prev_error'));
         return;
       }
       const blob=await r.blob();
@@ -359,7 +344,7 @@ async function previewRead(){
       // timeout invece di generico prev_error: l'utente capisce che il
       // problema e` lentezza del servizio, non un suo errore.
       if(err && err.name==='AbortError'){
-        alert(t('gemini_timeout')||'Il servizio TTS impiega troppo tempo a rispondere. Riprova tra qualche secondo o seleziona una voce differente.');
+        alert(t('gemini_timeout'));
       }else{
         alert(t('prev_error'));
       }
@@ -410,9 +395,9 @@ function fillPreview(d){
   }else{coverImg.style.display='none';coverImg.src='';if(coverPlaceholder)coverPlaceholder.style.display=''}
   // Stats in book info bar
   const chCount=document.getElementById('bookChCount');
-  if(chCount)chCount.textContent=d.total_chapters+' '+(d.total_chapters===1?(t('sum_c')||'chapter'):(t('sum_cs')||'chapters'));
+  if(chCount)chCount.textContent=d.total_chapters+' '+(d.total_chapters===1?t('sum_c'):t('sum_cs'));
   const totalChars=document.getElementById('bookTotalChars');
-  if(totalChars)totalChars.textContent=(d.total_words||0).toLocaleString()+' '+(t('sum_w')||'words');
+  if(totalChars)totalChars.textContent=(d.total_words||0).toLocaleString()+' '+t('sum_w');
   const bookLangEl=document.getElementById('bookLang');
   if(bookLangEl&&d.language)bookLangEl.textContent=d.language.toUpperCase();
   else if(bookLangEl)bookLangEl.textContent='';

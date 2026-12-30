@@ -134,13 +134,11 @@ function _handleTtsQuotaGate(d){
   const body=document.getElementById('ttsQuotaBody');
   if(body){
     const used=fmt(d.quota_used_chars),limit=fmt(d.quota_limit_chars),chars=fmt(d.chars_selected);
-    let txt=t('tts_quota_body',{used:used,limit:limit,chars:chars});
-    if(!txt||txt==='tts_quota_body')txt='This month you have already converted '+used+' characters with the standard voices (free limit: '+limit+'). This book adds '+chars+'.';
-    body.textContent=txt;
+    body.textContent=t('tts_quota_body',{used:used,limit:limit,chars:chars});
   }
   const inp=document.getElementById('ttsQuotaEmail');
   if(inp){
-    inp.placeholder=t('tts_quota_email_ph')||'Your email';
+    inp.placeholder=t('tts_quota_email_ph');
     if(!inp.value){
       let s='';try{s=(localStorage.getItem('abm_v_email')||'').trim()}catch(e){}
       if(!s&&lastVoucherEmail)s=lastVoucherEmail;
@@ -156,9 +154,7 @@ function _handleTtsQuotaGate(d){
 function _handleTtsCapReached(d){
   const fmt=(n)=>{n=Number(n)||0;try{return n.toLocaleString()}catch(e){return String(n)}};
   const cap=fmt(d&&d.quota_cap_chars),used=fmt(d&&d.quota_used_chars);
-  let txt=t('tts_cap_msg',{used:used,cap:cap});
-  if(!txt||txt==='tts_cap_msg')txt='You have reached this month\'s ceiling for the standard voices ('+used+' of '+cap+' characters). The counter resets at the start of next month; the premium voices stay available now.';
-  showErr('s3err',txt);
+  showErr('s3err',t('tts_cap_msg',{used:used,cap:cap}));
 }
 function closeTtsQuotaModal(){const m=document.getElementById('ttsQuotaModal');if(m)m.classList.remove('open')}
 async function _submitTtsQuotaGate(){
@@ -166,7 +162,7 @@ async function _submitTtsQuotaGate(){
   const email=((inp&&inp.value)||'').trim();
   const err=document.getElementById('ttsQuotaErr');
   const showE=(msg)=>{if(err){err.textContent=msg;err.style.display=''}};
-  if(!_isEmail(email)){showE(t('tts_quota_email_invalid')||'Please enter a valid email address.');return}
+  if(!_isEmail(email)){showE(t('tts_quota_email_invalid'));return}
   const btn=document.getElementById('ttsQuotaGo');if(btn)btn.disabled=true;
   try{
     lastVoucherEmail=email;try{localStorage.setItem('abm_v_email',email)}catch(e){}
@@ -175,7 +171,7 @@ async function _submitTtsQuotaGate(){
     if(dlType==='podcast'){const urlInput=document.getElementById('podcastUrlInput');p.base_url=urlInput?urlInput.value.trim():'';}
     const r=await fetch('/api/register_email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
     const d=await r.json();
-    if(d.error){showE(d.error);return}
+    if(d.error){showE(apiErr(d));return}
     emailRegistered=true;_ttsQuotaAck=true;
     const late=document.getElementById('notifyEmailLate');if(late&&!late.value)late.value=email;
     const noticeEl=document.getElementById('genActiveNoticeText');
@@ -188,7 +184,7 @@ async function _submitTtsQuotaGate(){
 }
 
 function retryGeneration(){
-  document.getElementById('cnA').innerHTML='<button class="btn btn-danger" id="btnC">⏹️ '+(t('btn_cancel')||'Cancel')+'</button>';
+  document.getElementById('cnA').innerHTML='<button class="btn btn-danger" id="btnC">⏹️ '+t('btn_cancel')+'</button>';
   document.getElementById('btnC').onclick=cancelJob;
   document.querySelectorAll('#pra .ps').forEach(el=>{el.style.display=''});
   _legacyTxt('pMsg','','');
@@ -255,8 +251,8 @@ function _cancelOptimizationNow(jid, paid, method){
 // pagamento PayPal diventa un buono nuovo spedito per email, mai un accredito.
 function _optRefundText(paid, method){
   var txt=(method==='voucher')
-    ? _tOr('opt_cancel_refund_voucher','The {paid} EUR you paid goes back to your voucher: to start again, enter the same code at the payment step.')
-    : _tOr('opt_cancel_refund_paypal','The {paid} EUR you paid will not be returned through PayPal: you will receive it as a voucher, with the code sent to your email address. Enter the code at the payment step to start again without paying twice.');
+    ? t('opt_cancel_refund_voucher')
+    : t('opt_cancel_refund_paypal');
   return txt.replace('{paid}', Number(paid).toFixed(2));
 }
 
@@ -264,19 +260,19 @@ function _optRefundText(paid, method){
 function _confirmCancelOptModal(paid, method){
   return new Promise(function(resolve){
     var m=_mkCancelModal('cancelOptConfirmModal',
-      _tOr('opt_cancel_confirm_title','Cancel the optimization?'), resolve);
-    _cancelModalText(m, _tOr('opt_cancel_confirm_body','You have already paid for this job and it is in progress: if you cancel it now, it stops.'));
+      t('opt_cancel_confirm_title'), resolve);
+    _cancelModalText(m, t('opt_cancel_confirm_body'));
     _cancelModalText(m, _optRefundText(paid, method));
-    _cancelModalChoice(m, _tOr('opt_cancel_confirm_no','Continue'), _tOr('cancel_confirm_yes','Yes, cancel'));
+    _cancelModalChoice(m, t('opt_cancel_confirm_no'), t('cancel_confirm_yes'));
   });
 }
 
 // Dopo l'annullamento di un job pagato la pagina torna al bottone di avvio:
 // senza questo avviso il buono passava inosservato e l'utente ripagava.
 function _showOptCancelRefundModal(paid, method){
-  var m=_mkCancelModal('optCancelRefundModal', _tOr('opt_cancelled','Optimization cancelled.'), null);
+  var m=_mkCancelModal('optCancelRefundModal', t('opt_cancelled'), null);
   _cancelModalText(m, _optRefundText(paid, method));
-  _cancelModalOk(m, _tOr('news_modal_ok','Got it'));
+  _cancelModalOk(m, t('news_modal_ok'));
 }
 
 function _resetAfterOptCancel(){
@@ -369,16 +365,16 @@ function _confirmCancelGeminiModal(paid, pct, amounts){
       : Math.max(0, paidNum * (100 - pctNum) / 100 - 0.34);
     var noPartial=!!(amounts && amounts.partial_audio===false);
     var m=_mkCancelModal('cancelConfirmModal',
-      _tf('cancel_confirm_title','Annullare la generazione?'), resolve);
+      t('cancel_confirm_title'), resolve);
     _cancelModalText(m, noPartial
-      ? _tf('cancel_confirm_body_nopartial','Stai per annullare la generazione delle voci PREMIUM. Verrà trattenuta la parte dell\'importo versato che copre i capitoli già generati e riceverai il rimborso del resto. L\'audio parziale non viene consegnato.')
-      : _tf('cancel_confirm_body','Stai per annullare la generazione delle voci PREMIUM. Riceverai l\'audio parziale già generato, ma una parte dell\'importo versato sarà trattenuta per coprire il costo del servizio già consumato.'));
+      ? t('cancel_confirm_body_nopartial')
+      : t('cancel_confirm_body'));
     var ul=document.createElement('ul');
     ul.style.cssText='margin:0 0 12px;padding-left:8px;color:#1f2937;list-style:none';
     var lines=[
-      _tf('cancel_confirm_paid','Importo versato: {paid} EUR').replace('{paid}', paidNum.toFixed(2)),
-      _tf('cancel_confirm_progress','Avanzamento attuale: {pct}%').replace('{pct}', String(pctNum)),
-      _tf('cancel_confirm_refund_est','Rimborso stimato: ~{refund} EUR').replace('{refund}', refundEst.toFixed(2))
+      t('cancel_confirm_paid').replace('{paid}', paidNum.toFixed(2)),
+      t('cancel_confirm_progress').replace('{pct}', String(pctNum)),
+      t('cancel_confirm_refund_est').replace('{refund}', refundEst.toFixed(2))
     ];
     lines.forEach(function(txt){
       var li=document.createElement('li');
@@ -387,7 +383,7 @@ function _confirmCancelGeminiModal(paid, pct, amounts){
       ul.appendChild(li);
     });
     m.body.insertBefore(ul, m.footer);
-    _cancelModalChoice(m, _tf('cancel_confirm_no','Continua generazione'), _tf('cancel_confirm_yes','Sì, annulla'));
+    _cancelModalChoice(m, t('cancel_confirm_no'), t('cancel_confirm_yes'));
   });
 }
 
@@ -397,9 +393,9 @@ function _showCancelLockedModal(lockPct){
   function _tf(k, fallback){var v=t(k); return (v===k||!v)?fallback:v;}
   var lockNum=Math.max(0,Math.min(100, Math.round(Number(lockPct)||70)));
   var m=_mkCancelModal('cancelLockedModal',
-    _tf('cancel_locked_title','Annullamento non disponibile'), null);
-  _cancelModalText(m, _tf('cancel_locked_body','La generazione è ormai oltre il {lock}% del completamento. Per non perdere quasi tutto l\'importo versato, attendi il completamento.').replace('{lock}', String(lockNum)));
-  _cancelModalOk(m, _tf('news_modal_ok','Ho capito'));
+    t('cancel_locked_title'), null);
+  _cancelModalText(m, t('cancel_locked_body').replace('{lock}', String(lockNum)));
+  _cancelModalOk(m, t('news_modal_ok'));
 }
 
 // Renderizza link MP3 parziale + refund summary post-cancel voci PREMIUM.
@@ -422,7 +418,7 @@ function _renderGeminiCancelSummary(d){
     a.href=d.partial_download_url;
     a.setAttribute('rel','noopener');
     a.style.cssText='display:inline-block;background:#8b5cf6;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600';
-    a.textContent=_tf('cancel_partial_dl','Scarica audio parziale (MP3)');
+    a.textContent=t('cancel_partial_dl');
     dlWrap.appendChild(a);
     box.appendChild(dlWrap);
   }
@@ -432,7 +428,7 @@ function _renderGeminiCancelSummary(d){
   var ref=Number(cm.refund_eur||0).toFixed(2);
   var summary=document.createElement('p');
   summary.style.cssText='margin:0;color:#374151;font-size:.95em;text-align:center';
-  summary.textContent=_tf('cancel_summary','Versati {paid} EUR · Trattenuti {retained} EUR · Rimborsati {refund} EUR').replace('{paid}',paid).replace('{retained}',ret).replace('{refund}',ref);
+  summary.textContent=t('cancel_summary').replace('{paid}',paid).replace('{retained}',ret).replace('{refund}',ref);
   box.appendChild(summary);
   host.appendChild(box);
 }
@@ -458,7 +454,7 @@ function _updateGeminiCancelLockUI(pct){
     function _tf(k, fb){var v=t(k); return (v===k||!v)?fb:v;}
     btnC.disabled=true;
     btnC.dataset.lockedByCancelFloor='1';
-    btnC.title=_tf('cancel_locked_body','La generazione è ormai oltre il {lock}% del completamento.').replace('{lock}', String(_GEMINI_CANCEL_LOCK_PCT_CLIENT));
+    btnC.title=t('cancel_locked_body').replace('{lock}', String(_GEMINI_CANCEL_LOCK_PCT_CLIENT));
   } else if(btnC.dataset.lockedByCancelFloor==='1'){
     btnC.disabled=false;
     btnC.title='';

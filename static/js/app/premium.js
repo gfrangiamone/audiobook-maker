@@ -665,7 +665,7 @@ function updateModelRateHint(data){
   const eur=Number(data.gemini_eur||0);
   if(!(mins>0)||!(eur>0)){hint.textContent='';return;}
   const ratePerMin=eur/mins;
-  const tmpl=(window.t&&t('model_rate_per_min'))||'~€{r}/min audio (stima)';
+  const tmpl=t('model_rate_per_min');
   hint.textContent=tmpl.replace('{r}',ratePerMin.toFixed(4));
 }
 

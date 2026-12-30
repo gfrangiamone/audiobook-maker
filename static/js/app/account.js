@@ -227,7 +227,7 @@ async function _acctBindCurrentJob(dlType){
       if(typeof _updateGenNoticeWarning==='function')_updateGenNoticeWarning();
       return{ok:true};
     }
-    return{ok:false,error:dd.error};
+    return{ok:false,error:apiErr(dd)};
   }catch(e){return{ok:false}}
 }
 

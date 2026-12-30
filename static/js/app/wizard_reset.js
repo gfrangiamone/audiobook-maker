@@ -104,7 +104,7 @@ function resetAll(){
   const trErr=document.getElementById('trErr');if(trErr)trErr.innerHTML='';
   const trErr4=document.getElementById('trErr4');if(trErr4)trErr4.innerHTML='';
   const _bcReset=document.getElementById('btnCancelTr');
-  if(_bcReset){const _spReset=_bcReset.querySelector('span');if(_spReset)_spReset.textContent=t('tr_btn_cancel')||'Cancel';_bcReset.onclick=cancelTranslation;}
+  if(_bcReset){const _spReset=_bcReset.querySelector('span');if(_spReset)_spReset.textContent=t('tr_btn_cancel');_bcReset.onclick=cancelTranslation;}
   const trProgressFill=document.getElementById('trProgressFill');if(trProgressFill)trProgressFill.style.width='0%';
   const trProgressPct=document.getElementById('trProgressPct');if(trProgressPct)trProgressPct.textContent='0%';
   const trProgressPhase=document.getElementById('trProgressPhase');if(trProgressPhase)trProgressPhase.textContent='—';
@@ -159,7 +159,7 @@ function resetAll(){
 
 // ═══════════════════ WIZARD HELPERS ═══════════════════
 function confirmReset(){
-  if(generating){if(!confirm(t('confirm_reset_warn')||'Generation in progress. Are you sure?'))return}
+  if(generating){if(!confirm(t('confirm_reset_warn')))return}
   resetAll();
 }
 
@@ -228,7 +228,7 @@ function _emailLateValue(id){
   const input=document.getElementById(id);
   const email=(input.value||'').trim();
   if(_isEmail(email))return email;
-  input.setCustomValidity(t('tts_quota_email_invalid')||'Please enter a valid email address.');
+  input.setCustomValidity(t('tts_quota_email_invalid'));
   input.reportValidity();
   input.oninput=()=>input.setCustomValidity('');
   return '';
@@ -291,10 +291,10 @@ async function submitEmailLate(){
       try{const m=await fetch('/api/auth/me',{cache:'no-store'});if(m.ok){_acctMe=await m.json();if(typeof _acctRender==='function')_acctRender();}}catch(e){}
       const bind=await _acctBindCurrentJob(dlType);
       if(bind.ok)_setEmailLateConfirm(area,t('acct_forced_notice',{email:d.email||_acctMe.email||''}));
-      else alert(bind.error||d.error);
+      else alert(bind.error||apiErr(d));
       return;
     }
-    if(d.error){alert(d.error);return}
+    if(d.error){alert(apiErr(d));return}
     emailRegistered=true;
     const noticeEl=document.getElementById('genActiveNoticeText');
     if(noticeEl&&t('gen_active_notice_email'))noticeEl.textContent=t('gen_active_notice_email').replace('{0}',email);
@@ -303,15 +303,15 @@ async function submitEmailLate(){
     // arrivi sull'indirizzo vecchio.
     const abNotice=document.getElementById('autoBatchNotice');
     if(abNotice&&abNotice.style.display!=='none'){
-      const tmplAb=t('auto_batch_notify')||"Pagamento ricevuto: ti invieremo l'audiolibro via email a {email}. Puoi chiudere questa pagina.";
+      const tmplAb=t('auto_batch_notify');
       abNotice.textContent=tmplAb.replace('{email}',email);
       // textContent azzera il link "cambia indirizzo": lo ricreiamo, cosi' un
       // secondo ripensamento resta possibile finche' il job non e' finito.
       _addAutoBatchChangeEmailLink();
     }
     const area=document.getElementById('emailLateArea');
-    _setEmailLateConfirm(area,'✅ '+(t('email_late_ok')||'Email registered!'));
+    _setEmailLateConfirm(area,'✅ '+t('email_late_ok'));
     _updateGenNoticeWarning();
-  }catch(e){alert('Error: '+e.message)}
+  }catch(e){alert(netErr(e))}
 }
 

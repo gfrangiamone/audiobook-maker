@@ -55,7 +55,7 @@ def test_cancel_does_not_fire_before_reading_the_payment():
 
 
 FUNCTIONS = (
-    "_tOr", "_mkCancelModal", "_cancelModalText", "_cancelModalChoice",
+    "_mkCancelModal", "_cancelModalText", "_cancelModalChoice",
     "_cancelModalOk", "_optRefundText", "_confirmCancelOptModal",
     "_showOptCancelRefundModal", "_cancelOptimizationNow", "cancelOptimization",
 )
@@ -76,7 +76,7 @@ function findAll(root,pred){const out=[];walk(root,e=>{if(pred(e))out.push(e)});
 function textOf(root){return findAll(root,e=>e.tagName==='p').map(e=>e.textContent).join(' | ')}
 globalThis.document={body,createElement:mkEl,
   getElementById:id=>findAll(body,e=>e.id===id)[0]||null};
-globalThis.t=k=>k;
+const T=%s;globalThis.t=k=>T[k]||k;
 const calls=[],beacons=[];let resetCount=0,cfg={};
 globalThis._resetAfterOptCancel=()=>{resetCount++};
 // node >= 21 ha un `navigator` globale con solo getter: l'assegnazione cadrebbe nel vuoto.
@@ -150,7 +150,7 @@ def runs(tmp_path_factory):
     script = tmp_path_factory.mktemp("cancel_opt") / "check.js"
     script.write_text(
         "\n".join(_extract_fn(n) for n in FUNCTIONS)
-        + JS_HARNESS % json.dumps(SCENARIOS),
+        + JS_HARNESS % (json.dumps(i18n_ui.testi("en")), json.dumps(SCENARIOS)),
         encoding="utf-8")
     res = subprocess.run(["node", str(script)], capture_output=True, text=True,
                          encoding="utf-8")

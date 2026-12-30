@@ -75,7 +75,7 @@ def test_free_quota_exhausted_one_text_without_network_hint():
     qualunque chiave abbia finito il credito: la nota «accedi con il tuo
     account» sulla rete (28/10/2026) indicava come aggirarla con un account
     nuovo, e la UI non riceve piu' la chiave che ha negato."""
-    helper = APP[APP.find("function _freeQuotaExhaustedText(fallback)"):APP.find("function _freeCapNote")]
+    helper = APP[APP.find("function _freeQuotaExhaustedText()"):APP.find("function _freeCapNote")]
     assert "t('free_quota_exhausted')" in helper
     assert APP.count("_freeQuotaExhaustedText(") == 4
     assert "free_quota_network" not in APP and "quota_scope" not in APP

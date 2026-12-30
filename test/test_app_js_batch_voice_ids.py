@@ -201,7 +201,8 @@ globalThis.document = {getElementById: id => ({vmPremium: vm, geminiPayModal: mo
   createElement: nodo, createTextNode: x => ({textContent: x})};
 const {prefissoBatch} = require(%s);
 function getCurrentVoiceId() { return voce; }
-function _tOr(k, ripiego) { return ripiego; }
+const T = %s;
+function t(k) { return T[k] || k; }
 function _hideCascadeNote() {}
 function _isStudioModelSelected() { return vm.value === 's3pro'; }
 function _onPremiumModelChanged() { voce = _sameCatalogVoice(voce); }
@@ -241,7 +242,7 @@ def test_il_batch_e_solo_la_variante_economica_di_abm_tts():
     """Si attiva dal link della card, si lascia dal link opposto, e non resta
     acceso se non fa risparmiare; il selettore resta su ABM TTS."""
     cascata = json.dumps(str(Path("static/js/audio_cascade.js").resolve()))
-    codice = (VARIANTE % (cascata, cascata)) + "\n".join(_extract_fn(n) for n in VARIANTE_FN) + VARIANTE_USO
+    codice = (VARIANTE % (cascata, cascata, json.dumps({k: v for k, v in i18n_ui.testi("en").items() if k.startswith("batch_")}))) + "\n".join(_extract_fn(n) for n in VARIANTE_FN) + VARIANTE_USO
     esito = subprocess.run(["node", "-e", codice], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert esito.returncode == 0, esito.stderr
     out = json.loads(esito.stdout)

@@ -6,29 +6,52 @@ function fmtTime(s){if(s<60)return s+'s';const m=Math.floor(s/60);const r=s%60;i
 function fmtBytes(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(0)+' KB';return(b/1048576).toFixed(1)+' MB'}
 function _isEmail(s){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s||'')}
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
-// Codici d'errore del gate modelli PREMIUM (400 voice_model_disabled, 503
-// voice_model_unavailable): il server manda il codice nudo in `error`, qui
-// diventa un messaggio localizzato invece del codice grezzo.
-const _VOICE_MODEL_ERR={
-  // Fallimento a job avviato: /api/progress e /api/optimize_progress.
-  generation_failed:['err_job_failed','The conversion stopped because of a server error. Upload the file again to retry.'],
-  optimization_failed:['err_job_failed','The conversion stopped because of a server error. Upload the file again to retry.'],
-  voice_model_unavailable:['err_voice_model_unavailable','This voice model is temporarily unavailable. Please choose another voice or try again later.'],
-  voice_model_disabled:['err_voice_model_disabled','This voice model is no longer available. Please choose another voice.'],
-  // Job sparito dal server (restart, pulizia) con la scheda ancora aperta:
-  // senza questo l'utente vedeva "PayPal error: Job not found" (ticket 18/10/2026).
-  job_not_found:['err_job_not_found','This book is no longer available on the server. Please reload the page and upload the file again.']
+// Errori del server nelle parole dell'utente. Il codice (`error_code`, `code`, o
+// il codice nudo in `error`) sceglie il testo; un codice sconosciuto diventa il
+// messaggio di `fallbackKey` (o quello generico). Il testo tecnico del server
+// resta in console, mai a schermo: prima usciva "payment_invalid: ..." o
+// "PayPal error: Job not found" (ticket 18/10/2026).
+const _ERR_KEYS={
+  // file e lavoro
+  file_type:'err_epub',invalid_file:'err_file_invalid',parse_error:'err_file_invalid',
+  no_content:'err_no_content',pdf_no_text:'err_pdf_no_text',no_chapters:'sel_err_none',
+  job_not_found:'err_job_not_found',forbidden:'err_job_not_found',file_gone:'dl_expired',
+  already_running:'err_already_running',job_interrupted:'gen_job_restart',
+  generation_failed:'err_job_failed',optimization_failed:'err_job_failed',translation_failed:'err_job_failed',
+  // servizio
+  maintenance:'err_maintenance',server_busy:'server_busy',rate_limit:'acct_err_rate',
+  concurrent_limit:'concurrent_limit',concurrent_optimize_limit:'llm_concurrent_limit',
+  llm_concurrent_limit:'llm_concurrent_limit',estimate_failed:'err_estimate',
+  invalid_email:'tts_quota_email_invalid',email_unavailable:'err_email_unavailable',
+  invalid_base_url:'err_podcast_url',
+  // voci
+  voice_model_unavailable:'err_voice_model_unavailable',voice_model_disabled:'err_voice_model_disabled',
+  invalid_voice:'err_voice_model_disabled',gemini_tts_not_configured:'err_voice_model_unavailable',
+  speechify_not_configured:'err_voice_model_unavailable',voxcpm_not_configured:'err_voice_model_unavailable',
+  unavailable:'err_voice_model_unavailable',voice_not_authorized:'vc_err_voice_not_authorized',
+  voice_gone:'vc_err_voice_gone',voice_not_ready:'vc_err_voice_not_ready',voice_lang_mismatch:'vc_err_voice_lang_mismatch',
+  quota_exhausted:'gemini_quota_exhausted',budget_exceeded:'gemini_budget_exceeded',
+  preview_unavailable:'preview_unavailable',ffmpeg_missing:'preview_unavailable',preview_failed:'prev_error',
+  empty_response:'gemini_empty_response',tts_failed:'gemini_empty_response',http_timeout:'gemini_timeout',
+  // traduzione
+  translation_unavailable:'tr_unavailable',same_lang:'tr_err_same_lang',bad_target_lang:'err_lang_unsupported',
+  // pagamenti
+  payment_invalid:'vc_err_payment_invalid',invalid_payment:'vc_err_payment_invalid',
+  payment_required:'pay_price_updated',payment_not_required:'pay_price_updated',price_changed:'pay_price_updated',
+  paypal_unavailable:'pay_paypal_unavailable',paypal_error:'pay_paypal_error',capture_failed:'pay_paypal_capture_failed',
+  payment_not_settled:'pay_paypal_unfunded',already_paid_for_job:'pay_paypal_already_paid'
 };
-function _localizeErrCode(m){
-  const e=_VOICE_MODEL_ERR[m];
-  if(!e)return m;
-  return (typeof t==='function'&&t(e[0]))||e[1];
+function apiErr(d,fallbackKey){
+  const key=_ERR_KEYS[d&&(d.error_code||d.code)]||_ERR_KEYS[d&&d.error];
+  if(!key)console.warn('[abm] server error',d);
+  return t(key||fallbackKey||'err_generic');
 }
+// Eccezione JS durante una richiesta: rete interrotta o risposta illeggibile.
+function netErr(e){console.warn('[abm]',e);return t('sup_err_network')}
 // La barra dei pulsanti e' sempre a portata di mano, quindi l'errore puo' nascere
 // fuori schermo: block:'nearest' muove la pagina solo in quel caso, e
 // scroll-padding in style.css lo tiene fuori da sotto le barre fisse.
 function showErr(id,m){
-  m=_localizeErrCode(m);
   const el=document.getElementById(id);
   el.innerHTML='<div class="al al-e fi">'+esc(m)+'</div>';
   if(el.scrollIntoView)el.scrollIntoView({block:'nearest'});
@@ -50,7 +73,6 @@ function _praErrSlot(){
   return slot;
 }
 function showPErr(m){
-  if(typeof _localizeErrCode==='function')m=_localizeErrCode(m);
   const html='<div class="al al-e fi">'+esc(m)+'</div>';
   const praSlot=_praErrSlot();if(praSlot)praSlot.innerHTML=html;
   let target=null;
@@ -68,8 +90,8 @@ function showDlLastWarning(){
   if(!el)return;
   const titleEl=el.querySelector('[data-t="dl_last_title"]');
   const bodyEl=el.querySelector('[data-t="dl_last_body"]');
-  if(titleEl)titleEl.textContent=t('dl_last_title')||'Ultimo download disponibile';
-  if(bodyEl)bodyEl.textContent=t('dl_last_body')||'Questo era l’ultimo download consentito per questo file. Il file verrà rimosso dal server e i prossimi tentativi falliranno: salva subito una copia.';
+  if(titleEl)titleEl.textContent=t('dl_last_title');
+  if(bodyEl)bodyEl.textContent=t('dl_last_body');
   el.style.display='';
   try{el.scrollIntoView({behavior:'smooth',block:'nearest'})}catch(e){}
 }
@@ -116,8 +138,7 @@ function _showSelTooLargeModal(charsSelected,limit){
     const _premCap=(bookData&&bookData.max_gemini_text_chars)|0;
     const isPrem=(_premCap>0 && limit===_premCap);
     const k=isPrem?'sel_too_large_body_premium':'sel_too_large_body';
-    const tpl=t(k,{chars:(charsSelected||0).toLocaleString(),limit:(limit||0).toLocaleString()});
-    body.textContent=(tpl&&tpl!==k)?tpl:('Selection too large: '+(charsSelected||0).toLocaleString()+' characters (limit '+(limit||0).toLocaleString()+'). Please reduce the chapter selection.');
+    body.textContent=t(k,{chars:(charsSelected||0).toLocaleString(),limit:(limit||0).toLocaleString()});
   }
   const m=document.getElementById('selTooLargeModal');if(m)m.classList.add('open');
 }
@@ -133,8 +154,7 @@ function _handlePremiumPaymentRequired(d){
   // `free_cap_exceeded` e' il libro sopra il cap della gratuita': il credito
   // mensile puo' essere intatto, quindi il messaggio della quota sarebbe falso.
   let msg=d.free_cap_exceeded?_freeCapNote()
-    :_freeQuotaExhaustedText(
-      "You have used up this month's free PREMIUM voice credit. This generation has a minimum charge.");
+    :_freeQuotaExhaustedText();
   // Solo il ramo quota: su `payment_required` (libro sopra soglia) il credito
   // mensile non c'entra e la riga sarebbe fuorviante.
   if(d.error_code==='free_quota_exhausted'){

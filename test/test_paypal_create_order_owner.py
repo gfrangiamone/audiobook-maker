@@ -35,7 +35,7 @@ def test_other_client_gets_403_on_every_create_order(env):
     c.set_cookie("abm_cid", "someone-else")
     for route in ROUTES:
         r = _post(c, route, "own-1")
-        assert r.status_code == 403 and r.get_json() == {"error": "Forbidden"}, route
+        assert r.status_code == 403 and r.get_json() == {"error": "Forbidden", "error_code": "forbidden"}, route
     c = app.app.test_client()                    # nessun cookie
     for route in ROUTES:
         assert _post(c, route, "own-1").status_code == 403, route

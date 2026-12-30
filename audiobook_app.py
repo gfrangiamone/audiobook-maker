@@ -1470,7 +1470,7 @@ def _check_job_owner(job_id, recovering_ok=False):
             # Admin bypass: l'admin puo' osservare lo stato di qualunque job.
             if _admin_auth_ok(_admin_auth_from_request()):
                 return job, None, 0
-            return None, jsonify({"error": "Forbidden"}), 403
+            return None, jsonify({"error": "Forbidden", "error_code": "forbidden"}), 403
         # Il proprietario e' tornato dopo il riavvio che ha ripreso il job
         # heartbeat: da qui un heartbeat perso e' di nuovo affar suo.
         job.pop(recovery.HB_AWAIT_CLIENT, None)
@@ -3862,9 +3862,9 @@ def api_analyze():
     # solo a generate/optimize, cosi` l'utente non spreca upload + analisi per
     # poi trovarsi bloccato all'ultimo step. Guardia prima di salvare il file.
     if _suspend_new_jobs:
-        return jsonify({"error": "System under maintenance. Please try again in a few minutes."}), 503
+        return jsonify({"error": "System under maintenance. Please try again in a few minutes.", "error_code": "maintenance"}), 503
     if "epub" not in request.files:
-        return jsonify({"error": "No file uploaded"}), 400
+        return jsonify({"error": "No file uploaded", "error_code": "file_type"}), 400
     file = request.files["epub"]
     fname_lower = file.filename.lower()
     is_txt = fname_lower.endswith(".txt")
@@ -3872,9 +3872,9 @@ def api_analyze():
     is_pdf = fname_lower.endswith(".pdf")
     is_abm = fname_lower.endswith(".abm")
     if not is_epub and not is_txt and not is_pdf and not is_abm:
-        return jsonify({"error": "File must be .epub, .pdf, .txt or .abm"}), 400
+        return jsonify({"error": "File must be .epub, .pdf, .txt or .abm", "error_code": "file_type"}), 400
     if is_pdf and parse_pdf is None:
-        return jsonify({"error": "PDF support not available. Install pymupdf: pip install pymupdf"}), 400
+        return jsonify({"error": "PDF support not available. Install pymupdf: pip install pymupdf", "error_code": "invalid_file"}), 400
 
     # Sanitize filename for disk storage (Security: prevent Path Traversal)
     ext = fname_lower.rsplit(".", 1)[-1]
@@ -3898,13 +3898,13 @@ def api_analyze():
         except Exception: pass
         try: work_dir.rmdir()
         except Exception: pass
-        return jsonify({"error": "Invalid file: not a valid ZIP-based archive"}), 400
+        return jsonify({"error": "Invalid file: not a valid ZIP-based archive", "error_code": "invalid_file"}), 400
     if is_pdf and not _head.startswith(b"%PDF-"):
         try: file_path.unlink()
         except Exception: pass
         try: work_dir.rmdir()
         except Exception: pass
-        return jsonify({"error": "Invalid file: not a valid PDF"}), 400
+        return jsonify({"error": "Invalid file: not a valid PDF", "error_code": "invalid_file"}), 400
     if is_txt:
         # TXT non ha magic; rifiuta solo se contiene byte chiaramente binari nel head
         # (NUL byte). Accetta UTF-8 BOM (\xef\xbb\xbf), UTF-16 BOM, ecc.
@@ -3913,7 +3913,7 @@ def api_analyze():
             except Exception: pass
             try: work_dir.rmdir()
             except Exception: pass
-            return jsonify({"error": "Invalid file: not a valid text file"}), 400
+            return jsonify({"error": "Invalid file: not a valid text file", "error_code": "invalid_file"}), 400
 
     client_id = _get_client_id()
     file_hash = _file_hash(str(file_path))
@@ -4023,7 +4023,7 @@ def api_analyze():
 
     if not info.chapters:
         shutil.rmtree(work_dir, ignore_errors=True)
-        return jsonify({"error": "No content found."}), 400
+        return jsonify({"error": "No content found.", "error_code": "no_content"}), 400
 
     # Lingua assente nei metadati (txt sempre; pdf/epub/abm a volte):
     # rilevamento via LLM (stesso client dell'ottimizzazione AI) su 3
@@ -4171,7 +4171,7 @@ def api_preview_audio(job_id):
     Il timeout è gestito da retry_util.run_with_timeout (funziona sempre, a differenza di asyncio.wait_for).
     """
     if not job_id:
-        return jsonify({"error": "Job non trovato"}), 404
+        return jsonify({"error": "Job non trovato", "error_code": "job_not_found"}), 404
     voice = request.args.get("voice", "it-IT-IsabellaNeural")
     _clone = (request.args.get("clone") or "").strip()
     if _clone:
@@ -4277,7 +4277,7 @@ def api_preview_audio(job_id):
     if not preview_text:
         preview_text = jobs[job_id].get("preview_text", "")
     if not preview_text:
-        return jsonify({"error": "Nessun testo di anteprima disponibile"}), 400
+        return jsonify({"error": "Nessun testo di anteprima disponibile", "error_code": "no_content"}), 400
 
     # Applica la stessa preparazione testo della generazione finale (stesso
     # ordine di `_plan_chunks`): stripping parentesi secondo i flag scelti
@@ -4555,7 +4555,7 @@ def api_preview_audio(job_id):
         if use_fish_preview:
             _body, _status = fish_emergency.preview_failure(voice, e)
             return jsonify(_body), _status
-        return jsonify({"error": f"Timeout: il servizio TTS non ha risposto in {_wrapper_timeout} secondi."}), 504
+        return jsonify({"error": f"Timeout: il servizio TTS non ha risposto in {_wrapper_timeout} secondi.", "error_code": "http_timeout"}), 504
     except edge_engine.EdgePreviewFailed:
         return jsonify({
             "error": ("Il servizio voci non ha prodotto audio. Riprova tra "
@@ -4619,10 +4619,10 @@ def api_preview_audio(job_id):
                           "differente."),
                 "code": "http_timeout",
             }), 504
-        return jsonify({"error": f"Errore generazione anteprima: {e}"}), 500
+        return jsonify({"error": f"Errore generazione anteprima: {e}", "error_code": "preview_failed"}), 500
 
     if not preview_path.exists():
-        return jsonify({"error": "File MP3 non generato."}), 500
+        return jsonify({"error": "File MP3 non generato.", "error_code": "tts_failed"}), 500
 
     return send_file(str(preview_path), mimetype="audio/mpeg",
                      as_attachment=False, download_name="preview.mp3",
@@ -4649,11 +4649,11 @@ def api_export_abm(job_id):
         return _err, _sc
     with _jobs_lock:
         if job_id not in jobs:
-            return jsonify({"error": "Job not found"}), 404
+            return jsonify({"error": "Job not found", "error_code": "job_not_found"}), 404
         job = jobs[job_id]
         info = job.get("info")
         if not info or not info.chapters:
-            return jsonify({"error": "No book data available"}), 400
+            return jsonify({"error": "No book data available", "error_code": "job_not_found"}), 400
         # Snapshot data needed outside lock
         _job_data = {
             "optimized_chapters": job.get("optimized_chapters"),
@@ -4671,7 +4671,7 @@ def api_export_abm(job_id):
     # terminale (contenimento RAM). Mapping temporaneo, non reidrata il job.
     _texts = generation_engine.chapter_texts(job_id, job) if _spilled else None
     if _spilled and not any((t or "").strip() for t in _texts.values()):
-        return jsonify({"error": "Book text is no longer available"}), 410
+        return jsonify({"error": "Book text is no longer available", "error_code": "job_not_found"}), 410
 
     import zipfile
     import io
@@ -4918,7 +4918,7 @@ def api_generate():
     job, err, sc = _check_job_owner(job_id)
     if err is not None:
         if sc == 404:
-            return jsonify({"error": "Session expired. Re-upload file."}), 400
+            return jsonify({"error": "Session expired. Re-upload file.", "error_code": "job_not_found"}), 400
         return err, sc
 
     # Rifiuto anticipato, sotto lock, PRIMA di scrivere qualunque parametro
@@ -4928,7 +4928,7 @@ def api_generate():
     # rimborso e rilascio prenotazione (M7, 2026-10-13).
     with _jobs_lock:
         if job["status"] not in ("analyzed", "optimized"):
-            return jsonify({"error": "Generation already running or completed."}), 400
+            return jsonify({"error": "Generation already running or completed.", "error_code": "already_running"}), 400
 
     # Store format and podcast URL for email/download handlers
     job["output_format"] = output_format
@@ -4962,7 +4962,7 @@ def api_generate():
     # Maintenance suspend check BEFORE payment preflight so we never consume
     # a payment token when the system can't accept the job anyway.
     if _suspend_new_jobs:
-        return jsonify({"error": "System under maintenance. Please try again in a few minutes."}), 503
+        return jsonify({"error": "System under maintenance. Please try again in a few minutes.", "error_code": "maintenance"}), 503
 
     # Tetto globale d'istanza valutato PRIMA del preflight di pagamento: se il
     # server e' saturo l'utente gratuito viene avvisato subito ("server
@@ -5063,7 +5063,7 @@ def api_generate():
             # google_cost_eur_est) altrimenti sempre 0 nel JSONL.
             job["gemini_estimate"] = est_pre
         except Exception as e:
-            return jsonify({"error": f"estimate failed: {e}"}), 500
+            return jsonify({"error": f"estimate failed: {e}", "error_code": "estimate_failed"}), 500
         # Fail-closed: se i capitoli dichiarano caratteri ma la stima ne ha
         # quotati zero, il prezzo e` finto e la voce PREMIUM partirebbe gratis.
         if not _assert_priced_on_real_text(job_id, chs_pre,
@@ -5282,7 +5282,7 @@ def api_generate():
             except ValueError as _pay_err:
                 try: gemini_tts.release_reservation(job_id)
                 except Exception: pass
-                return jsonify({"error": f"payment_invalid: {_pay_err}"}), 400
+                return jsonify({"error": f"payment_invalid: {_pay_err}", "error_code": "payment_invalid"}), 400
             # Stash payment info on job for refund + audit
             # total_eur_pre e' il pagato intero (TTS + LLM): in job["payment"]
             # va la sola quota TTS, come assumono i writer di audit e i
@@ -5363,7 +5363,7 @@ def api_generate():
             # popolare i campi *_est.
             job[_direct_eng.estimate_key] = est_pre
         except Exception as e:
-            return jsonify({"error": f"estimate failed: {e}"}), 500
+            return jsonify({"error": f"estimate failed: {e}", "error_code": "estimate_failed"}), 500
         # Fail-closed: vedi nota nel ramo Gemini.
         if not _assert_priced_on_real_text(job_id, chs_pre,
                                            est_pre.get("chars_total", 0)):
@@ -5419,7 +5419,7 @@ def api_generate():
                     account_id=routes_account.current_account_id()
                 )
             except ValueError as _pay_err:
-                return jsonify({"error": f"payment_invalid: {_pay_err}"}), 400
+                return jsonify({"error": f"payment_invalid: {_pay_err}", "error_code": "payment_invalid"}), 400
             # Stash payment info on job for refund + audit. Stesso pocket
             # (job["payment"]) usato dal ramo Gemini: i path di refund
             # a valle (_refund_payment_on_orphan, _refund_gemini_payment) sono
@@ -5485,7 +5485,7 @@ def api_generate():
             _refund_payment_on_orphan(job_id, job, "status_conflict", own=_own_payment)
             try: gemini_tts.release_reservation(job_id)
             except Exception: pass
-            return jsonify({"error": "Generation already running or completed."}), 400
+            return jsonify({"error": "Generation already running or completed.", "error_code": "already_running"}), 400
         # Il tetto per-client vale solo per la corsia gratuita: chi paga (voce
         # premium o pagamento incassato) non viene ne' limitato ne' conteggiato.
         if client_id and MAX_CONCURRENT_PER_CLIENT > 0 and not _premium_req:
@@ -5558,7 +5558,7 @@ def api_generate():
         selected_set = set(selected_chapters)
         filtered = [ch for ch in info.chapters if ch.index in selected_set]
         if not filtered:
-            return jsonify({"error": "No chapters selected."}), 400
+            return jsonify({"error": "No chapters selected.", "error_code": "no_chapters"}), 400
         # Create a lightweight copy of info with filtered chapters
         info = copy(info)
         info.chapters = filtered
@@ -5852,7 +5852,7 @@ def _job_progress(job):
 def api_job_status(job_id):
     job, err, sc = _check_job_owner(job_id)
     if err is not None:
-        return ({"error": "Not found"} if sc == 404 else {"error": "Forbidden"}), sc
+        return ({"error": "Not found", "error_code": "job_not_found"} if sc == 404 else {"error": "Forbidden", "error_code": "forbidden"}), sc
 
     return _job_progress_info(job)
 
@@ -5942,7 +5942,7 @@ def _sse_stream(job_id, build, *, sleep_sec=2.0):
         deadline = time.time() + SSE_MAX_SEC
         while True:
             if job_id not in jobs:
-                yield _sse_event({"status": "error", "error": "Job not found"})
+                yield _sse_event({"status": "error", "error": "Job not found", "error_code": "job_not_found"})
                 break
             job = jobs[job_id]
             job["last_poll"] = time.time()
@@ -6256,12 +6256,12 @@ def api_reset_to_chapters(job_id):
         return _err, _sc
     with _jobs_lock:
         if job_id not in jobs:
-            return jsonify({"error": "Job not found"}), 404
+            return jsonify({"error": "Job not found", "error_code": "job_not_found"}), 404
         job = jobs[job_id]
         if job.get("status") != "done":
-            return jsonify({"error": "Job is not in completed state"}), 400
+            return jsonify({"error": "Job is not in completed state", "error_code": "already_running"}), 400
         if not job.get("info") or not job["info"].chapters:
-            return jsonify({"error": "Book data no longer available. Please re-upload the file."}), 400
+            return jsonify({"error": "Book data no longer available. Please re-upload the file.", "error_code": "job_not_found"}), 400
 
     # Per-epoch layout: /api/generate writes into work_dir/output_{epoch}/,
     # including the .abm snapshot. Reset is fully non-destructive for outputs
@@ -6342,7 +6342,7 @@ def api_register_email():
         return err, sc
 
     if not email or not _ACCT_EMAIL_RE.match(email):
-        return jsonify({"error": "Invalid email address"}), 400
+        return jsonify({"error": "Invalid email address", "error_code": "invalid_email"}), 400
 
     # Con sessione attiva la notifica e' vincolata all'email dell'account.
     try:
@@ -6355,7 +6355,7 @@ def api_register_email():
                         "email": _acct["email"]}), 409
 
     if not _smtp_available():
-        return jsonify({"error": "Email service not configured on this server"}), 503
+        return jsonify({"error": "Email service not configured on this server", "error_code": "email_unavailable"}), 503
 
     job["notify_email"] = email
     job["notify_download_type"] = download_type
@@ -6600,7 +6600,7 @@ def api_optimize_estimate(job_id):
     job, err, sc = _check_job_owner(job_id)
     if err is not None: return err, sc
     info = job.get("info")
-    if not info or not info.chapters: return jsonify({"error": "No book data"}), 400
+    if not info or not info.chapters: return jsonify({"error": "No book data", "error_code": "job_not_found"}), 400
     raw_sel = request.args.getlist("selected_chapters") + request.args.getlist("selected_chapters[]")
     selected_indices = _parse_selected_chapters(raw_sel)
     already = set(job.get("optimized_chapters", []))
@@ -6649,7 +6649,7 @@ def api_optimize_estimate(job_id):
 
 @app.route("/api/paypal_create_order", methods=["POST"])
 def api_paypal_create_order():
-    if not _paypal_available(): return jsonify({"error": "PayPal not configured"}), 503
+    if not _paypal_available(): return jsonify({"error": "PayPal not configured", "error_code": "paypal_unavailable"}), 503
     _maint = _maintenance_gate()
     if _maint is not None:
         return _maint
@@ -6660,7 +6660,7 @@ def api_paypal_create_order():
     if _err is not None:
         return _err, _sc
     info = job.get("info")
-    if not info: return jsonify({"error": "No book data"}), 400
+    if not info: return jsonify({"error": "No book data", "error_code": "job_not_found"}), 400
     selected_chapters = _parse_selected_chapters(data.get("selected_chapters"))
     # Allinea il calcolo a /api/optimize_estimate e /api/optimize: i capitoli
     # gia' ottimizzati non vengono rilavorati e non vanno addebitati, altrimenti
@@ -6674,7 +6674,7 @@ def api_paypal_create_order():
     _lp = payment.llm_price_eur(total_chars)
     cost = _lp["due_eur"]
     if not _lp["requires_payment"]:
-        return jsonify({"error": "Payment not required for this job"}), 400
+        return jsonify({"error": "Payment not required for this job", "error_code": "payment_not_required"}), 400
     # Stesso tetto di /api/optimize, ma PRIMA di incassare: controllato solo
     # la', il 429 arrivava a capture fatta e il pagamento restava orfano fino
     # al rimborso manuale (TZm1uiwl-oZFsqB6wUV0Lg, 02/12/2026).
@@ -6699,7 +6699,7 @@ def api_paypal_create_order():
             scope="opt|" + ",".join(str(ch.index) for ch in _charged))
     except Exception as e:
         print(f"[paypal] create_order failed: {e}")
-        return jsonify({"error": f"PayPal error: {e}"}), 500
+        return jsonify({"error": f"PayPal error: {e}", "error_code": "paypal_error"}), 500
 
     # Diagnostic: log links/payee info to help troubleshoot sandbox issues
     try:
@@ -6725,12 +6725,12 @@ def api_paypal_create_order():
 def api_paypal_capture_order():
     """Capture an approved PayPal order. Returns payment_token on success."""
     if not _paypal_available():
-        return jsonify({"error": "PayPal not configured"}), 503
+        return jsonify({"error": "PayPal not configured", "error_code": "paypal_unavailable"}), 503
     data = request.get_json(silent=True) or {}
     order_id = (data.get("order_id") or "").strip()
     job_id = (data.get("job_id") or "").strip()
     if not order_id:
-        return jsonify({"error": "Missing order_id"}), 400
+        return jsonify({"error": "Missing order_id", "error_code": "capture_failed"}), 400
     # Forma dei due id PRIMA di ogni uso: order_id finisce nel path della
     # chiamata PayPal firmata col token del commerciante, job_id nel log
     # delle attivita' e nelle card admin (S1/S3, 2026-10-12).
@@ -6752,7 +6752,7 @@ def api_paypal_capture_order():
         print(f"[paypal] AMOUNT MISMATCH order={order_id} job={job_id}: {e}")
         _log_activity(job_id, jobs.get(job_id, {}).get("original_filename", ""),
                       "PAYMENT_AMOUNT_MISMATCH", "", "", "", str(e))
-        return jsonify({"error": "Payment amount mismatch (refused)"}), 400
+        return jsonify({"error": "Payment amount mismatch (refused)", "error_code": "capture_failed"}), 400
     except payment.DuplicateJobCaptureError as e:
         # Il job ha gia' un capture incassato E consumato: il secondo ordine
         # (ri-click PayPal) non viene catturato -> si auto-annulla, nessun
@@ -6779,7 +6779,7 @@ def api_paypal_capture_order():
                       f"amount={e.amount_eur:.2f}")
         return jsonify({
             "error": "Payment not settled yet — please choose another payment "
-                     "method (card or PayPal balance)",
+                     "method (card or PayPal balance)", "error_code": "payment_not_settled",
             "paypal_issue": "UNFUNDED_PENDING",
             "paypal_pending_reason": e.reason,
             "retryable": True,
@@ -6798,16 +6798,16 @@ def api_paypal_capture_order():
                       f"order={order_id} issue={e.issue or '-'} "
                       f"debug_id={e.debug_id or '-'} http={e.status_code}")
         return jsonify({
-            "error": str(e),
+            "error": str(e), "error_code": "capture_failed",
             "paypal_issue": e.issue,
             "paypal_debug_id": e.debug_id,
             "retryable": e.issue in ("INSTRUMENT_DECLINED", "PAYER_ACTION_REQUIRED"),
         }), 402
     except ValueError as e:
-        return jsonify({"error": str(e)}), 400
+        return jsonify({"error": str(e), "error_code": "capture_failed"}), 400
     except Exception as e:
         print(f"[paypal] capture_order failed: {e}")
-        return jsonify({"error": f"PayPal capture error: {e}"}), 500
+        return jsonify({"error": f"PayPal capture error: {e}", "error_code": "capture_failed"}), 500
 
     amount_eur = result["amount_eur"]
     email = result["email"]
@@ -6948,10 +6948,10 @@ def api_gemini_estimate():
     if _own_err is not None and _own_sc != 404:
         return _own_err, _own_sc
     if not job or _own_err is not None:
-        return jsonify({"error": "job not found"}), 404
+        return jsonify({"error": "job not found", "error_code": "job_not_found"}), 404
     info = job.get("info")
     if info is None or not getattr(info, "chapters", None):
-        return jsonify({"error": "job has no chapters"}), 400
+        return jsonify({"error": "job has no chapters", "error_code": "job_not_found"}), 400
 
     all_chs = list(info.chapters)
     if selected:
@@ -6960,7 +6960,7 @@ def api_gemini_estimate():
     else:
         chs = all_chs
     if not chs:
-        return jsonify({"error": "no chapters selected"}), 400
+        return jsonify({"error": "no chapters selected", "error_code": "no_chapters"}), 400
     # Job gia' terminale: testi spillati su disco, `ch.text` vuoto in RAM.
     # Senza rilettura la stima vale ~0 e la voce PREMIUM risulta gratis.
     chs = _pricing_chapters(job_id, job, chs)
@@ -6973,7 +6973,7 @@ def api_gemini_estimate():
         est = tts_engines.estimate("gemini", chs, voice_id, language=lang, rate_pct=rate,
                                    **paren_strip_flags(data))
     except Exception as e:
-        return jsonify({"error": f"estimate failed: {e}"}), 500
+        return jsonify({"error": f"estimate failed: {e}", "error_code": "estimate_failed"}), 500
 
     return jsonify({
         "chars_total": est["chars_total"],
@@ -7019,7 +7019,7 @@ def api_combined_estimate():
         return jsonify({"error": "job not found", "error_code": "job_not_found"}), 404
     info = job.get("info")
     if info is None or not getattr(info, "chapters", None):
-        return jsonify({"error": "no chapters"}), 400
+        return jsonify({"error": "no chapters", "error_code": "no_chapters"}), 400
 
     all_chs = list(info.chapters)
     if selected:
@@ -7028,7 +7028,7 @@ def api_combined_estimate():
     else:
         chs = all_chs
     if not chs:
-        return jsonify({"error": "no chapters"}), 400
+        return jsonify({"error": "no chapters", "error_code": "no_chapters"}), 400
     # Job gia' terminale: testi spillati su disco, `ch.text` vuoto in RAM.
     # Senza rilettura la stima vale ~0 e la voce PREMIUM risulta gratis.
     chs = _pricing_chapters(job_id, job, chs)
@@ -7047,7 +7047,7 @@ def api_combined_estimate():
             est = tts_engines.estimate("gemini", chs, voice_id, language=lang, rate_pct=rate,
                                        **_paren)
         except Exception as e:
-            return jsonify({"error": f"estimate failed: {e}"}), 500
+            return jsonify({"error": f"estimate failed: {e}", "error_code": "estimate_failed"}), 500
         gemini_eur = round(est["user_price_eur"], 2)
         _premium_list_eur = round(est.get("list_price_eur", 0.0), 2)
         rate_step = est.get("rate_step", 0)
@@ -7068,7 +7068,7 @@ def api_combined_estimate():
         try:
             est_vox = tts_engines.estimate(_multi, chs, voice_id, language=lang, **_paren)
         except Exception as e:
-            return jsonify({"error": f"estimate failed: {e}"}), 500
+            return jsonify({"error": f"estimate failed: {e}", "error_code": "estimate_failed"}), 500
         # list_price_eur, non user_price_eur: quest'ultimo e' gia' azzerato da
         # voxcpm_tts se sotto la SUA soglia interna (stesso env var letto due
         # volte). "voxcpm_eur" qui e' il prezzo di listino esposto in stima;
@@ -7301,7 +7301,7 @@ def api_paypal_create_order_gemini():
     # sovraccarico (vedi _server_busy_response).
     info = job.get("info")
     if info is None or not getattr(info, "chapters", None):
-        return jsonify({"error": "no chapters"}), 400
+        return jsonify({"error": "no chapters", "error_code": "no_chapters"}), 400
 
     all_chs = list(info.chapters)
     if selected:
@@ -7310,7 +7310,7 @@ def api_paypal_create_order_gemini():
     else:
         chs = all_chs
     if not chs:
-        return jsonify({"error": "no chapters"}), 400
+        return jsonify({"error": "no chapters", "error_code": "no_chapters"}), 400
     # Job gia' terminale: testi spillati su disco, `ch.text` vuoto in RAM.
     # Senza rilettura la stima vale ~0 e la voce PREMIUM risulta gratis.
     chs = _pricing_chapters(job_id, job, chs)
@@ -7344,7 +7344,7 @@ def api_paypal_create_order_gemini():
             est = tts_engines.estimate("gemini", chs, voice_id, language=lang, rate_pct=rate,
                                        **_paren)
         except Exception as e:
-            return jsonify({"error": f"estimate failed: {e}"}), 500
+            return jsonify({"error": f"estimate failed: {e}", "error_code": "estimate_failed"}), 500
         gemini_eur = round(est["user_price_eur"], 2)
         _premium_list_eur = round(est.get("list_price_eur", 0.0), 2)
 
@@ -7357,7 +7357,7 @@ def api_paypal_create_order_gemini():
             # produrre un amount mismatch server-side (Fix round 1).
             est = tts_engines.estimate(_multi, chs, voice_id, language=lang, **_paren)
         except Exception as e:
-            return jsonify({"error": f"estimate failed: {e}"}), 500
+            return jsonify({"error": f"estimate failed: {e}", "error_code": "estimate_failed"}), 500
         voxcpm_eur = round(est["user_price_eur"], 2)
         _premium_list_eur = round(est.get("list_price_eur", 0.0), 2)
 
@@ -7429,7 +7429,7 @@ def api_paypal_create_order_gemini():
         )
     except Exception as e:
         print(f"[paypal] gemini create_order failed: {e}")
-        return jsonify({"error": f"paypal create failed: {e}"}), 500
+        return jsonify({"error": f"paypal create failed: {e}", "error_code": "paypal_error"}), 500
 
     # Price lock (D1): l'importo appena quotato resta il dovuto per questo
     # ordine anche se la stima empirica si muove prima della conferma. Vedi
@@ -7454,7 +7454,7 @@ def api_paypal_create_order_translate():
     /api/paypal_capture_order.
     """
     if not _paypal_available():
-        return jsonify({"error": "PayPal not configured"}), 503
+        return jsonify({"error": "PayPal not configured", "error_code": "paypal_unavailable"}), 503
     _maint = _maintenance_gate()
     if _maint is not None:
         return _maint
@@ -7467,7 +7467,7 @@ def api_paypal_create_order_translate():
         return _err, _sc
     info = job.get("info")
     if not info:
-        return jsonify({"error": "No book data"}), 400
+        return jsonify({"error": "No book data", "error_code": "job_not_found"}), 400
 
     raw_sel = [str(x) for x in (data.get("selected_chapters") or [])]
     optimize = bool(data.get("optimize"))
@@ -7475,7 +7475,7 @@ def api_paypal_create_order_translate():
     est = payment.translation_estimate_for_job(job, chars, optimize=optimize)
     amount_eur = est["due_eur"]
     if not amount_eur or amount_eur <= 0:
-        return jsonify({"error": "No payment required"}), 400
+        return jsonify({"error": "No payment required", "error_code": "payment_not_required"}), 400
 
     job["pay_receipt_kind"] = "translation_opt" if optimize else "translation"
     book_title = getattr(info, "title", "") or "Audiobook"
@@ -7484,7 +7484,7 @@ def api_paypal_create_order_translate():
         order = _paypal_create_order(amount_eur, description, custom_id=job_id)
     except Exception as e:
         print(f"[paypal] translate create_order failed: {e}")
-        return jsonify({"error": f"PayPal error: {e}"}), 500
+        return jsonify({"error": f"PayPal error: {e}", "error_code": "paypal_error"}), 500
 
     return jsonify({
         "order_id": order.get("id"),
@@ -7495,7 +7495,7 @@ def api_paypal_create_order_translate():
 
 @app.route("/api/optimize", methods=["POST"])
 def api_optimize():
-    if not _llm_available(): return jsonify({"error": "LLM optimization not available"}), 503
+    if not _llm_available(): return jsonify({"error": "LLM optimization not available", "error_code": "optimization_unavailable"}), 503
     data = request.get_json(silent=True) or {}; job_id = data.get("job_id"); batch = data.get("batch", False); auto_generate = data.get("auto_generate", False); email = (data.get("email") or "").strip().lower()
     lang = data.get("lang")
     _voice_in = data.get("voice") or ""
@@ -7525,13 +7525,13 @@ def api_optimize():
     job, err, sc = _check_job_owner(job_id)
     if err is not None:
         if sc == 404:
-            return jsonify({"error": "Session expired"}), 400
+            return jsonify({"error": "Session expired", "error_code": "job_not_found"}), 400
         return err, sc
     info = job.get("info")
 
     # Check sospensione nuovi processi (admin toggle)
     if _suspend_new_jobs:
-        return jsonify({"error": "System under maintenance. Please try again in a few minutes."}), 503
+        return jsonify({"error": "System under maintenance. Please try again in a few minutes.", "error_code": "maintenance"}), 503
 
     # Lingua TTS selezionata in UI: e' la fonte autoritativa per scegliere
     # il prompt LLM (prompt_tts_<lang>.md), perche' l'ottimizzazione deve
@@ -7544,7 +7544,7 @@ def api_optimize():
     # Atomic concurrency check + status claim for optimization
     with _jobs_lock:
         if job["status"] not in ("analyzed",):
-            return jsonify({"error": "Optimization already running or completed."}), 400
+            return jsonify({"error": "Optimization already running or completed.", "error_code": "already_running"}), 400
         if client_id and MAX_CONCURRENT_LLM_PER_CLIENT > 0:
             if _active_optimizing_for_client_unlocked(client_id) >= MAX_CONCURRENT_LLM_PER_CLIENT:
                 return jsonify({
@@ -7659,12 +7659,12 @@ def api_optimize():
             with _jobs_lock:
                 if job.get("status") == "optimizing":
                     job["status"] = "analyzed"
-            return jsonify({"error": "Valid email required for batch mode"}), 400
+            return jsonify({"error": "Valid email required for batch mode", "error_code": "invalid_email"}), 400
         if not _smtp_available():
             with _jobs_lock:
                 if job.get("status") == "optimizing":
                     job["status"] = "analyzed"
-            return jsonify({"error": "Email service not configured on this server"}), 503
+            return jsonify({"error": "Email service not configured on this server", "error_code": "email_unavailable"}), 503
 
     estimated_cost = _estimate_llm_cost_eur(total_chars)
     # Flusso combinato (auto_generate + voce Gemini): il payment_token
@@ -8250,7 +8250,7 @@ def api_translate_estimate(job_id):
         return err, sc
     info = job.get("info")
     if not info or not info.chapters:
-        return jsonify({"error": "No book data"}), 400
+        return jsonify({"error": "No book data", "error_code": "job_not_found"}), 400
     raw_sel = request.args.getlist("selected_chapters") \
         + request.args.getlist("selected_chapters[]")
     optimize = (request.args.get("optimize") or "").strip() in ("1", "true")
@@ -8314,10 +8314,10 @@ def api_translate():
         return err, sc
     info = job.get("info")
     if not info or not info.chapters:
-        return jsonify({"error": "No book data"}), 400
+        return jsonify({"error": "No book data", "error_code": "job_not_found"}), 400
 
     if not translation_core.is_available():
-        return jsonify({"error": "Translation not configured on this server"}), 503
+        return jsonify({"error": "Translation not configured on this server", "error_code": "translation_unavailable"}), 503
     # Prima del preflight di pagamento: in manutenzione il token non si consuma.
     _maint = _maintenance_gate()
     if _maint is not None:
@@ -8327,7 +8327,7 @@ def api_translate():
     target = (data.get("target_lang") or "").strip().lower().split("-")[0]
     if not re.fullmatch(r"[a-z]{2,3}", source or "") \
             or not re.fullmatch(r"[a-z]{2,3}", target or ""):
-        return jsonify({"error": "Invalid language code"}), 400
+        return jsonify({"error": "Invalid language code", "error_code": "bad_target_lang"}), 400
     if source == target:
         return jsonify({"error": "Source and target language are the same",
                         "error_code": "same_lang"}), 400
@@ -8351,7 +8351,7 @@ def api_translate():
     chars, selected = _translate_selected_chars(
         job, [str(x) for x in raw_sel])
     if chars <= 0:
-        return jsonify({"error": "No chapters selected"}), 400
+        return jsonify({"error": "No chapters selected", "error_code": "no_chapters"}), 400
 
     est = payment.translation_estimate_for_job(job, chars, optimize=optimize)
     client_id = job.get("client_id", "")
@@ -8359,7 +8359,7 @@ def api_translate():
     # Slot LLM per client (stesso slot dell'ottimizzazione) + claim atomico
     with _jobs_lock:
         if job["status"] not in ("analyzed", "translated"):
-            return jsonify({"error": "Job busy or not ready"}), 400
+            return jsonify({"error": "Job busy or not ready", "error_code": "already_running"}), 400
         if client_id and MAX_CONCURRENT_LLM_PER_CLIENT > 0:
             if _active_optimizing_for_client_unlocked(client_id) >= MAX_CONCURRENT_LLM_PER_CLIENT:
                 return jsonify({
@@ -8381,10 +8381,10 @@ def api_translate():
     if batch:
         if not email or not _ACCT_EMAIL_RE.match(email):
             _release_claim()
-            return jsonify({"error": "Valid email required for batch mode"}), 400
+            return jsonify({"error": "Valid email required for batch mode", "error_code": "invalid_email"}), 400
         if not _smtp_available():
             _release_claim()
-            return jsonify({"error": "Email service not configured"}), 503
+            return jsonify({"error": "Email service not configured", "error_code": "email_unavailable"}), 503
 
     # Pagamento (stesso flusso di /api/optimize, importo = est["due_eur"])
     if est["requires_payment"]:
@@ -8422,7 +8422,7 @@ def api_translate():
                         service="translate", account_id=routes_account.current_account_id())
                 except ValueError as _ve:
                     _release_claim()
-                    return jsonify({"error": f"Voucher not spendable: {_ve}"}), 402
+                    return jsonify({"error": f"Voucher not spendable: {_ve}", "error_code": "payment_invalid"}), 402
                 job["payment_token"] = payment_token
                 job["payment_type"] = "voucher"
                 job["payment_email"] = v.get("email", "")
@@ -8529,7 +8529,6 @@ def api_translate_progress(job_id):
             "tr_total_chars": job.get("tr_total_chars", 0),
             "tr_elapsed_seconds": job.get("tr_elapsed_seconds", 0),
             "translated_name": job.get("translated_name", ""),
-            "error": job.get("error", ""),
         }
         # Completamento ed errore (status autorevole) hanno PRECEDENZA su
         # tr_cancelled: un job arrivato a "translated"/"error" è terminato
@@ -8539,6 +8538,8 @@ def api_translate_progress(job_id):
         if status == "translated":
             return payload, True
         if status == "error":
+            # Errore generico verso il client; il dettaglio resta nei log server-side.
+            payload["error"] = "translation_failed"
             return payload, True
         if job.get("tr_cancelled"):
             payload["status"] = "cancelled"
@@ -8601,7 +8602,7 @@ def api_translate_adopt(job_id):
     if err is not None:
         return err, sc
     if job.get("status") != "translated" or not job.get("translated_chapters"):
-        return jsonify({"error": "No completed translation to adopt"}), 400
+        return jsonify({"error": "No completed translation to adopt", "error_code": "job_not_found"}), 400
     info = job.get("info")
     new_chapters = []
     for i, ch in enumerate(job["translated_chapters"], 1):

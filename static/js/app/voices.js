@@ -115,19 +115,7 @@ function _applyPremiumAvailability(){
 // DOM API (no innerHTML) cosi` non collide con altri modali e si autodistrugge
 // alla chiusura. Stesso wrapper .modal-overlay/.modal usato altrove per CSS.
 function _showPremiumMaintenanceModal(){
-  const msgKey='premium_maintenance_msg';
-  const titleKey='premium_maintenance_title';
-  const fallbackMsg='The [PREMIUM Voices] feature is under maintenance and will be re-enabled in the next few hours.';
-  const fallbackTitle='Feature under maintenance';
-  let msg=fallbackMsg, ttl=fallbackTitle;
-  try{
-    const m=(typeof t==='function')?t(msgKey):msgKey;
-    if(m&&m!==msgKey)msg=m;
-    const tt=(typeof t==='function')?t(titleKey):titleKey;
-    if(tt&&tt!==titleKey)ttl=tt;
-  }catch(_e){}
-  let okLabel='OK';
-  try{const ok=(typeof t==='function')?t('sel_too_large_ok'):null;if(ok&&ok!=='sel_too_large_ok')okLabel=ok;}catch(_e){}
+  const msg=t('premium_maintenance_msg'), ttl=t('premium_maintenance_title'), okLabel=t('sel_too_large_ok');
   const prev=document.getElementById('premiumMaintModal');
   if(prev&&prev.parentNode)prev.parentNode.removeChild(prev);
   const overlay=document.createElement('div');
@@ -265,7 +253,7 @@ function applyBookLanguage(){
   if(nm)nm.textContent=_langLabel(bookLangState.code);
   const sr=document.getElementById('bookLangSrc');
   if(sr){
-    sr.textContent=t('lang_src_'+bookLangState.source)||'';
+    sr.textContent=t('lang_src_'+bookLangState.source);
     sr.classList.toggle('is-warn',bookLangState.source==='assumed');
   }
   /* Il ritorno alla lingua del libro esiste solo se il libro una lingua
@@ -277,7 +265,7 @@ function applyBookLanguage(){
     rb.hidden=!daRipristinare;
     const et=document.getElementById('restoreLangLabel');
     if(daRipristinare&&et){
-      et.textContent=(t('restore_lang_btn')||'')
+      et.textContent=t('restore_lang_btn')
         .replace('{lang}',_langLabel(_langDalLibro.code));
     }
   }
@@ -301,7 +289,7 @@ function applyBookLanguage(){
   const offMsg=document.getElementById('premiumOffMsg');
   if(offRow)offRow.hidden=esito.premiumEnabled||gestitoAltrove;
   if(offMsg&&!esito.premiumEnabled&&!gestitoAltrove){
-    offMsg.textContent=(t('premium_no_lang')||'')
+    offMsg.textContent=t('premium_no_lang')
       .replace('{lang}',_langLabel(bookLangState.code));
   }
   if(!esito.premiumEnabled&&wizardState&&wizardState.audioTab==='premium'){
@@ -376,7 +364,8 @@ function applyBookLanguage(){
 /* Ripiego RAGGIUNGIBILE per una chiave i18n. `t(k)||ripiego` non funziona:
    t() non ritorna mai un valore falsy — quando la chiave non esiste in
    nessun locale ritorna la CHIAVE, che e' vera. Il segnale e' proprio quello.
-   Stessa forma gia' usata da _showPremiumMaintenanceModal(). */
+   Serve solo per chiavi composte (persona_*, trait_*): quelle scritte per
+   esteso esistono in tutte le lingue (test_i18n_completeness). */
 function _tOr(k,ripiego){
   let v=k;
   try{v=(typeof t==='function')?t(k):k;}catch(_e){}
@@ -384,14 +373,13 @@ function _tOr(k,ripiego){
 }
 
 /* Etichette dei modelli. Nessun nome di fornitore: sono etichette di
-   prodotto, non di motore. I ripieghi sono in inglese, come ogni stringa che
-   l'i18n non copre: se scattano, scattano per tutti. */
+   prodotto, non di motore. */
 function _modelLabel(m){
-  if(m==='voxcpm')return _tOr('lbl_model_voxcpm','ABM TTS');
-  if(m==='s3pro')return _tOr('lbl_model_s3pro','ABM TTS (studio) [PREMIUM+]');
-  if(m==='flash31')return _tOr('lbl_model_flash31','Gemini 3.1 TTS');
-  if(m==='flash38')return _tOr('lbl_model_flash38','Gemini 3.8 TTS [PREMIUM+]');
-  if(m==='simba-3.5')return _tOr('lbl_model_simba','Speechify.AI Simba 3.5');
+  if(m==='voxcpm')return t('lbl_model_voxcpm');
+  if(m==='s3pro')return t('lbl_model_s3pro');
+  if(m==='flash31')return t('lbl_model_flash31');
+  if(m==='flash38')return t('lbl_model_flash38');
+  if(m==='simba-3.5')return t('lbl_model_simba');
   return m;
 }
 
@@ -464,7 +452,7 @@ function _showCascadeNote(esito,linguaCambiata){
      cascata gira anche al cambio d'accento, e li' quella frase sarebbe
      falsa. */
   if(linguaCambiata){
-    pezzi.push((t('note_lang_set')||'').replace('{lang}',_langLabel(bookLangState.code)));
+    pezzi.push(t('note_lang_set').replace('{lang}',_langLabel(bookLangState.code)));
   }
   /* Il tab e' cambiato sotto i piedi: si dice prima di parlare dei
      controlli che stanno dentro. */
@@ -481,15 +469,15 @@ function _showCascadeNote(esito,linguaCambiata){
      «modello impostato su niente» sarebbe peggio del silenzio. */
   const cModello=changes.find(c=>c.what==='model'&&c.to);
   if(cModello&&modelli.length>1){
-    pezzi.push((t('note_model_set')||'').replace('{model}',_modelLabel(cModello.to)));
+    pezzi.push(t('note_model_set').replace('{model}',_modelLabel(cModello.to)));
   }
   const cVoce=changes.find(c=>c.what==='voice'&&qui(c));
   if(cVoce){
-    pezzi.push((t('note_voice_set')||'').replace('{voice}',_nomeVoce(esito,cVoce)));
+    pezzi.push(t('note_voice_set').replace('{voice}',_nomeVoce(esito,cVoce)));
   }
   const cAccento=changes.find(c=>c.what==='accent'&&qui(c));
   if(cAccento&&accenti.length>1){
-    pezzi.push((t('note_accent_set')||'')
+    pezzi.push(t('note_accent_set')
       .replace('{accent}',_voxcpmLocaleLabel(cAccento.to)));
   }
   /* Cambiamenti tutti nell'altro tab: niente da dire, e un riquadro vuoto
@@ -515,7 +503,7 @@ function openForceLangModal(){
   for(const r of righe){
     const o=document.createElement('option');
     o.value=r.code;
-    o.textContent=r.name+(r.premium?' — '+(t('force_lang_premium_yes')||''):'');
+    o.textContent=r.name+(r.premium?' — '+t('force_lang_premium_yes'):'');
     sel.appendChild(o);
   }
   sel.value=bookLangState.code;

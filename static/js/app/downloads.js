@@ -93,8 +93,8 @@ async function downloadFile(type){
 
   const btn=document.getElementById(btnId);
   const originalHtml = btn.innerHTML;
-  _setBtnLoading(btn,t('dl_preparing')||'Preparing…');
-  _showDlToast(t('dl_hint')||'The download will start shortly. Large files may take a few seconds.');
+  _setBtnLoading(btn,t('dl_preparing'));
+  _showDlToast(t('dl_hint'));
   const maxDlRetries=3;
   for(let attempt=1;attempt<=maxDlRetries;attempt++){
     try{
@@ -108,7 +108,7 @@ async function downloadFile(type){
       }
       if(r.status===404){
         if(attempt<maxDlRetries){await new Promise(ok=>setTimeout(ok,1500));continue}
-        showPErr(t('dl_expired')||'File non più disponibile. Riconverti il libro.');
+        showPErr(t('dl_expired'));
         _clearBtnLoading(btn,originalHtml);
         return;
       }
@@ -121,13 +121,12 @@ async function downloadFile(type){
         return;
       }
       if(r.status===410){
-        showPErr(t('dl_deleted')||'File removed after too many downloads. Please reconvert the book.');
+        showPErr(t('dl_deleted'));
         _clearBtnLoading(btn,originalHtml);
         return;
       }
       if(!r.ok){
-        const txt=await r.text();
-        showPErr(txt||'Download failed');
+        console.warn('[abm] download',r.status);showPErr(t('err_generic'));
         _clearBtnLoading(btn,originalHtml);
         return;
       }
@@ -138,7 +137,7 @@ async function downloadFile(type){
       // seconda estensione (es. "X.mp3.m4b") al filename già corretto.
       const fallbackKind=(r.headers.get('X-Fallback')||'').toLowerCase();
       const effectiveType=fallbackKind || type;
-      const dlLabel=t('dl_downloading')||'Downloading…';
+      const dlLabel=t('dl_downloading');
       const blob=await _streamToBlob(r,(rx,total)=>{
         if(total>0){
           const pct=Math.min(100,Math.floor(rx*100/total));
@@ -177,7 +176,7 @@ async function downloadFile(type){
       return;
     }catch(e){
       if(attempt<maxDlRetries){await new Promise(ok=>setTimeout(ok,1500));continue}
-      showPErr('Download error: '+e.message);
+      showPErr(netErr(e));
       _clearBtnLoading(btn,originalHtml);
     }
   }
@@ -189,8 +188,8 @@ async function downloadPodcast(){
   if(!baseUrl)return;
   const btn=document.getElementById('btnP');
   const restoreHtml='🎙️ <span data-t="btn_dl_podcast">'+t('btn_dl_podcast')+'</span>';
-  _setBtnLoading(btn,t('dl_preparing')||'Preparing…');
-  _showDlToast(t('dl_hint')||'The download will start shortly. Large files may take a few seconds.');
+  _setBtnLoading(btn,t('dl_preparing'));
+  _showDlToast(t('dl_hint'));
   try{
     navigator.sendBeacon('/api/heartbeat/'+jobId);
     const pUrl='/api/download_podcast/'+jobId+'?base_url='+encodeURIComponent(baseUrl);
@@ -209,18 +208,17 @@ async function downloadPodcast(){
       return;
     }
     if(r.status===410){
-      showPErr(t('dl_deleted')||'File removed after too many downloads. Please reconvert the book.');
+      showPErr(t('dl_deleted'));
       _clearBtnLoading(btn,restoreHtml);
       return;
     }
     if(!r.ok){
-      const txt=await r.text();
-      showPErr(txt||'Download failed');
+      console.warn('[abm] download',r.status);showPErr(t('err_generic'));
       _clearBtnLoading(btn,restoreHtml);
       return;
     }
     const isLastDl=(r.headers.get('X-Download-Last')==='1');
-    const dlLabel=t('dl_downloading')||'Downloading…';
+    const dlLabel=t('dl_downloading');
     const blob=await _streamToBlob(r,(rx,total)=>{
       if(total>0){
         const pct=Math.min(100,Math.floor(rx*100/total));
@@ -240,7 +238,7 @@ async function downloadPodcast(){
     _clearBtnLoading(btn,'✅ <span data-t="btn_dl_podcast">'+t('btn_dl_podcast')+'</span>');
     if(isLastDl)showDlLastWarning();
   }catch(e){
-    showPErr('Download error: '+e.message);
+    showPErr(netErr(e));
     _clearBtnLoading(btn,restoreHtml);
   }
 }
@@ -249,18 +247,18 @@ async function downloadPodcastZip(){
   if(!jobId)return;
   const btn=document.getElementById('btnP');
   const restoreHtml='🎙️ <span data-t="btn_dl_podcast">'+t('btn_dl_podcast')+'</span>';
-  _setBtnLoading(btn,t('dl_preparing')||'Preparing…');
-  _showDlToast(t('dl_hint')||'The download will start shortly. Large files may take a few seconds.');
+  _setBtnLoading(btn,t('dl_preparing'));
+  _showDlToast(t('dl_hint'));
   try{
     navigator.sendBeacon('/api/heartbeat/'+jobId);
     const pUrl='/api/download_podcast/'+jobId+(podcastBaseUrl?'?base_url='+encodeURIComponent(podcastBaseUrl):'');
     const r=await fetch(pUrl,{redirect:'manual'});
     if(_coldRedirect(r)){_coldNavigate(pUrl);_clearBtnLoading(btn,'✅ <span data-t="btn_dl_podcast">'+t('btn_dl_podcast')+'</span>');return}
     if(r.status===429){const txt=await r.text();const m=txt.match(/Wait (\d+) seconds/);const sec=m?m[1]:'60';showPErr(t('dl_cooldown').replace('%s', sec));_clearBtnLoading(btn,restoreHtml);return}
-    if(r.status===410){showPErr(t('dl_deleted')||'File removed after too many downloads. Please reconvert the book.');_clearBtnLoading(btn,restoreHtml);return}
-    if(!r.ok){const tx=await r.text();showPErr(tx||'Download failed');_clearBtnLoading(btn,restoreHtml);return}
+    if(r.status===410){showPErr(t('dl_deleted'));_clearBtnLoading(btn,restoreHtml);return}
+    if(!r.ok){console.warn('[abm] podcast',r.status);showPErr(t('err_generic'));_clearBtnLoading(btn,restoreHtml);return}
     const isLastDl=(r.headers.get('X-Download-Last')==='1');
-    const dlLabel=t('dl_downloading')||'Downloading…';
+    const dlLabel=t('dl_downloading');
     const blob=await _streamToBlob(r,(rx,total)=>{
       if(total>0){
         const pct=Math.min(100,Math.floor(rx*100/total));
@@ -279,7 +277,7 @@ async function downloadPodcastZip(){
     _clearBtnLoading(btn,'✅ <span data-t="btn_dl_podcast">'+t('btn_dl_podcast')+'</span>');
     if(isLastDl)showDlLastWarning();
   }catch(e){
-    showPErr('Download error: '+e.message);
+    showPErr(netErr(e));
     _clearBtnLoading(btn,restoreHtml);
   }
 }

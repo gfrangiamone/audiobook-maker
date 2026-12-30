@@ -1,6 +1,6 @@
 // ═══════════════════ EXPORT ABM ═══════════════════
 function exportAbm(){
-  if(!jobId){showErr('s3err','No file analyzed yet');return}
+  if(!jobId){showErr('s3err',t('err_job_not_found'));return}
   const a=document.createElement('a');
   a.href='/api/export_abm/'+jobId;
   const suffix=optimizedChapters.length>0?'_optimized':'';
@@ -157,11 +157,11 @@ function _updateSummary(){
   const sumFormat=document.getElementById('summaryFormat');
   if(sumFormat){
     const fmtKey={m4b:'out_m4b',zip:'out_zip',zip_rss:'out_zip_rss',mp3:'out_mp3'}[outputFormat]||'out_m4b';
-    sumFormat.textContent=t(fmtKey)||outputFormat.toUpperCase();
+    sumFormat.textContent=t(fmtKey);
   }
 
   const sumAI=document.getElementById('summaryAI');
-  if(sumAI)sumAI.innerHTML=aiOptEnabled?'<span style="color:#16a34a">&#x25CF; '+((t('ai_opt_on')||'Enabled').split(',')[0])+'</span>':'<span style="color:var(--txm)">&#x25CB; '+(t('ai_opt_off')||'Disabled')+'</span>';
+  if(sumAI)sumAI.innerHTML=aiOptEnabled?'<span style="color:#16a34a">&#x25CF; '+(t('ai_opt_on').split(',')[0])+'</span>':'<span style="color:var(--txm)">&#x25CB; '+t('ai_opt_off')+'</span>';
 }
 
 // ═══════════════════ PAYMENT (LLM optimization) ═══════════════════
@@ -261,12 +261,12 @@ async function startCombinedGeneration(combinedPaymentToken){
   // Check admin suspend
   try{
     const sr=await fetch('/api/admin/suspend');
-    if(sr.ok){const sd=await sr.json();if(sd.suspended){alert('System under maintenance. Please try again in a few minutes.');return}}
+    if(sr.ok){const sd=await sr.json();if(sd.suspended){alert(t('err_maintenance'));return}}
   }catch(e){}
 
   if(!(await _validateLanguage()))return;
   // Selettore ancora sul segnaposto: il server rifiuterebbe la voce vuota.
-  if(!getCurrentVoiceId()){showS3Err(t('voice_ph')||'Select a language first');return}
+  if(!getCurrentVoiceId()){showS3Err(t('voice_ph'));return}
   // Donate modal for returning users — saltato per Voci PREMIUM: chiedere
   // una donazione subito dopo (o in luogo di) un pagamento Premium e' UX
   // contraddittoria. La generazione gratis con voci Standard mantiene il prompt.
@@ -275,7 +275,7 @@ async function startCombinedGeneration(combinedPaymentToken){
 
   // Collect selected chapters
   let selectedChapters=_getSelectedChapterIndexes();
-  if(selectedChapters.length===0){showS3Err(t('sel_err_none')||'Select at least one chapter');return}
+  if(selectedChapters.length===0){showS3Err(t('sel_err_none'));return}
   document.getElementById('s3err').innerHTML='';
 
   // Generate button → loading state
@@ -297,7 +297,7 @@ async function startCombinedGeneration(combinedPaymentToken){
         selectedChapters.forEach(idx=>url.searchParams.append('selected_chapters',idx));
       }
       var est=await fetch(url.toString()).then(r=>r.json());
-      if(est.error){showS3Err(est.error);_genBtnBusy(false);return}
+      if(est.error){showS3Err(apiErr(est));_genBtnBusy(false);return}
       if(est.requires_payment&&!paymentToken){
         // Pagamento al Generate: config PayPal aggiornata, poi modal condiviso
         // Buono/PayPal (stesso strumento delle voci premium).
@@ -305,7 +305,7 @@ async function startCombinedGeneration(combinedPaymentToken){
         paymentToken=await _showPaymentModal(est.cost_eur,est.chars);
         if(!paymentToken){_genBtnBusy(false);return}
       }
-    }catch(e){showS3Err('Estimate error: '+e.message);_genBtnBusy(false);return}
+    }catch(e){showS3Err(netErr(e));_genBtnBusy(false);return}
 
     _showWizProgress();
     _setCancelButtonMode('opt');
@@ -343,8 +343,8 @@ async function startCombinedGeneration(combinedPaymentToken){
           _handlePremiumPaymentRequired(d);return;
         }
         if(d.error_code==='llm_concurrent_limit'||d.error_code==='concurrent_optimize_limit'){
-          showErr('s3err',t('llm_concurrent_limit')||d.error);
-        }else{showPErr(d.error)}
+          showErr('s3err',apiErr(d));
+        }else{showPErr(apiErr(d))}
         return;
       }
       // Da loggati /api/optimize vincola gia' la consegna all'account
@@ -364,7 +364,7 @@ async function startCombinedGeneration(combinedPaymentToken){
     }catch(e){
       console.error('[startCombinedGeneration] exception during /api/optimize', e);
       unlockUI();
-      showPErr('Error: '+e.message);
+      showPErr(netErr(e));
     }
   }else{
     // ── Direct TTS generation ──
@@ -403,11 +403,11 @@ async function startCombinedGeneration(combinedPaymentToken){
         if(gd.error_code==='free_tts_cap_reached'){_handleTtsCapReached(gd);return;}
         if(gd.error_code==='free_tts_quota_exhausted'){_handleTtsQuotaGate(gd);return;}
         if(gd.error_code==='server_busy'){
-          showErr('s3err',t('server_busy')||gd.error);
+          showErr('s3err',apiErr(gd));
           return;
         }
         if(gd.error_code==='concurrent_limit'){
-          showErr('s3err',t('concurrent_limit')||gd.error);
+          showErr('s3err',apiErr(gd));
           return;
         }
         if(gd.error_code==='free_quota_exhausted'||gd.error_code==='payment_required'){
@@ -423,7 +423,7 @@ async function startCombinedGeneration(combinedPaymentToken){
           _showGeminiOverloadModal(gd);
           return;
         }
-        showPErr(gd.error);return;
+        showPErr(apiErr(gd));return;
       }
       // Consegna gia' armata lato server (account della sessione o email
       // registrata prima): niente box manuale ne' banner ATTENZIONE.
@@ -437,7 +437,7 @@ async function startCombinedGeneration(combinedPaymentToken){
       if(typeof _acctApplyForcedEmail==='function')_acctApplyForcedEmail();
       _showTransferQr(jobId, 'transferStartImg', 'transferStartArea');
       listenProgress();
-    }catch(e){unlockUI();showPErr('Error: '+e.message)}
+    }catch(e){unlockUI();showPErr(netErr(e))}
   }
 }
 
@@ -481,7 +481,7 @@ function _showJobRunningModal(pct,forJobId){
     msgEl.innerHTML=t('job_already_running',{pct:span});
   }
   var title=document.getElementById('jobRunningTitle');
-  if(title)title.textContent=t('job_already_running_title')||title.textContent;
+  if(title)title.textContent=t('job_already_running_title');
   modal.classList.add('open');
   modal.style.display='';
   var closeBtn=document.getElementById('jobRunningClose');
@@ -514,10 +514,6 @@ function _updateJobRunningPct(pct,forJobId){
 // scelta voce e scegliere un'altra opzione (altro modello PREMIUM o voci
 // Standard). Niente redirect alla home.
 function _showGeminiOverloadModal(d){
-  // Helper: t() ritorna la chiave stessa se la traduzione manca, quindi
-  // l'idioma "t(k)||fallback" non scatta mai (la chiave e' truthy).
-  // _tf invece riconosce il caso "non tradotto" e usa il fallback.
-  function _tf(k, fallback){var v=t(k); return (v===k||!v)?fallback:v;}
   // Cleanup eventuale modal residuo
   var old=document.getElementById('geminiOverloadModal');
   if(old)old.remove();
@@ -527,11 +523,11 @@ function _showGeminiOverloadModal(d){
   var refundLine='';
   if(hasRefund){
     if(d.refund_method==='paypal'&&d.refund_voucher_code){
-      refundLine='<p style="margin:8px 0 0;color:#374151">'+esc(_tf('gemini_overload_refund_paypal','L\'importo ti e\' stato rimborsato sotto forma di voucher'))+
+      refundLine='<p style="margin:8px 0 0;color:#374151">'+esc(t('gemini_overload_refund_paypal'))+
         ' <code style="background:rgba(0,0,0,.06);color:#111;padding:2px 6px;border-radius:4px;font-weight:600">'+esc(d.refund_voucher_code)+'</code> '+
-        esc(_tf('gemini_overload_refund_email_hint','(anche via email).'))+'</p>';
+        esc(t('gemini_overload_refund_email_hint'))+'</p>';
     }else if(d.refund_method==='voucher'){
-      refundLine='<p style="margin:8px 0 0;color:#374151">'+esc(_tf('gemini_overload_refund_voucher','L\'importo e\' stato riaccreditato sul voucher che hai usato.'))+'</p>';
+      refundLine='<p style="margin:8px 0 0;color:#374151">'+esc(t('gemini_overload_refund_voucher'))+'</p>';
     }
   }
   // Retry hint (solo se >0 e sotto 24h)
@@ -540,23 +536,21 @@ function _showGeminiOverloadModal(d){
   if(rs>0&&rs<86400){
     var h=Math.ceil(rs/3600);
     retryLine='<p style="margin:8px 0 0;color:#6b7280;font-size:.92em">'+
-      esc(_tf('gemini_overload_retry_hint','Le voci PREMIUM tornano disponibili tra circa {h} h.').replace('{h}',h))+'</p>';
+      esc(t('gemini_overload_retry_hint').replace('{h}',h))+'</p>';
   }
   // Testo del popup: preventivo (no pagamento) vs post-pagamento.
   var title, body, btnLabel;
   if(hasRefund){
-    title=esc(_tf('gemini_overload_title','Voci PREMIUM temporaneamente non disponibili'));
-    body=esc(_tf('gemini_overload_body',
-      'Le voci PREMIUM non sono disponibili in questo momento. La generazione non e\' partita e hai ricevuto il rimborso integrale. Puoi proseguire scegliendo:'));
-    btnLabel=esc(_tf('gemini_overload_btn','Torna alla scelta voce'));
+    title=esc(t('gemini_overload_title'));
+    body=esc(t('gemini_overload_body'));
+    btnLabel=esc(t('gemini_overload_btn'));
   }else{
-    title=esc(_tf('gemini_overload_title_pre','Voci PREMIUM temporaneamente non disponibili'));
-    body=esc(_tf('gemini_overload_body_pre',
-      'Le voci PREMIUM hanno raggiunto il limite giornaliero di utilizzo. Per proseguire puoi scegliere:'));
-    btnLabel=esc(_tf('gemini_overload_btn_pre','Ho capito'));
+    title=esc(t('gemini_overload_title_pre'));
+    body=esc(t('gemini_overload_body_pre'));
+    btnLabel=esc(t('gemini_overload_btn_pre'));
   }
-  var optA=esc(_tf('gemini_overload_opt_a','un altro modello di voci PREMIUM'));
-  var optB=esc(_tf('gemini_overload_opt_b','le voci Standard (sempre disponibili, gratuite)'));
+  var optA=esc(t('gemini_overload_opt_a'));
+  var optB=esc(t('gemini_overload_opt_b'));
   var el=document.createElement('div');
   el.id='geminiOverloadModal';
   el.className='modal-overlay open';
@@ -610,7 +604,7 @@ function _showWizProgress(){
   const progressPct=document.getElementById('progressPct');if(progressPct)progressPct.textContent='0%';
   const progressPhase=document.getElementById('progressPhase');
   if(progressPhase){
-    const phaseLabel=(aiOptEnabled&&!_allSelectedOptimized())?(t('s4_opt_title')||'AI Optimization + Generation'):(t('s4_title')||'Generation');
+    const phaseLabel=(aiOptEnabled&&!_allSelectedOptimized())?t('s4_opt_title'):t('s4_title');
     progressPhase.textContent=phaseLabel;
   }
   const s3err=document.getElementById('s3err');if(s3err)s3err.innerHTML='';
@@ -632,13 +626,13 @@ function _listenOptProgressWiz(){
     _sseRetryReset(st);
     var d=JSON.parse(ev.data);
     if(d.status==='error'){
-      finished=true;es.close();_hideJobRunningModal(true,myJobId);_setCancelButtonMode('gen');showPErr(d.error||'Optimization error');unlockUI();return;
+      finished=true;es.close();_hideJobRunningModal(true,myJobId);_setCancelButtonMode('gen');showPErr(apiErr(d));unlockUI();return;
     }
     if(d.status==='cancelled'){
       var external=generating;   // annullato da qui: _resetAfterOptCancel() ha gia' sbloccato
       finished=true;es.close();_hideJobRunningModal(false,myJobId);_setCancelButtonMode('gen');
       unlockUI();
-      if(external)showPErr(t('opt_cancelled')||'Optimization cancelled');
+      if(external)showPErr(t('opt_cancelled'));
       return;
     }
     if(d.status==='optimized'){
@@ -647,17 +641,17 @@ function _listenOptProgressWiz(){
       _syncOptimizedChapters();
       aiOptEnabled=false;
       _updateAiOptUI();
-      _legacyTxt('pMsg',t('opt_done')||'Text optimization complete!');
+      _legacyTxt('pMsg',t('opt_done'));
       _legacyW('pBar','100%');
       _legacyTxt('pPct','100%');
       const progressFill=document.getElementById('progressFill');if(progressFill)progressFill.style.width='100%';
       const progressPct=document.getElementById('progressPct');if(progressPct)progressPct.textContent='100%';
-      const progressPhase=document.getElementById('progressPhase');if(progressPhase)progressPhase.textContent=t('opt_done')||'Optimization complete';
+      const progressPhase=document.getElementById('progressPhase');if(progressPhase)progressPhase.textContent=t('opt_done');
       // Show proceed button in cnA
       var cnA=document.getElementById('cnA');
       cnA.innerHTML='<div style="display:flex;flex-direction:column;gap:10px;align-items:center;margin-top:12px">'
-        +'<button class="btn btn-ok" id="btnProceedGen" style="width:100%;max-width:400px">🎧 '+(t('opt_proceed_gen')||'Generate audiobook')+'</button>'
-        +'<button class="btn btn-g" id="btnDownloadAbm" style="width:100%;max-width:400px">📥 '+(t('opt_download_abm')||'Download optimized project (.abm)')+'</button>'
+        +'<button class="btn btn-ok" id="btnProceedGen" style="width:100%;max-width:400px">🎧 '+t('opt_proceed_gen')+'</button>'
+        +'<button class="btn btn-g" id="btnDownloadAbm" style="width:100%;max-width:400px">📥 '+t('opt_download_abm')+'</button>'
         +'</div>';
       document.getElementById('btnProceedGen').onclick=function(){
         var bpg=document.getElementById('btnProceedGen');if(bpg.disabled)return;
@@ -670,14 +664,14 @@ function _listenOptProgressWiz(){
         .then(function(blob){var a=document.createElement('a');a.href=URL.createObjectURL(blob);
           a.download=(bookData&&bookData.title?bookData.title:'project')+'_optimized.abm';
           a.click();URL.revokeObjectURL(a.href);
-        }).catch(function(e){alert('Error: '+e.message)});
+        }).catch(function(e){alert(netErr(e))});
       };
       unlockUI();_genView(true);return;
     }
     if(d.auto_generate_started){
       finished=true;es.close();
       _setCancelButtonMode('gen');
-      const progressPhase=document.getElementById('progressPhase');if(progressPhase)progressPhase.textContent=t('s4_title')||'Generation';
+      const progressPhase=document.getElementById('progressPhase');if(progressPhase)progressPhase.textContent=t('s4_title');
       _showTransferQr(jobId, 'transferStartImg', 'transferStartArea');
       listenProgress();
       return;
@@ -706,7 +700,7 @@ function _listenOptProgressWiz(){
     _updateJobRunningPct(pct,myJobId);
 
     var pChEl=document.getElementById('pCh');
-    if(pChEl&&d.opt_current_chapter){pChEl.textContent='Cap. '+(d.opt_current_chapter_num||'?')+'/'+(d.opt_progress_total||'?')+': '+String(d.opt_current_chapter).substring(0,40);}
+    if(pChEl&&d.opt_current_chapter){pChEl.textContent=t('tr_progress_chapter',{0:d.opt_current_chapter_num||'?',1:d.opt_progress_total||'?'})+': '+String(d.opt_current_chapter).substring(0,40);}
     if(d.opt_progress_total>0){var xChEl=document.getElementById('xCh');if(xChEl){xChEl.textContent=(d.opt_current_chapter_num||0)+' / '+d.opt_progress_total;xChEl.closest('.ps').style.display=''}}
     if(d.opt_elapsed_seconds>0){var el=document.getElementById('xEl');if(el){el.textContent=fmtTime(d.opt_elapsed_seconds);el.closest('.ps').style.display=''}}
     if(workedChars>0&&d.opt_elapsed_seconds>1&&totalChars>0){
@@ -728,7 +722,7 @@ function _listenOptProgressWiz(){
       // Esauriti i tentativi: il job prosegue lato server (e con l'email
       // registrata la consegna e' garantita), ma questa pagina non ha piu' un
       // canale di avanzamento. Dirlo, invece di restare muti a 0%.
-      showPErr(t('sse_lost')||'Connection to the server was lost. Reload the page to see the progress: processing continues anyway.');
+      showPErr(t('sse_lost'));
     });
   };
   }

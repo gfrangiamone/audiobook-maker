@@ -16,10 +16,10 @@ function _showLangWarning(detail){
       const bookL=detail.book_language?(_langLabel(detail.book_language)||detail.book_language):'';
       const key=bookL?'lang_mismatch_body':'lang_mismatch_body_unknown';
       const ttl=document.getElementById('langWarnTitle');
-      if(ttl)ttl.textContent=t('lang_mismatch_title')||ttl.textContent;
+      if(ttl)ttl.textContent=t('lang_mismatch_title');
       const body=document.getElementById('langWarnBody');
       if(body){
-        const s=t(key)||'';
+        const s=t(key);
         if(s&&s!==key)body.textContent=s.replace('{voice}',voiceL).replace('{book}',bookL);
       }
     }
@@ -117,7 +117,7 @@ function openDonateFromFooter(){
 async function startGen(){
   // Direct TTS generation (called from startCombinedGeneration or from old optimize→proceed flow)
   _restoredVoice='';
-  try{const sr=await fetch('/api/admin/suspend');if(sr.ok){const sd=await sr.json();if(sd.suspended){alert('System under maintenance. Please try again in a few minutes.');return}}}catch(e){}
+  try{const sr=await fetch('/api/admin/suspend');if(sr.ok){const sd=await sr.json();if(sd.suspended){alert(t('err_maintenance'));return}}}catch(e){}
   if(!(await _validateLanguage()))return;
   let selectedChapters=_getSelectedChapterIndexes();
   if(selectedChapters.length===0){showErr('s3err',t('sel_err_none'));return}
@@ -144,7 +144,7 @@ async function startGen(){
     if(d.error){
       unlockUI();
       if(d.error_code==='selection_too_large'){
-        showErr('s3err',d.error);return;
+        showErr('s3err',apiErr(d));return;
       }
       if(d.error_code==='job_terminated'){
         showErr('s3err',_jobTerminatedMsg(d));
@@ -162,11 +162,11 @@ async function startGen(){
         return;
       }
       if(d.error_code==='server_busy'){
-        showErr('s3err',t('server_busy')||d.error);
+        showErr('s3err',apiErr(d));
         return;
       }
       if(d.error_code==='concurrent_limit'){
-        showErr('s3err',t('concurrent_limit')||d.error);
+        showErr('s3err',apiErr(d));
         return;
       }
       if(d.error_code==='gemini_overload'){
@@ -175,7 +175,7 @@ async function startGen(){
         _showGeminiOverloadModal(d);
         return;
       }
-      showPErr(d.error);return
+      showPErr(apiErr(d));return
     }
     if(d.email_registered){emailRegistered=true;_updateGenNoticeWarning();}
     if(d.auto_batch_email){
@@ -193,7 +193,7 @@ async function startGen(){
     if(typeof _acctApplyForcedEmail==='function')_acctApplyForcedEmail();
     _showTransferQr(jobId, 'transferStartImg', 'transferStartArea');
     listenProgress();
-  }catch(e){unlockUI();showPErr('Error: '+e.message)}
+  }catch(e){unlockUI();showPErr(netErr(e))}
 }
 
 function _showAutoBatchNotice(maskedEmail){
@@ -223,7 +223,7 @@ function _showAutoBatchNotice(maskedEmail){
   }
   // Utente con account: la notifica e' forzata sull'email dell'account, non
   // e' un effetto del pagamento. Wording dedicato, email in chiaro.
-  const tmpl=_acctLoggedIn()?t('acct_forced_notice'):(t('auto_batch_notify')||"Pagamento ricevuto: ti invieremo l'audiolibro via email a {email}. Puoi chiudere questa pagina.");
+  const tmpl=_acctLoggedIn()?t('acct_forced_notice'):t('auto_batch_notify');
   n.textContent=tmpl.replace('{email}',_acctLoggedIn()?_acctMe.email:maskedEmail);
   n.style.display='block';
   _lockEmailLateBoxAutoBatch(maskedEmail);
@@ -265,7 +265,7 @@ function _addAutoBatchChangeEmailLink(){
   a.style.fontSize='.9em';
   a.style.textDecoration='underline';
   a.style.cursor='pointer';
-  a.textContent=t('auto_batch_change_email')||'Ricevi il link a un altro indirizzo';
+  a.textContent=t('auto_batch_change_email');
   a.addEventListener('click',(e)=>{
     e.preventDefault();
     const input=document.getElementById('notifyEmailLate');
@@ -368,7 +368,7 @@ function _bindTransferButtonForMobile(boxId, token){
   if(span){
     var key = ios ? 'transfer_open_in_app' : 'transfer_cta_mobile';
     span.setAttribute('data-t', key);
-    try{ if(typeof t==='function') span.textContent = t(key); }catch(_e){}
+    span.textContent = t(key);
   }
 }
 
@@ -452,9 +452,7 @@ function openTransferQrModal(holderId){
   const holder=document.getElementById(holderId||'transferStartImg');
   const src=holder?holder.src:'';
   if(!src) return;
-  let ttl='Transfer to the app', hint='';
-  try{const x=(typeof t==='function')?t('transfer_title'):null;if(x&&x!=='transfer_title')ttl=x;}catch(_e){}
-  try{const x=(typeof t==='function')?t('transfer_hint'):null;if(x&&x!=='transfer_hint')hint=x;}catch(_e){}
+  const ttl=t('transfer_title'), hint=t('transfer_hint');
   const prev=document.getElementById('transferQrModal');
   if(prev&&prev.parentNode)prev.parentNode.removeChild(prev);
   const overlay=document.createElement('div');
@@ -544,12 +542,12 @@ function listenProgress(){
           // di altri job concorrenti.
           _hideJobRunningModal(false,myJobId);
           _showGeminiOverloadModal(d);
-        }else if(d.error==='Job not found'){
+        }else if(d.error_code==='job_not_found'){
           // Job sparito a stream aperto: stesso messaggio del 404.
           _stopProgressJobGone(myJobId);
         }else{
           _hideJobRunningModal(true,myJobId);
-          showPErr(d.error||'Errore');
+          showPErr(apiErr(d));
         }
         return;
       }
@@ -687,7 +685,7 @@ function listenProgress(){
         // Pannello 5 condiviso: se prima c'era una traduzione (adopt -> audio),
         // rimetti titolo e testo del flusso audio.
         const _h5=document.getElementById('panel5Heading');
-        if(_h5)_h5.textContent=t('p5_title')||'Audiobook Ready';
+        if(_h5)_h5.textContent=t('p5_title');
         _setPanel5Desc('p5_desc',{h:d.retention_hours||24});
         if(_panel5LibraryOn(d))_setPanel5Desc('p5_desc_library');
         if(btnD)btnD.style.display='none';
@@ -734,7 +732,7 @@ function listenProgress(){
           const expiryInfo=document.getElementById('expiryInfo');
           if(expiryInfo){
             const expDate=new Date(d.expires_at*1000);
-            expiryInfo.textContent=(t('expiry_info')||'File available until')+' '+expDate.toLocaleString();
+            expiryInfo.textContent=t('expiry_info')+' '+expDate.toLocaleString();
           }
         }
         document.getElementById('cnA').style.display='none';
@@ -761,7 +759,7 @@ function listenProgress(){
         if(state==='gone'){_stopProgressJobGone(myJobId);return}
         const wait=_sseRetryDelay(st,state);
         if(wait){setTimeout(connect,wait);return}
-        showPErr(t('sse_lost')||'Connection to the server was lost. Reload the page to see the progress: processing continues anyway.');
+        showPErr(t('sse_lost'));
       });
     };
   }
@@ -820,11 +818,11 @@ function _stopProgressJobGone(id,why){
   const cnA=document.getElementById('cnA');if(cnA)cnA.style.display='none';
   _hideJobRunningModal(true,id);
   if(why==='restart'||why==='restart_quota'){
-    let msg=t('gen_job_restart')||'This conversion was stopped by a server update and could not be resumed. Start it again: if you enter your email, the conversion continues even if you close the page.';
-    if(why==='restart_quota')msg+=' '+(t('gen_job_restart_quota')||'The characters of this book no longer count towards your monthly free quota.');
+    let msg=t('gen_job_restart');
+    if(why==='restart_quota')msg+=' '+t('gen_job_restart_quota');
     showPErr(msg);
     return;
   }
-  showPErr(t('gen_job_gone')||'This conversion was stopped and is no longer on the server. This happens when the page loses contact with the server for more than a minute, for example when the tab is in the background or the computer goes to sleep. Start it again and enter your email: with an email the conversion continues even if you close the page.');
+  showPErr(t('gen_job_gone'));
 }
 

@@ -761,7 +761,7 @@ async function analyzeEpub(file){
   // Sospensione admin: blocca gia` al caricamento, evitando di uploadare il file
   // (fino a 50MB) per poi essere bloccati. Il backend ricontrolla comunque
   // (guardia autoritativa in /api/analyze).
-  try{const sr=await fetch('/api/admin/suspend');if(sr.ok){const sd=await sr.json();if(sd.suspended){showErr('aerr','System under maintenance. Please try again in a few minutes.');lo.classList.remove('vis');resetUploadProgress();return}}}catch(_){}
+  try{const sr=await fetch('/api/admin/suspend');if(sr.ok){const sd=await sr.json();if(sd.suspended){showErr('aerr',t('err_maintenance'));lo.classList.remove('vis');resetUploadProgress();return}}}catch(_){}
   const fd=new FormData();fd.append('epub',file);
   try{
     let r;
@@ -774,12 +774,9 @@ async function analyzeEpub(file){
     let d;
     // Risposta non-JSON (es. pagina HTML 413/5xx di nginx o Werkzeug): messaggio
     // sensato invece di "JSON.parse: unexpected character".
-    try{d=await r.json()}catch(_){d={error:'Error: HTTP '+r.status}}
-    if(d.error==='file_too_large'){d.error=t('err_file_too_large',{size:(file.size/1048576).toFixed(1),mb:d.max_mb||window.ABM_MAX_UPLOAD_MB||50})}
-    // PDF di sole immagini: messaggio nella lingua dell'utente con la via d'uscita
-    // (OCR), non l'eccezione grezza del parser.
-    if(d.error==='pdf_no_text'){d.error=t('err_pdf_no_text')}
-    if(d.error){showErr('aerr',d.error);lo.classList.remove('vis');hideUploadProgress();return}
+    try{d=await r.json()}catch(_){d={error:'http_'+r.status}}
+    if(d.error){showErr('aerr',d.error==='file_too_large'
+      ?t('err_file_too_large',{size:(file.size/1048576).toFixed(1),mb:d.max_mb||window.ABM_MAX_UPLOAD_MB||50}):apiErr(d));lo.classList.remove('vis');hideUploadProgress();return}
     if(d.existing_job_id && d.is_running){
       // Stesso file ricaricato mentre il job gira: ci si riaggancia allo
       // stream. La reidratazione e' la stessa del ripristino dopo un refresh,
@@ -829,6 +826,6 @@ async function analyzeEpub(file){
     // Unlock panel 2 and navigate to it
     _unlockStep(2);
     goToStep(2);
-  }catch(e){showErr('aerr','Error: '+e.message);lo.classList.remove('vis');resetUploadProgress()}
+  }catch(e){showErr('aerr',netErr(e));lo.classList.remove('vis');resetUploadProgress()}
 }
 

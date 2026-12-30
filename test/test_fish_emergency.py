@@ -428,7 +428,7 @@ def test_preview_timeout_is_unavailable_and_bad_audio_is_not():
 
 def test_client_shows_the_two_messages_in_every_language():
     js = spa_js()
-    assert "data.can_generate?'preview_unavailable_can_generate':'preview_unavailable'" in js
+    assert "data.can_generate?t('preview_unavailable_can_generate'):apiErr(data," in js
     i18n_ui.valori("preview_unavailable")
     i18n_ui.valori("preview_unavailable_can_generate")
 

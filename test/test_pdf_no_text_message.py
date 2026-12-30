@@ -48,8 +48,7 @@ def test_analyze_maps_the_code(tmp_path):
 
 def test_frontend_localises_the_code():
     js = spa_js()
-    assert "d.error==='pdf_no_text'" in js
-    assert "t('err_pdf_no_text')" in js
+    assert "pdf_no_text:'err_pdf_no_text'" in js
 
 
 def test_message_present_in_every_language():

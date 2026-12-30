@@ -96,7 +96,7 @@ def test_register_email_handles_forced_conflict(fn_name):
     fn = _extract_fn(fn_name)
     assert "logged_in_email_forced" in fn
     # il conflitto non deve finire nell'alert generico
-    assert fn.index("logged_in_email_forced") < fn.index("alert(d.error)")
+    assert fn.index("logged_in_email_forced") < fn.index("alert(apiErr(d))")
 
 
 def test_auto_batch_notice_uses_account_wording_when_logged_in():

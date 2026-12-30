@@ -480,7 +480,7 @@ def api_paypal_create_order_voice_clone():
     if gate:
         return gate
     if not _paypal_available():
-        return jsonify({"error": "PayPal not configured"}), 503
+        return jsonify({"error": "PayPal not configured", "error_code": "paypal_unavailable"}), 503
     data = request.get_json(silent=True) or {}
     rec = _vc_rec_or_404(str(data.get("clone_id") or ""))
     if rec is None:
@@ -491,13 +491,13 @@ def api_paypal_create_order_voice_clone():
         return _vc_err("bad_state", "Voice already paid", 409)
     amount_eur = payment.voice_clone_price_eur()
     if amount_eur <= 0:
-        return jsonify({"error": "No payment required"}), 400
+        return jsonify({"error": "No payment required", "error_code": "payment_not_required"}), 400
     try:
         order = _paypal_create_order(amount_eur, "Voice sample - Audiobook Maker",
                                      custom_id="vc:" + rec["id"])
     except Exception as e:
         print(f"[paypal] voice clone create_order failed: {e}")
-        return jsonify({"error": f"PayPal error: {e}"}), 500
+        return jsonify({"error": f"PayPal error: {e}", "error_code": "paypal_error"}), 500
     return jsonify({"order_id": order.get("id"), "amount_eur": amount_eur,
                     "status": order.get("status")})
 

@@ -65,7 +65,7 @@ async function _doCombinedEstimate(){
       if(_d.error_code==='job_not_found'&&getEstimateCacheKey()===key){
         renderEstimate(null);
         const _det=document.getElementById('costPreviewDetail');
-        if(_det)_det.textContent=_localizeErrCode('job_not_found');
+        if(_det)_det.textContent=t('err_job_not_found');
         return;
       }
     }
@@ -105,7 +105,7 @@ function _jobTerminatedMsg(d){
     catch(_){date=day.toISOString().slice(0,10);}
     return t('job_blocked_msg',{date:date});
   }
-  return t('job_terminated_msg')||'Processing interrupted. If you think this is a mistake, please contact us.';
+  return t('job_terminated_msg');
 }
 // ---- Quota gratuita mensile PREMIUM: riga di stato (residuo + ricarica) ----
 // Il gate diceva solo "costo minimo": chi lo leggeva non sapeva ne' quanto
@@ -126,29 +126,18 @@ function _freeQuotaStatusLine(used,limit){
   const lim=Number(limit)||0;
   if(lim<=0)return '';
   const rem=Math.max(0,Math.round((lim-(Number(used)||0))*100)/100);
-  const s=(window.t&&t('free_quota_reset',{rem:rem.toFixed(2),limit:lim.toFixed(2),date:_freeQuotaResetDate()}))||'';
-  return (s&&s!=='free_quota_reset')?s:'';
+  return t('free_quota_reset',{rem:rem.toFixed(2),limit:lim.toFixed(2),date:_freeQuotaResetDate()});
 }
 // Credito gratuito PREMIUM esaurito: un testo solo per stima, popup e 402,
 // qualunque chiave l'abbia finito (cookie, account o rete). Non si dice quale:
 // la nota «accedi con il tuo account» del 28/10/2026 indicava proprio la via
 // per aggirare la rete con un account nuovo.
-function _freeQuotaExhaustedText(fallback){
-  const s=(window.t&&t('free_quota_exhausted'))||'';
-  return (s&&s!=='free_quota_exhausted')?s:fallback;
-}
+function _freeQuotaExhaustedText(){return t('free_quota_exhausted')}
 // Libro sopra il cap della gratuita' PREMIUM (free_quota._premium_free_max_chars):
 // il totale non e' il listino ma il minimo per generazione, e la quota mensile
 // puo' essere ancora capiente. Senza questa nota l'utente vede un importo fisso
 // senza causa e lo legge come un prezzo forfettario (assistenza del 21/09/2026).
-function _freeCapNote(){
-  const s=(window.t&&t('free_cap_note'))||'';
-  if(s&&s!=='free_cap_note')return s;
-  return 'This book is too long for free generation with PREMIUM voices: every '
-    +'generation has a minimum charge, whatever you select. Generate all the '
-    +'chapters you need in a single run: you pay the minimum once instead of '
-    +'once per chapter.';
-}
+function _freeCapNote(){return t('free_cap_note')}
 function renderEstimate(data){
   const valueEl=document.getElementById('costPreviewValue');
   const detailEl=document.getElementById('costPreviewDetail');
@@ -164,8 +153,7 @@ function renderEstimate(data){
       isPartial=(allCbs&&allCbs.length>0&&selCount>0&&selCount<allCbs.length);
     }catch(_){}
     const key=isPartial?'cost_estimate_label_partial':'cost_estimate_label';
-    const fallback=isPartial?'Stima costo capitoli selezionati':'Stima costo audiolibro';
-    labelEl.textContent=(window.t&&t(key))||fallback;
+    labelEl.textContent=t(key);
     labelEl.setAttribute('data-t',key);
   }
   // Invito al batch, o ritorno alla consegna immediata: in alto a destra,
@@ -188,7 +176,7 @@ function renderEstimate(data){
   // al click di "Prosegui" (vedi onGenerateClick), non qui — l'utente puo'
   // continuare ad esplorare modelli/voci senza popup intrusivi.
   if(valueEl){
-    if(data.is_free){valueEl.textContent=(window.t&&t('cost_free'))||'Gratis';}
+    if(data.is_free){valueEl.textContent=t('cost_free');}
     else{valueEl.textContent='€'+Number(data.total_eur).toFixed(2);}
   }
   if(detailEl){
@@ -198,25 +186,24 @@ function renderEstimate(data){
     const rateStep=(data.rate_step!=null)?Number(data.rate_step)
                    :(data.gemini_breakdown&&data.gemini_breakdown.rate_step!=null?Number(data.gemini_breakdown.rate_step):0);
     const SPEED_KEYS=['sp_vs','sp_s','sp_ss','sp_n','sp_sf','sp_f','sp_vf'];
-    const speedLabel=(window.t&&t(SPEED_KEYS[Math.max(0,Math.min(6,rateStep+3))]))||'normale';
-    const minsTmpl=(window.t&&t('cost_minutes_detail_speed'))||'≈ {n} min audio (velocità: {speed})';
+    const speedLabel=t(SPEED_KEYS[Math.max(0,Math.min(6,rateStep+3))]);
+    const minsTmpl=t('cost_minutes_detail_speed');
     const minsStr=(mins>0)?minsTmpl.replace('{n}',mins.toFixed(1)).replace('{speed}',speedLabel):'';
     if(data.is_free){
       const threshold=Number(data.threshold_eur||0).toFixed(2);
-      const base='≤ €'+threshold+' '+((window.t&&t('cost_under_threshold'))||'sotto soglia');
+      const base='≤ €'+threshold+' '+t('cost_under_threshold');
       detailEl.textContent=minsStr?(base+' · '+minsStr):base;
     }else{
       // La voce "Voci PREMIUM €X" è ridondante col totale in grande; mostriamo
       // solo l'addendo AI quando presente (per spiegare la differenza dal solo Premium).
       const parts=[];
-      if(data.llm_eur>0)parts.push('+ Ottimizzazione testo AI €'+Number(data.llm_eur).toFixed(2));
+      if(data.llm_eur>0)parts.push('+ '+t('pay_text_ai_optimization')+' €'+Number(data.llm_eur).toFixed(2));
       const extra=parts.join(' ');
       const segs=[];
       // Quota gratuita mensile esaurita: spiega perche' un libro breve non e'
       // gratis, che l'addebito e' una tantum e quando il credito torna.
       if(data.quota_exhausted){
-        segs.push(_freeQuotaExhaustedText(
-          'Free monthly credit for PREMIUM voices used up.'));
+        segs.push(_freeQuotaExhaustedText());
         const _fq=data.free_quota||{};
         const _st=_freeQuotaStatusLine(_fq.used_eur,_fq.limit_eur);
         if(_st)segs.push(_st);

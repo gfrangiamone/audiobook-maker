@@ -76,7 +76,7 @@ function _openPayModalCtx(ctx) {
   if (titleEl) {
     const tk = ctx.titleKey || 'pay_modal_title';
     titleEl.setAttribute('data-t', tk);
-    titleEl.textContent = (typeof t === 'function') ? t(tk) : tk;
+    titleEl.textContent = t(tk);
   }
   const noticeEl = document.getElementById('payEmailNotice');
   if (noticeEl) {
@@ -85,7 +85,7 @@ function _openPayModalCtx(ctx) {
     const loggedIn = (typeof _acctLoggedIn === 'function') && _acctLoggedIn();
     const nk = loggedIn ? 'acct_forced_notice' : (ctx.noticeKey || 'pay_email_notice');
     noticeEl.setAttribute('data-t', nk);
-    noticeEl.textContent = loggedIn ? t(nk, { email: _acctMe.email }) : ((typeof t === 'function') ? t(nk) : nk);
+    noticeEl.textContent = loggedIn ? t(nk, { email: _acctMe.email }) : t(nk);
   }
   // Totale alzato all'importo minimo fatturabile (ctx.minAdjust > 0): niente
   // dettaglio dei costi, che non tornerebbe col totale (0,11 + 0,02 contro
@@ -106,7 +106,7 @@ function _openPayModalCtx(ctx) {
     if (line) {
       if (labEl) {
         labEl.setAttribute('data-t', line.labelKey);
-        labEl.textContent = (typeof t === 'function') ? t(line.labelKey) : line.labelKey;
+        labEl.textContent = t(line.labelKey);
       }
       if (amtEl) amtEl.textContent = (line.amount > 0) ? `€${line.amount.toFixed(2)}` : '—';
       if (rowEl) rowEl.style.display = '';
@@ -210,7 +210,7 @@ function _dropVoucherIfShort() {
     return;
   }
   const errEl = document.getElementById('payVoucherError');
-  if (errEl) { errEl.style.color = ''; errEl.textContent = (typeof t === 'function' && t('pay_err_insufficient')) || 'Saldo insufficiente'; }
+  if (errEl) { errEl.style.color = ''; errEl.textContent = t('pay_err_insufficient'); }
 }
 
 // Chiamante Gemini: costruisce il contesto e apre il popup.
@@ -220,8 +220,7 @@ function _payMinNoteText(estimate, adjust){
   if (!(adjust > 0)) return '';
   const segs = [];
   if (estimate.quota_exhausted) {
-    segs.push(_freeQuotaExhaustedText(
-      "You have used up this month's free PREMIUM voice credit."));
+    segs.push(_freeQuotaExhaustedText());
     const _fq = estimate.free_quota || {};
     const _st = _freeQuotaStatusLine(
       (_fq.used_eur != null) ? _fq.used_eur : estimate.quota_used_eur,
@@ -231,9 +230,7 @@ function _payMinNoteText(estimate, adjust){
     segs.push(_freeCapNote());
   }
   const min = Number(estimate.total_eur) || 0;
-  const note = (window.t && t('pay_min_note', { min: min.toFixed(2) })) || '';
-  segs.push((note && note !== 'pay_min_note') ? note
-    : `Minimum billable amount €${min.toFixed(2)}: below it the payment fees would exceed the cost of the service.`);
+  segs.push(t('pay_min_note', { min: min.toFixed(2) }));
   return segs.join(' ');
 }
 
@@ -260,9 +257,9 @@ function _appendBoldText(el,s){
 // (voxcpm_tts.estimate_completion). '' per gli altri motori.
 function _batchDeliveryText(d){
   if(d&&typeof d.eta_s==='number'&&d.eta_s>0)
-    return (t('pocket_delivery_eta')||'').replace('{eta}',fmtDur(d.eta_s/60));
+    return t('pocket_delivery_eta').replace('{eta}',fmtDur(d.eta_s/60));
   // Senza stima: VoxCPM ha un tetto all'attesa (max_s), Pocket no.
-  return t(d&&d.batch?'voxcpm_batch_delivery_unknown':'pocket_delivery_unknown')||'';
+  return t(d&&d.batch?'voxcpm_batch_delivery_unknown':'pocket_delivery_unknown');
 }
 function _deliveryText(est){
   if(Number(est&&est.pocket_eur)>0)
@@ -270,7 +267,7 @@ function _deliveryText(est){
   const f=est&&est.voxcpm_breakdown&&est.voxcpm_breakdown.delivery;
   if(f&&f.batch)return _batchDeliveryText(f);
   if(f&&typeof f.eta_s==='number'&&f.eta_s>0)
-    return (t('voxcpm_delivery_eta')||'').replace('{eta}',fmtDur(f.eta_s/60));
+    return t('voxcpm_delivery_eta').replace('{eta}',fmtDur(f.eta_s/60));
   return '';
 }
 
@@ -283,8 +280,8 @@ function _batchSavingLink(data){
   const alt=Number(f&&f.batch_alt_eur);
   if(!f||!f.delivery||f.delivery.batch||!(alt>0)||data.is_free)return null;
   if(!(alt<Number(data.total_eur)-0.005)||!_batchVoiceForCurrent())return null;
-  return _costVariantLink(_tOr('batch_saving_link','Save with batch (€{price})'),alt,
-    _tOr('batch_saving_note','Not in a hurry? You can spend even less'),true);
+  return _costVariantLink(t('batch_saving_link'),alt,
+    t('batch_saving_note'),true);
 }
 // Il dovuto dello stesso libro senza la variante economica (fast_alt_eur, dal
 // server come batch_alt_eur); NaN se la stima non lo porta.
@@ -296,8 +293,8 @@ function _fastAltEur(data){
 // puo' chiedere (e' gia' li'). Senza stima resta il link, senza prezzo.
 function _fastReturnLink(data){
   if(!_isBatchVoiceId(getCurrentVoiceId()))return null;
-  return _costVariantLink(_tOr('batch_back_link','Back to ABM TTS (€{price})'),_fastAltEur(data),
-    _tOr('batch_back_note','Starts right away, no queue'),false);
+  return _costVariantLink(t('batch_back_link'),_fastAltEur(data),
+    t('batch_back_note'),false);
 }
 // La variante economica che non costa meno non ha senso: con pochi capitoli
 // ABM TTS puo' essere gratis e il batch no. Si torna ad ABM TTS da soli, mai a
@@ -346,12 +343,12 @@ function _bookQueueText(q){
   if(!q||q.state==='active')return '';
   if(q.state==='batch'){
     if(!(Number(q.total)>0))return '';
-    return (t('book_batch_progress')||'').replace('{done}',Number(q.done)||0)
+    return t('book_batch_progress').replace('{done}',Number(q.done)||0)
       .replace('{total}',q.total);
   }
   if(typeof q.position!=='number')return '';
-  if(!(Number(q.wait_s)>0))return t('book_queued')||'';
-  return (t('book_queue_pos')||'').replace('{pos}',q.position)
+  if(!(Number(q.wait_s)>0))return t('book_queued');
+  return t('book_queue_pos').replace('{pos}',q.position)
     .replace('{wait}',fmtDur((Number(q.wait_s)||0)/60));
 }
 
@@ -399,7 +396,7 @@ let _payConfirmed = false;
 // pagati e mai avviati perche' l'utente non si accorge del bottone.
 const PAY_AUTOCONFIRM_MS = 5000;
 let _payAutoTimer = null;
-function _payConfirmLabel(){ return (typeof t === 'function' && t('pay_confirm')) || 'Conferma'; }
+function _payConfirmLabel(){ return t('pay_confirm'); }
 function _disarmPayConfirm(){
   if (_payAutoTimer) { clearInterval(_payAutoTimer); _payAutoTimer = null; }
   const btn = document.getElementById('btnPayConfirm');
@@ -494,9 +491,9 @@ async function renderPaypalGeminiButtons(){
   // Ingressi che non passano da estimate/generate (es. voce campionata da
   // /?vc=new) arrivano qui con llmConfig ai default: caricare la config.
   if(!llmConfig.paypalAvailable||!llmConfig.paypalClientId)await _loadLlmPaymentConfig();
-  if(!llmConfig.paypalAvailable||!llmConfig.paypalClientId){_payPaypalErr((typeof t==='function'&&t('pay_paypal_unavailable'))||'PayPal non disponibile');return}
-  try{await _loadPaypalSdk(llmConfig.paypalClientId)}catch(e){_payPaypalErr((typeof t==='function'&&t('pay_paypal_load_failed'))||'Caricamento PayPal fallito');return}
-  if(typeof paypal==='undefined'||!window.paypal||!window.paypal.Buttons){_payPaypalErr((typeof t==='function'&&t('pay_paypal_unavailable'))||'PayPal non disponibile');return}
+  if(!llmConfig.paypalAvailable||!llmConfig.paypalClientId){_payPaypalErr(t('pay_paypal_unavailable'));return}
+  try{await _loadPaypalSdk(llmConfig.paypalClientId)}catch(e){_payPaypalErr(t('pay_paypal_load_failed'));return}
+  if(typeof paypal==='undefined'||!window.paypal||!window.paypal.Buttons){_payPaypalErr(t('pay_paypal_unavailable'));return}
   if(_paypalGeminiButtonsInstance){try{_paypalGeminiButtonsInstance.close()}catch(e){}_paypalGeminiButtonsInstance=null}
   _paypalGeminiButtonsInstance=window.paypal.Buttons({
     style:{layout:'vertical',color:'gold',shape:'rect',label:'pay'},
@@ -505,7 +502,7 @@ async function renderPaypalGeminiButtons(){
       // sessione, NON creare un secondo ordine. L'utente deve premere Conferma.
       if(_geminiPayCaptured){
         const _e=document.getElementById('payPaypalError');
-        if(_e){_e.style.color='#27ae60';_e.textContent=(typeof t==='function'&&t('pay_paypal_captured'))||'Pagamento completato — clicca Conferma'}
+        if(_e){_e.style.color='#27ae60';_e.textContent=t('pay_paypal_captured')}
         // onError non deve coprire l'avviso verde con un rosso "Errore PayPal".
         _payKeepNotice=true;
         _armPayConfirm();  // ri-arma il countdown: l'utente sta cercando il bottone
@@ -521,36 +518,25 @@ async function renderPaypalGeminiButtons(){
       if(d&&d.error_code==='maintenance'){
         // Servizio sospeso dall'admin: nessun ordine creato, nessun addebito.
         _payBusyNotice=true;
-        _payPaypalErr((typeof t==='function'&&t('pay_maintenance'))||d.error);
+        _payPaypalErr(t('pay_maintenance'));
         throw new Error('maintenance');
-      }
-      if(d&&d.error_code==='server_busy'){
-        // Capacita` esaurita mentre il modale era aperto: nessun ordine creato.
-        _payBusyNotice=true;
-        _payPaypalErr((typeof t==='function'&&t('server_busy'))||d.error);
-        throw new Error('server busy');
-      }
-      if(d&&d.error_code==='concurrent_optimize_limit'){
-        // Un'ottimizzazione e' gia' in corso: nessun ordine creato, nessun addebito.
-        _payBusyNotice=true;
-        _payPaypalErr((typeof t==='function'&&t('llm_concurrent_limit'))||d.error);
-        throw new Error('concurrent optimize limit');
-      }
-      if(d&&_VOICE_MODEL_ERR[d.error_code]){
-        // Modello spento o non disponibile: nessun ordine creato, nessun addebito.
-        _payBusyNotice=true;
-        _payPaypalErr(_localizeErrCode(d.error_code));
-        throw new Error(d.error_code);
       }
       if(d&&d.error_code==='price_changed'){
         // Quotazione non piu' valida: nessun ordine creato, nessun addebito.
         // Riallinea il modale e lascia decidere l'utente sul nuovo importo.
         await _refreshQuoteInPayModal(d.server_amount_eur);
         _payKeepNotice=true;
-        _payPaypalErr((typeof t==='function'&&t('pay_price_updated'))||'The price has been updated — check the total and try again.');
+        _payPaypalErr(t('pay_price_updated'));
         throw new Error('price changed');
       }
-      if(!r.ok)throw new Error(d.error||'create failed');return d.order_id;
+      if(!r.ok){
+        // Server pieno, modello spento, ottimizzazione gia' in corso, libro
+        // sparito...: nessun ordine creato, nessun addebito.
+        _payBusyNotice=true;
+        _payPaypalErr(apiErr(d,'pay_paypal_error'));
+        throw new Error((d&&d.error_code)||'create failed');
+      }
+      return d.order_id;
     },
     onApprove:async function(data,actions){
       try{
@@ -566,13 +552,13 @@ async function renderPaypalGeminiButtons(){
             // eCheck / addebito bancario: spiegazione dedicata (non e' un
             // rifiuto della banca, e' uno strumento non a compensazione
             // immediata) e riapertura del checkout quando possibile.
-            _payPaypalErr((typeof t==='function'&&t('pay_paypal_unfunded'))||'This payment method (bank debit / eCheck) is not accepted: it takes days to clear and can be reversed by the bank. Please pay by card or with your PayPal balance.');
+            _payPaypalErr(t('pay_paypal_unfunded'));
             if(d.retryable&&actions&&typeof actions.restart==='function')return actions.restart();
             return;
           }
           if(d.error_code==='maintenance'){
             // Ordine approvato ma NON catturato: PayPal lo lascia scadere.
-            _payPaypalErr((typeof t==='function'&&t('pay_maintenance'))||d.error);
+            _payPaypalErr(t('pay_maintenance'));
             return;
           }
           if(d.paypal_issue==='ALREADY_PAID'||d.error==='already_paid_for_job'){
@@ -581,31 +567,31 @@ async function renderPaypalGeminiButtons(){
             // Senza questo ramo l'utente vedeva il codice grezzo
             // "already_paid_for_job" e il bottone Conferma restava disabilitato
             // (incidente 89eGMA9eVVgUxxVOA-fpuA).
-            _payPaypalErr((typeof t==='function'&&t('pay_paypal_already_paid'))||'This audiobook has already been paid: no new charge has been made. If the previous generation was cancelled, use the refund voucher we emailed you (Voucher tab).');
+            _payPaypalErr(t('pay_paypal_already_paid'));
             return;
           }
           if(d.retryable&&d.paypal_issue==='INSTRUMENT_DECLINED'&&actions&&typeof actions.restart==='function'){
-            _payPaypalErr((typeof t==='function'&&t('pay_paypal_declined'))||'Payment declined — choose another card or payment method');
+            _payPaypalErr(t('pay_paypal_declined'));
             return actions.restart();
           }
-          _payPaypalErr(d.error||((typeof t==='function'&&t('pay_paypal_capture_failed'))||'Cattura pagamento fallita'));return}
+          _payPaypalErr(apiErr(d,'pay_paypal_capture_failed'));return}
         _geminiPayCaptured=true;  // capture ok: blocca ulteriori creazioni ordine
         _payState.token=d.payment_token;_payState.method='paypal';
         // Pagamento incassato: restare fermi sul modale non ha senso. Dove c'e'
         // ancora qualcosa da confermare il bottone si accende col countdown,
         // altrove la conferma parte da sola.
-        const errEl=document.getElementById('payPaypalError');if(errEl){errEl.style.color='#27ae60';errEl.textContent=(typeof t==='function'&&t('pay_paypal_captured'))||'Pagamento completato — clicca Conferma'}
+        const errEl=document.getElementById('payPaypalError');if(errEl){errEl.style.color='#27ae60';errEl.textContent=t('pay_paypal_captured')}
         if(!_payAfterPaid())_armPayConfirm();
-      }catch(e){_payPaypalErr(((typeof t==='function'&&t('pay_paypal_error'))||'Errore PayPal: ')+(e.message||''))}
+      }catch(e){console.warn('[abm] paypal capture',e);_payPaypalErr(t('pay_paypal_capture_failed'))}
     },
     onError:function(err){
       // Il messaggio "server sovraccarico" e` gia' a schermo: non sovrascriverlo
       // con un generico errore PayPal.
       if(_payBusyNotice||_payKeepNotice){_payBusyNotice=false;_payKeepNotice=false;return}
-      _payPaypalErr(((typeof t==='function'&&t('pay_paypal_error'))||'Errore PayPal: ')+(err&&err.message?err.message:''))},
+      console.warn('[abm] paypal',err);_payPaypalErr(t('pay_paypal_error'))},
     onCancel:function(){}
   });
-  try{_paypalGeminiButtonsInstance.render('#paypalGeminiContainer')}catch(e){_payPaypalErr(((typeof t==='function'&&t('pay_paypal_error'))||'Errore PayPal: ')+(e.message||''))}
+  try{_paypalGeminiButtonsInstance.render('#paypalGeminiContainer')}catch(e){console.warn('[abm] paypal',e);_payPaypalErr(t('pay_paypal_error'))}
 }
 
 function switchPayTab(tab) {
@@ -643,7 +629,7 @@ async function validateVoucherForPayment(opts) {
   errEl.style.color = '';
   errEl.textContent = '';
   if (!code || !email) {
-    errEl.textContent = (typeof t === 'function' && t('pay_err_empty')) || 'Inserisci codice e email';
+    errEl.textContent = t('pay_err_empty');
     return;
   }
   const check = { key };
@@ -667,21 +653,21 @@ async function validateVoucherForPayment(opts) {
       // Limite tentativi: si potra' riprovare la stessa combinazione.
       _payVoucherCheck = null;
       const s = Math.max(1, Math.ceil(Number(d.retry_after) || 60));
-      errEl.textContent = (typeof t === 'function' && t('pay_err_rate_limit', { s })) || `Troppi tentativi: riprova fra ${s} secondi`;
+      errEl.textContent = t('pay_err_rate_limit', { s });
       return;
     }
     if (!d.valid) {
       const map = {
-        not_found: (typeof t === 'function' && t('pay_err_voucher_not_found')) || 'Buono non trovato',
-        email_mismatch: (typeof t === 'function' && t('pay_err_email_mismatch')) || 'Email non corrispondente',
-        revoked: (typeof t === 'function' && t('pay_err_revoked')) || 'Buono revocato',
-        insufficient: (typeof t === 'function' && t('pay_err_insufficient')) || 'Saldo insufficiente',
-        expired: (typeof t === 'function' && t('pay_err_expired')) || 'Buono scaduto',
-        used: (typeof t === 'function' && t('pay_err_used')) || 'Buono già utilizzato',
-        not_applicable: (typeof t === 'function' && t('pay_err_not_applicable')) || 'Buono non valido per questo servizio',
-        account_only: (typeof t === 'function' && t('pay_err_account_only')) || 'This voucher belongs to another account',
+        not_found: t('pay_err_voucher_not_found'),
+        email_mismatch: t('pay_err_email_mismatch'),
+        revoked: t('pay_err_revoked'),
+        insufficient: t('pay_err_insufficient'),
+        expired: t('pay_err_expired'),
+        used: t('pay_err_used'),
+        not_applicable: t('pay_err_not_applicable'),
+        account_only: t('pay_err_account_only'),
       };
-      errEl.textContent = map[d.reason] || ((typeof t === 'function' && t('pay_err_unknown')) || 'Errore validazione');
+      errEl.textContent = map[d.reason] || t('pay_err_unknown');
       return;
     }
     _payState.token = code;
@@ -696,8 +682,8 @@ async function validateVoucherForPayment(opts) {
     // Buono proposto dall'account: il saldo lo distingue dagli altri buoni
     // dell'utente (i codici PROMO si somigliano tutti).
     errEl.textContent = (code.toUpperCase() === (_payState.suggested || '').toUpperCase())
-      ? ((typeof t === 'function' && t('pay_ok_suggested', { rem })) || `Buono del tuo account, saldo disponibile €${rem}`)
-      : ((typeof t === 'function' && t('pay_ok_remaining')) || 'Saldo disponibile') + ` €${rem}`;
+      ? t('pay_ok_suggested', { rem })
+      : t('pay_ok_remaining') + ` €${rem}`;
     if (opts && opts.noAutoConfirm) {
       const btn = document.getElementById('btnPayConfirm');
       if (btn) btn.disabled = false;
@@ -706,7 +692,7 @@ async function validateVoucherForPayment(opts) {
     }
   } catch (e) {
     if (_payVoucherCheck === check) _payVoucherCheck = null;
-    errEl.textContent = (typeof t === 'function' && t('pay_err_network')) || 'Errore di rete';
+    errEl.textContent = t('pay_err_network');
   }
 }
 

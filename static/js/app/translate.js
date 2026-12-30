@@ -8,8 +8,8 @@ function _rememberLastLang(code){
 }
 function goToTranslate(){
   if(!jobId||generating)return;
-  if(!_translateAvailable){showErr('p2info',t('tr_unavailable')||'Translation not available on this server');return}
-  if(_getSelectedChapterIndexes().length===0){showErr('p2info',t('sel_err_none')||'Select at least one chapter');return}
+  if(!_translateAvailable){showErr('p2info',t('tr_unavailable'));return}
+  if(_getSelectedChapterIndexes().length===0){showErr('p2info',t('sel_err_none'));return}
   wizMode='translate';
   trPaymentToken=null;
   _trFillLangSelects();
@@ -121,11 +121,11 @@ async function trUpdateEstimate(){
     trEstimate=est;
     const amt=document.getElementById('costAmountTr');
     const det=document.getElementById('costDetailTr');
-    if(amt)amt.textContent=est.requires_payment?('€ '+est.due_eur.toFixed(2)):(t('cost_free')||'€ 0.00');
-    if(det)det.textContent=(t('tr_cost_detail')||'{0} characters').replace('{0}',(est.chars||0).toLocaleString());
+    if(amt)amt.textContent=est.requires_payment?('€ '+est.due_eur.toFixed(2)):t('cost_free');
+    if(det)det.textContent=t('tr_cost_detail').replace('{0}',(est.chars||0).toLocaleString());
     const sb=document.getElementById('btnStartTranslate');
     if(sb)sb.disabled=(est.available===false);
-    if(est.available===false)showErr('trErr',t('tr_unavailable')||'Translation not available on this server');
+    if(est.available===false)showErr('trErr',t('tr_unavailable'));
     return est;
   }catch(e){return null}
 }
@@ -180,10 +180,10 @@ async function _submitTranslation(payToken,src,dst){
   try{
     const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const d=await r.json();
-    if(d.error){trPaymentToken=null;showErr('trErr',d.error);return}
+    if(d.error){trPaymentToken=null;showErr('trErr',apiErr(d));return}
     document.getElementById('trErr').innerHTML='';
     const _bcR=document.getElementById('btnCancelTr');
-    if(_bcR){const _spR=_bcR.querySelector('span');if(_spR)_spR.textContent=t('tr_btn_cancel')||'Cancel';_bcR.onclick=cancelTranslation;}
+    if(_bcR){const _spR=_bcR.querySelector('span');if(_spR)_spR.textContent=t('tr_btn_cancel');_bcR.onclick=cancelTranslation;}
     generating=true;
     lockUI();
     goToStep(4);
@@ -200,7 +200,7 @@ async function _submitTranslation(payToken,src,dst){
     // altrimenti il box manuale offre un indirizzo che il server rifiutera'.
     if(typeof _acctApplyForcedEmail==='function')_acctApplyForcedEmail();
     _listenTranslateProgress();
-  }catch(e){showErr('trErr','Error: '+e.message)}
+  }catch(e){showErr('trErr',netErr(e))}
 }
 
 function _trAutofillEmailLate(){
@@ -225,14 +225,14 @@ function _listenTranslateProgress(){
     const p=Math.round(done/total*100);
     if(fill)fill.style.width=p+'%';
     if(pct)pct.textContent=p+'%';
-    if(phase)phase.textContent=(t('tr_progress_chapter')||'Chapter {0} of {1}')
+    if(phase)phase.textContent=t('tr_progress_chapter')
       .replace('{0}',d.tr_current_chapter_num||0)
       .replace('{1}',d.tr_progress_total||0);
     if(d.status==='error'){
       es.close();generating=false;unlockUI();
-      showErr('trErr4',d.error||'Translation error');
+      showErr('trErr4',apiErr(d));
       const bc=document.getElementById('btnCancelTr');
-      if(bc){const sp=bc.querySelector('span');if(sp)sp.textContent=t('btn_back')||'Back';bc.onclick=()=>{goToStep(3);};}
+      if(bc){const sp=bc.querySelector('span');if(sp)sp.textContent=t('btn_back');bc.onclick=()=>{goToStep(3);};}
       return;
     }
     if(d.status==='cancelled'){
@@ -266,14 +266,14 @@ async function submitEmailLateTr(){
       try{const m=await fetch('/api/auth/me',{cache:'no-store'});if(m.ok){_acctMe=await m.json();if(typeof _acctRender==='function')_acctRender();}}catch(e){}
       const bind=await _acctBindCurrentJob('translated');
       if(bind.ok)_setEmailLateConfirm(area,t('acct_forced_notice',{email:d.email||_acctMe.email||''}));
-      else alert(bind.error||d.error);
+      else alert(bind.error||apiErr(d));
       return;
     }
-    if(d.error){alert(d.error);return}
+    if(d.error){alert(apiErr(d));return}
     trEmailRegistered=true;
     const area=document.getElementById('emailLateAreaTr');
-    _setEmailLateConfirm(area,'✅ '+(t('email_late_ok')||'Email registered!'));
-  }catch(e){alert('Error: '+e.message)}
+    _setEmailLateConfirm(area,'✅ '+t('email_late_ok'));
+  }catch(e){alert(netErr(e))}
 }
 
 // Ore di disponibilita' mostrate nel pannello 5: le manda il server a fine
@@ -313,13 +313,13 @@ function _showTranslationDone(d){
   if(btnD){
     btnD.style.display='';
     const fmt=(document.getElementById('trFormat').value||'').toUpperCase();
-    btnD.innerHTML='&#x2B07;&#xFE0F; <span>'+esc(t('tr_btn_download')||'Download translation')+' ('+esc(fmt)+')</span>';
+    btnD.innerHTML='&#x2B07;&#xFE0F; <span>'+esc(t('tr_btn_download'))+' ('+esc(fmt)+')</span>';
     btnD.onclick=()=>{window.location='/api/download_translation/'+jobId};
   }
   const btnAdopt=document.getElementById('btnTrAdopt');
   if(btnAdopt){btnAdopt.style.display='';btnAdopt.onclick=adoptTranslation;}
   const h=document.getElementById('panel5Heading');
-  if(h)h.textContent=t('tr_done')||'Translation complete!';
+  if(h)h.textContent=t('tr_done');
   _setPanel5Desc('tr_done_desc');
   goToStep(5);
 }
@@ -329,7 +329,7 @@ async function adoptTranslation(){
   try{
     const r=await fetch('/api/translate_adopt/'+jobId,{method:'POST'});
     const d=await r.json();
-    if(d.error){alert(d.error);return}
+    if(d.error){alert(apiErr(d));return}
     if(bookData){
       bookData.language=d.language;
       bookData.title=d.title||bookData.title;
@@ -369,7 +369,7 @@ async function adoptTranslation(){
     // piu' un posto dove tornare, e il bottone di ritorno mentirebbe.
     _langDalLibro=null;
     applyBookLanguage();
-  }catch(e){alert('Error: '+e.message)}
+  }catch(e){alert(netErr(e))}
 }
 
 function _renderChaptersAfterAdopt(d){

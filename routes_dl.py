@@ -171,7 +171,7 @@ def api_download_translation(job_id):
         _cold = _try_cold_serve(path, download_name=name)
         if _cold is not None:
             return _cold
-        return jsonify({"error": "File not available"}), 404
+        return jsonify({"error": "File not available", "error_code": "file_gone"}), 404
     _log_activity(job_id, job.get("original_filename", ""),
                   "DOWNLOAD_TRANSLATION", job.get("client_id", ""),
                   job.get("client_ip", ""), "", "")
@@ -759,7 +759,8 @@ def _serve_audio_download(token_info, job, job_id):
     print(f"[dl]   stored output_zip: {output_zip}")
     print(f"[dl]   stored output_file: {output_file}")
     print(f"[dl]   _upload_dir(): {_upload_dir()}")
-    return "File non più disponibili", 410
+    return _render_dl_expired_page(
+        token_info.get("lang"), retention_hours=round(_effective_retention_for_token_info(token_info) / 3600)), 410
 
 
 def _generate_podcast_index_html(podcast_dir, title, author, cover_file, rss_fname, mp3_files, language="en"):
@@ -924,7 +925,8 @@ def _serve_podcast_download(token_info, job, job_id):
                 print(f"[dl] Podcast scan fallback: found {len(mp3_files)} MP3s in {d}")
                 break
     if not mp3_files:
-        return "File non più disponibili", 410
+        return _render_dl_expired_page(
+        token_info.get("lang"), retention_hours=round(_effective_retention_for_token_info(token_info) / 3600)), 410
 
     # Create a minimal info object for RSS generation
     # Use real info object when job is in memory (has chapters for RSS titles),
@@ -969,8 +971,10 @@ def _serve_podcast_download(token_info, job, job_id):
                      download_name=f"{safe_name}_podcast.zip")
 
 
-def _render_dl_expired_page(lang="en", retention_hours=0):
-    lang = _i18n.safe_lang(lang)      # finisce in <html lang> (S4)
+def _render_dl_expired_page(lang="", retention_hours=0):
+    """Pagina «link scaduto»; senza la lingua del token vale quella del browser."""
+    lang = _i18n.safe_lang(lang or _i18n.browser_lang(     # finisce in <html lang> (S4)
+        request.headers.get("Accept-Language"), supported=_i18n.LANGS, ranked=True))
     t = _i18n.pick(_DL_PAGES_I18N.get("expired", {}), lang)
     # Se il chiamante non passa la retention reale del token (es. token gia`
     # rimosso e non recuperabile), usa il default standard come fallback.

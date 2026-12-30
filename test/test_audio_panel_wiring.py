@@ -432,7 +432,7 @@ def test_ogni_frase_della_nota_nomina_il_valore_nuovo():
                 "%s non nomina piu' il valore: %r" % (chiave, valore)
     piatto = _codice(_corpo("_showCascadeNote"))
     for chiave, segnaposto in SEGNAPOSTO_NOTE.items():
-        atteso = "t('%s')||'').replace('%s'" % (chiave, segnaposto)
+        atteso = "t('%s').replace('%s'" % (chiave, segnaposto)
         assert atteso in piatto, \
             "_showCascadeNote non sostituisce piu' %s in %s" % (segnaposto, chiave)
 
@@ -472,30 +472,10 @@ def test_la_nota_parla_del_tab_che_l_utente_guarda():
 
 # ── M2: i ripieghi delle etichette scattano davvero, e sono in inglese ──
 
-def test_i_ripieghi_delle_etichette_sono_raggiungibili():
-    """`t(k)||ripiego` e' codice morto: t() ritorna la CHIAVE quando la
-    traduzione manca, e una chiave e' una stringa vera. Se `lbl_model_flash31`
-    sparisse dall'i18n, l'utente leggerebbe `lbl_model_flash31` nel selettore
-    del modello."""
-    corpo = _corpo("_modelLabel")
-    assert "||'" not in corpo.replace(" ", ""), (
-        "_modelLabel usa ancora `t(k)||ripiego`, che non scatta mai"
-    )
-    aiuto = _corpo("_tOr")
-    assert "!==k" in aiuto.replace(" ", ""), (
-        "_tOr non riconosce il caso «t() ha restituito la chiave»: "
-        "il ripiego resta irraggiungibile"
-    )
-
-
-def test_i_ripieghi_delle_etichette_sono_gli_stessi_nomi():
-    """Il ripiego scatta solo quando la chiave i18n manca: se dicesse un
-    nome diverso da quello del selettore, l'utente vedrebbe cambiare il nome
-    del modello proprio mentre qualcosa e' gia' rotto."""
-    corpo = _corpo("_modelLabel")
-    ripieghi = re.findall(r"_tOr\('([^']*)',\s*'([^']*)'\)", corpo)
-    assert dict(ripieghi) == NOMI_MODELLI, \
-        "ripieghi di _modelLabel disallineati dai nomi mostrati: %s" % sorted(ripieghi)
+def test_ogni_modello_ha_la_sua_etichetta():
+    """I nomi vivono solo in i18n/ui: _modelLabel non ne porta una copia."""
+    usate = re.findall(r"\bt\('(lbl_model_[^']*)'\)", _corpo("_modelLabel"))
+    assert set(usate) == set(NOMI_MODELLI)
 
 
 def _con_definizioni(cond, piatto):

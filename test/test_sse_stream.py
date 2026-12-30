@@ -25,7 +25,7 @@ def test_sse_stream_heartbeat_terminal_and_missing_job(monkeypatch, sleeps):
                                  {"status": "generating", "n": 3}]
     assert sleeps == [0.25, 0.25] and app.jobs["j1"]["last_poll"] > 0
     with app.app.test_request_context("/"):
-        assert _events(app._sse_stream("manca", build)) == [{"status": "error", "error": "Job not found"}]
+        assert _events(app._sse_stream("manca", build)) == [{"status": "error", "error": "Job not found", "error_code": "job_not_found"}]
     assert app._sse_event({"a": 1}) == 'data: {"a": 1}\n\n'
 
 

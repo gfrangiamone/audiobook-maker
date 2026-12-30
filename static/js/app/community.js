@@ -131,11 +131,7 @@
   function fmtDate(ts){
     try{const d=new Date(ts*1000);return d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}catch(e){return '';}
   }
-  function tt(k,fb){
-    const lang=document.documentElement.lang||'en';
-    const dict=(typeof L!=='undefined'&&L[lang])?L[lang]:null;
-    return (dict&&dict[k])||fb||k;
-  }
+  function tt(k,fb){const v=t(k);return v===k?(fb||k):v}
   function tagLabel(tag){return tt('news_tag_'+tag,tag);}
   function uiLang(){
     // Prefer the JS-side current-language variable (cl) when available;
@@ -166,8 +162,7 @@
     btn.hidden=false;
     let showOrig=false;
     const sync=()=>{
-      const lbl=tt(showOrig?'comment_show_translation':'comment_show_original','');
-      btn.title=lbl||(showOrig?'Show translation':'Show original');
+      btn.title=t(showOrig?'comment_show_translation':'comment_show_original');
       btn.setAttribute('aria-label',btn.title);
       btn.classList.toggle('active',showOrig);
     };
@@ -229,7 +224,7 @@
     const bInfo=pickI18n(item.body||'',item.body_i18n||{},item.lang||'');
     if(titleEl) titleEl.textContent=tInfo.text;
     setBody(bodyEl,bInfo.text);
-    if(okBtn) okBtn.textContent=tt('news_modal_ok','OK');
+    if(okBtn) okBtn.textContent=t('news_modal_ok');
     overlay.hidden=false;
     document.body.style.overflow='hidden';
     function close(){
@@ -304,11 +299,7 @@
   let currentRating=0;
   let lastItems=[];
   const MY_FB_KEY='abm_my_feedbacks';
-  function tt(k,fb){
-    const lang=document.documentElement.lang||'en';
-    const dict=(typeof L!=='undefined')?L[lang]:null;
-    return (dict&&dict[k])||fb||k;
-  }
+  function tt(k,fb){const v=t(k);return v===k?(fb||k):v}
   function fmtDate(ts){try{const d=new Date(ts*1000);return d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
   function loadMyFeedbacks(){
     try{const raw=localStorage.getItem(MY_FB_KEY);if(!raw) return [];
@@ -403,8 +394,7 @@
     btn.hidden=false;
     let showOrig=false;
     const sync=()=>{
-      const lbl=tt(showOrig?'comment_show_translation':'comment_show_original','');
-      btn.title=lbl||(showOrig?'Show translation':'Show original');
+      btn.title=t(showOrig?'comment_show_translation':'comment_show_original');
       btn.setAttribute('aria-label',btn.title);
       btn.classList.toggle('active',showOrig);
     };
@@ -455,7 +445,7 @@
           <span class="fbw-comment-date">${fmtDate(it.created_at)}</span>
           ${owned?'<button type="button" class="fbw-del-btn" aria-label="">🗑</button>':''}
         </div>`;
-      div.querySelector('.fbw-comment-name').textContent=it.name||tt('fb_anonymous','Anonymous');
+      div.querySelector('.fbw-comment-name').textContent=it.name||t('fb_anonymous');
       const body=div.querySelector('.fbw-comment-body');
       body.textContent=info.text;
       attachI18nToggle(div.querySelector('.fbw-i18n-btn'),body,info);
@@ -466,22 +456,22 @@
         const replyText=it.admin_reply_text||'';
         const replyI18n=it.admin_reply_i18n||{};
         const replyLang=it.admin_reply_lang||'it';
-        const replyContent=replyI18n[C_LANG]||replyI18n['it']||replyText;
+        const replyContent=replyI18n[C_LANG]||replyI18n.en||replyText;
         replyDiv.innerHTML=`<div class="fbw-admin-reply-head"><span class="fbw-admin-badge">Admin</span><span class="fbw-comment-date">${fmtDate(it.admin_reply_at)}</span></div><p class="fbw-admin-reply-body">${escHtml(replyContent)}</p>`;
         div.appendChild(replyDiv);
       }
       const delBtn=div.querySelector('.fbw-del-btn');
       if(delBtn){
-        const lbl=tt('comment_delete','Delete your comment');
+        const lbl=t('comment_delete');
         delBtn.title=lbl;delBtn.setAttribute('aria-label',lbl);
         delBtn.addEventListener('click',async(e)=>{
           e.stopPropagation();
-          const msg=tt('comment_delete_confirm','Delete your comment? This cannot be undone.');
+          const msg=t('comment_delete_confirm');
           if(!window.confirm(msg)) return;
           delBtn.disabled=true;
           const ok=await deleteOwnFeedback(it.id);
           if(ok){loadFeedback();}
-          else{delBtn.disabled=false;showMsg(tt('comment_delete_failed','Could not delete the comment.'),'err');}
+          else{delBtn.disabled=false;showMsg(t('comment_delete_failed'),'err');}
         });
       }
       list.appendChild(div);
@@ -504,7 +494,7 @@
       avg.setAttribute('content',data.total?v.toFixed(1):'0');
     }
     if(tot){
-      tot.textContent=data.total?'· '+data.total+' '+tt('fb_total_reviews'):'';
+      tot.textContent=data.total?'· '+data.total+' '+t('fb_total_reviews'):'';
       tot.setAttribute('content',data.total?String(data.total):'0');
     }
     renderHistogram(data.histogram||[0,0,0,0,0],data.total||0);
@@ -522,7 +512,7 @@
   async function submitFeedback(ev){
     ev.preventDefault();
     if(currentRating<1){
-      showMsg(tt('fb_missing_rating'),'err');return;
+      showMsg(t('fb_missing_rating'),'err');return;
     }
     const name=(document.getElementById('fbName')||{}).value||'';
     const comment=(document.getElementById('fbComment')||{}).value||'';
@@ -532,7 +522,7 @@
     if(submitBtn){
       submitBtn.disabled=true;
       submitBtn.classList.add('btn-loading');
-      submitBtn.textContent=tt('fb_sending','Sending...');
+      submitBtn.textContent=t('fb_sending');
     }
     try{
       const r=await fetch('/api/community/feedback',{
@@ -540,31 +530,31 @@
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({rating:currentRating,name,comment,website:honeypot}),
       });
-      if(r.status===429){showMsg(tt('fb_rate_limit'),'err');return;}
+      if(r.status===429){showMsg(t('fb_rate_limit'),'err');return;}
       if(r.status===400){
         try{
           const errData=await r.json();
           if(errData && errData.error==='inappropriate_content'){
-            showMsg(tt('fb_inappropriate'),'err');return;
+            showMsg(t('fb_inappropriate'),'err');return;
           }
           if(errData && errData.error==='missing_rating'){
-            showMsg(tt('fb_missing_rating'),'err');return;
+            showMsg(t('fb_missing_rating'),'err');return;
           }
           if(errData && errData.error==='name_too_long'){
-            showMsg(tt('fb_name_too_long'),'err');return;
+            showMsg(t('fb_name_too_long'),'err');return;
           }
           if(errData && errData.error==='comment_too_long'){
-            showMsg(tt('fb_comment_too_long'),'err');return;
+            showMsg(t('fb_comment_too_long'),'err');return;
           }
         }catch(e){}
-        showMsg(tt('fb_invalid'),'err');return;
+        showMsg(t('fb_invalid'),'err');return;
       }
-      if(!r.ok){showMsg(tt('fb_invalid'),'err');return;}
+      if(!r.ok){showMsg(t('fb_invalid'),'err');return;}
       try{
         const data=await r.json();
         if(data&&data.id&&data.delete_token) rememberMyFeedback(data.id,data.delete_token);
       }catch(e){}
-      showMsg(tt('fb_thanks'),'ok');
+      showMsg(t('fb_thanks'),'ok');
       const form=document.getElementById('fbForm');
       if(form) form.reset();
       currentRating=0;
@@ -574,7 +564,7 @@
       });
       loadFeedback();
     }catch(e){
-      showMsg(tt('fb_invalid'),'err');
+      showMsg(t('fb_invalid'),'err');
     }finally{
       if(submitBtn){
         submitBtn.disabled=false;

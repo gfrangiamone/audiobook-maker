@@ -207,4 +207,4 @@ def test_paypal_create_order_gemini_not_rejected_when_server_busy(client, clean_
                     json={"job_id": "CAND", "voice_id": _GEMINI_VOICE,
                           "amount_eur": 1.0})
     assert r.status_code == 400, r.get_json()
-    assert r.get_json() == {"error": "no chapters"}
+    assert r.get_json() == {"error": "no chapters", "error_code": "no_chapters"}

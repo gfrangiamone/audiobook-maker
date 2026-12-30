@@ -39,7 +39,6 @@ def _read(rel):
 
 def test_spa_localizes_job_not_found():
     js = spa_js()
-    # createOrder passa da _VOICE_MODEL_ERR: il codice deve stare nella mappa.
-    assert "job_not_found:['err_job_not_found'" in js
+    assert "job_not_found:'err_job_not_found'" in js
     assert "_d.error_code==='job_not_found'" in js
     i18n_ui.valori("err_job_not_found")
