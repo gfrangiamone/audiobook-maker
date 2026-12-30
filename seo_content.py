@@ -173,14 +173,15 @@ def _build_seo_block(lang: str) -> tuple[str, str, str]:
 def build_seo_content_html(lang: str) -> str:
     """Blocco HTML SEO di /content/<lang>/, solo nella lingua della pagina.
 
-    Prima conteneva tutte le 7 lingue (6 nascoste, per lo switch della SPA,
-    che non lo include piu'): le 7 pagine /content/ risultavano quasi
+    Prima conteneva tutte le lingue (nascoste tranne una, per lo switch della
+    SPA, che non lo include piu'): le pagine /content/ risultavano quasi
     identiche per Google. I crawler lo vedono senza eseguire JavaScript.
     """
 
     # CSS (emesso una sola volta)
     css = """
 <style>
+:root:lang(ko){word-break:keep-all;overflow-wrap:break-word}
 #seoContent { max-width:720px; margin:2.5rem auto 1rem; padding:0 1.5rem;
   font-family:'DM Sans',system-ui,sans-serif; font-size:0.92rem; line-height:1.7; color:var(--txd,#6b6760) }
 #seoContent .seo-summary { background:var(--srf,#fff); border:1px solid var(--brd,#d5d0c8);

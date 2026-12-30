@@ -14,10 +14,17 @@
   --ok:#3a9e5c;--oks:rgba(58,158,92,.10);
   --err:#c44040;--errs:rgba(196,64,64,.08);--warn-tx:#b91c1c;
   --r:12px;--rs:8px;
+  --ff:'DM Sans','PingFang SC','Microsoft YaHei','Hiragino Sans GB','Noto Sans SC',-apple-system,sans-serif;
+  --ffh:'DM Serif Display','Noto Serif SC','STSong','SimSun',serif;
   --shadow:0 2px 12px rgba(0,0,0,.06);
   --deco-opacity:.045;
   --sel-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath fill='%239e9890' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
 }
+/* Caratteri per lingua: con quelli cinesi davanti i kanji uscirebbero in forma
+   cinese. In coreano si va a capo fra le parole, non a meta'. Le stesse righe
+   stanno in templates/pages/public_shell.html. */
+:root:lang(ja){--ff:'DM Sans','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Meiryo','Yu Gothic UI',sans-serif;--ffh:'DM Serif Display','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Meiryo','Yu Gothic UI',sans-serif}
+:root:lang(ko){--ff:'DM Sans','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;--ffh:'DM Serif Display','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;word-break:keep-all;overflow-wrap:break-word}
 /* ═══ DARK THEME ═══ */
 [data-theme="dark"]{
   --bg:#0e0e11;--srf:#18181d;--srf2:#222228;--srf3:#2c2c34;--brd:#333340;--brdh:#4a4a5a;
@@ -31,7 +38,7 @@
   --sel-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath fill='%239090a0' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
 }
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:'DM Sans','PingFang SC','Microsoft YaHei','Hiragino Sans GB','Noto Sans SC',-apple-system,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;line-height:1.6;transition:background .4s,color .3s;position:relative;overflow-x:hidden}
+body{font-family:var(--ff);background:var(--bg);color:var(--tx);min-height:100vh;line-height:1.6;transition:background .4s,color .3s;position:relative;overflow-x:hidden}
 .skip-link{position:absolute;top:-100px;left:16px;background:var(--btn-bg);color:var(--btn-tx);padding:8px 16px;border-radius:0 0 6px 6px;z-index:2000;font-weight:600;font-size:var(--fs-base);text-decoration:none;transition:top .2s}.skip-link:focus{top:0}
 
 /* ═══ BG DECORATIONS ═══ */
@@ -113,7 +120,7 @@ body{font-family:'DM Sans','PingFang SC','Microsoft YaHei','Hiragino Sans GB','N
 .modal-overlay.open{display:flex}
 .modal{background:var(--srf);border-radius:var(--r);max-width:640px;width:100%;max-height:85vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 8px 40px rgba(0,0,0,.25);border:1px solid var(--brd)}
 .modal-head{display:flex;justify-content:space-between;align-items:center;padding:20px 24px 16px;border-bottom:1px solid var(--brd)}
-.modal-head h2{font-family:'DM Serif Display','Noto Serif SC','STSong','SimSun',serif;font-size:var(--fs-3xl);font-weight:400;color:var(--tx);margin:0}
+.modal-head h2{font-family:var(--ffh);font-size:var(--fs-3xl);font-weight:400;color:var(--tx);margin:0}
 .modal-close{background:none;border:none;font-size:var(--fs-4xl);cursor:pointer;color:var(--txm);padding:0 4px;line-height:1;transition:color .2s}
 .modal-close:hover{color:var(--tx)}
 .modal-body{overflow-y:auto;padding:16px 24px 24px;font-family:inherit;font-size:var(--fs-lg);line-height:1.55;color:var(--tx)}
@@ -348,7 +355,7 @@ button.donate-btn{cursor:pointer;font-family:inherit;justify-content:center}
 /* ═══ COOKIE CONSENT BANNER (GDPR / Consent Mode v2) ═══ */
 #cookieBanner{position:fixed;left:16px;right:16px;bottom:16px;max-width:760px;margin:0 auto;background:var(--srf);border:1px solid var(--brd);border-radius:var(--r);box-shadow:0 8px 32px rgba(0,0,0,.18);padding:18px 20px;z-index:3000;display:none;font-size:var(--fs-lg);line-height:1.5}
 #cookieBanner.show{display:block}
-#cookieBanner h3{font-family:'DM Serif Display','Noto Serif SC','STSong','SimSun',serif;font-weight:400;font-size:var(--fs-2xl);margin-bottom:6px;color:var(--tx)}
+#cookieBanner h3{font-family:var(--ffh);font-weight:400;font-size:var(--fs-2xl);margin-bottom:6px;color:var(--tx)}
 #cookieBanner p{color:var(--txd);margin-bottom:12px}
 #cookieBanner p a{color:var(--ac);text-decoration:underline}
 #cookieBanner .cb-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -393,7 +400,7 @@ html{scroll-padding:76px 0 92px}
 .panel.active{display:flex;flex-direction:column;flex:1;animation:fadeIn .2s ease}
 .panel :is(h2,h3):focus{outline:none}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-.panel h2{font-family:'DM Serif Display','Noto Serif SC','STSong','SimSun',serif;font-size:var(--fs-3xl);font-weight:400;margin-bottom:4px;letter-spacing:-.01em;color:var(--tx)}
+.panel h2{font-family:var(--ffh);font-size:var(--fs-3xl);font-weight:400;margin-bottom:4px;letter-spacing:-.01em;color:var(--tx)}
 .panel>.subtitle,.panel-head-main>.subtitle{color:var(--txd);font-size:var(--fs-md);margin-bottom:28px;line-height:1.4}
 /* Intestazione di pannello a due colonne: titolo+sottotitolo a sinistra, blocco
    di contesto (la lingua del libro) in alto a destra. Il margine inferiore
@@ -414,6 +421,7 @@ html{scroll-padding:76px 0 92px}
 .book-info-bar .meta .author{color:var(--txd);font-size:var(--fs-md);margin-top:2px}
 .book-info-bar .meta .stats{color:var(--txm);font-size:var(--fs-sm);margin-top:8px;display:flex;gap:10px;flex-wrap:wrap}
 .book-info-bar .meta .stats span{background:var(--srf);padding:3px 10px;border-radius:20px;border:1px solid var(--brd)}
+.book-info-bar .meta .stats span:empty{display:none}
 
 /* ═══ CHAPTER LIST (wizard) ═══ */
 .chapter-list-wiz{max-height:320px;overflow-y:auto;border:1px solid var(--brd);border-radius:var(--rs);background:var(--srf)}
@@ -779,12 +787,12 @@ html{scroll-padding:76px 0 92px}
 .stats-modal{background:var(--srf);border:1px solid var(--brd);border-radius:var(--rs);box-shadow:0 12px 40px rgba(0,0,0,.35);max-width:460px;width:100%;max-height:90vh;overflow-y:auto;animation:smSlideUp .22s cubic-bezier(.22,1,.36,1)}
 @keyframes smSlideUp{from{transform:translateY(14px);opacity:0}to{transform:translateY(0);opacity:1}}
 .stats-modal-head{display:flex;justify-content:space-between;align-items:center;padding:18px 22px 14px;border-bottom:1px solid var(--brd)}
-.stats-modal-head h3{font-family:'DM Serif Display',serif;font-size:var(--fs-3xl);font-weight:400;margin:0}
+.stats-modal-head h3{font-family:var(--ffh);font-size:var(--fs-3xl);font-weight:400;margin:0}
 .stats-modal-close{background:none;border:none;font-size:var(--fs-4xl);cursor:pointer;color:var(--txm);padding:0 4px;line-height:1}
 .stats-modal-close:hover{color:var(--tx)}
 .stats-modal-body{padding:18px 22px 22px}
 .stats-big{text-align:center;margin:6px 0 22px}
-.stats-big-num{font-family:'DM Serif Display',serif;font-size:var(--fs-5xl);color:var(--ac);line-height:1;font-variant-numeric:tabular-nums}
+.stats-big-num{font-family:var(--ffh);font-size:var(--fs-5xl);color:var(--ac);line-height:1;font-variant-numeric:tabular-nums}
 .stats-big-label{font-size:var(--fs-md);color:var(--txd);margin-top:4px}
 .stats-section-title{font-size:var(--fs-xs);color:var(--txd);font-weight:600;margin-bottom:12px;text-transform:uppercase;letter-spacing:.05em}
 .stats-row{display:grid;grid-template-columns:62px 1fr 36px;gap:10px;align-items:center;margin-bottom:8px;font-size:var(--fs-base)}
@@ -842,7 +850,7 @@ html{scroll-padding:76px 0 92px}
 .news-modal-tag.info{background:#6b8aa8}
 .news-modal-close{background:none;border:none;font-size:var(--fs-4xl);cursor:pointer;color:var(--txm);padding:0 4px;line-height:1}
 .news-modal-close:hover{color:var(--tx)}
-.news-modal-title{font-family:'DM Serif Display',serif;font-size:var(--fs-3xl);font-weight:400;margin:0 0 12px;color:var(--tx)}
+.news-modal-title{font-family:var(--ffh);font-size:var(--fs-3xl);font-weight:400;margin:0 0 12px;color:var(--tx)}
 .news-modal-body{color:var(--txd);font-size:var(--fs-lg);line-height:1.55;margin:0 0 18px}
 .news-modal-body p{margin:0 0 8px}
 .news-modal-body p:last-child{margin-bottom:0}

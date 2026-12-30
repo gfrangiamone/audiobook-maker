@@ -770,7 +770,8 @@ def test_home_ha_la_faq_del_catalogo_con_il_link(client):
     # Il link porta all'indice della lingua della pagina, se il catalogo la ha;
     # l'elenco delle lingue comprende il francese (26/11/2026).
     french = {"it": "francese", "en": "French", "fr": "le français", "es": "francés",
-              "de": "Französisch", "zh": "法语", "hi": "फ़्रेंच"}
+              "de": "Französisch", "zh": "法语", "hi": "फ़्रेंच",
+              "ja": "フランス語", "ko": "프랑스어"}
     for lang in i18n.LANGS:
         href = page_brand.catalog_href(lang)
         page = client.get(f"/{lang}/", follow_redirects=True).get_data(as_text=True)
@@ -791,6 +792,9 @@ def test_linkify_lascia_fuori_la_punteggiatura():
     out = page_brand.linkify("vedi (https://alternativeto.net/software/x/about/). Fine")
     assert out == ('vedi (<a href="https://alternativeto.net/software/x/about/" target="_blank" '
                    'rel="noopener">https://alternativeto.net/software/x/about/</a>). Fine')
+    # In giapponese il testo segue il link senza spazio.
+    assert page_brand.linkify("カタログ（https://x.jp/a/）では") == (
+        'カタログ（<a href="https://x.jp/a/" target="_blank" rel="noopener">https://x.jp/a/</a>）では')
     assert page_brand.linkify("nessun link &amp; basta") == "nessun link &amp; basta"
 
 

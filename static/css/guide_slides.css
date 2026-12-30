@@ -26,7 +26,7 @@
 @media (prefers-reduced-motion:reduce){.guide-deck.is-deck .slide.is-current{animation:none}}
 .guide-deck.is-deck .slide{background:var(--srf);border:1px solid var(--brd);border-radius:var(--r);padding:20px 22px;min-height:340px}
 .guide-deck.is-deck .slide h2{margin-top:0}
-.guide-deck.is-deck .slide h3{font-family:'DM Serif Display',Georgia,serif;font-size:1.35rem;font-weight:400;margin-top:0}
+.guide-deck.is-deck .slide h3{font-family:var(--ffh);font-size:1.35rem;font-weight:400;margin-top:0}
 .slide-kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ac);margin-bottom:4px;font-weight:600}
 .deck-progress{height:4px;background:var(--srf2);border-radius:2px;overflow:hidden;margin:0 0 12px}
 .deck-progress i{display:block;height:100%;background:var(--ac);width:0;transition:width .25s}

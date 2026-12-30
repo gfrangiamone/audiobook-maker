@@ -69,10 +69,11 @@ OG_LOCALE = i18n.lang_field("og")
 EXTRA_HTML_LANGS = ("pt", "nl")
 
 
-# URL nel testo di una pagina gia' passato da html.escape: niente spazi,
-# virgolette, parentesi o "&" (inizio di un'entita'); la punteggiatura finale
-# ("...store).", "...about/。") resta fuori dal link.
-_URL_IN_TEXT_RE = re.compile(r"https?://[^\s<>\"'&()]+[^\s<>\"'&().,;:!?。，）]")
+# URL nel testo di una pagina gia' passato da html.escape: solo caratteri ASCII
+# degli URL, senza virgolette, parentesi o "&" (inizio di un'entita'). Il testo
+# giapponese o cinese attaccato al link ("...books/）では") resta fuori, come la
+# punteggiatura finale ("...store).").
+_URL_IN_TEXT_RE = re.compile(r"https?://[\w.~:/?#\[\]@!$*+,;=%-]+[\w~/#=%-]", re.ASCII)
 
 
 def linkify(escaped, site_host="audiobook-maker.com"):
@@ -182,6 +183,8 @@ BASE_CSS = (
     "--info:#9db4ea;--infos:rgba(120,150,230,.16)}"
     "body{font-family:'DM Sans',system-ui,sans-serif;margin:3em auto;padding:0 1em;"
     "color:var(--tx);background:var(--bg);line-height:1.5}"
+    # In coreano si va a capo fra le parole, non a meta' (come style.css).
+    ":root:lang(ko){word-break:keep-all;overflow-wrap:break-word}"
     "[hidden]{display:none!important}"
     "button,a.btn{font:inherit;font-weight:600;padding:.5em 1.1em;border:1px solid var(--brd);"
     "border-radius:var(--rs);background:var(--srf);color:var(--ac);cursor:pointer;text-decoration:none;"
