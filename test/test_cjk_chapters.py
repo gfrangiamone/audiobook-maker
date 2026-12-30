@@ -8,6 +8,7 @@ stessa soglia sbagliata."""
 import io
 import zipfile
 
+import fitz
 import pytest
 
 import book_model
@@ -179,3 +180,89 @@ def test_analyze_tells_the_wizard_what_to_count(tmp_path, monkeypatch):
     assert ja["text_unit"] == "chars" and ja["total_chars"] == len(JA) * 50
     assert analyze("eki.txt", JA * 50)["text_unit"] == "chars"          # lo stesso file di nuovo
     assert analyze("sera.txt", "Era una sera d'autunno. " * 50)["text_unit"] == "words"
+
+
+# ── Libro in un file solo, senza indice: i capitoli dai soli titoli ──
+# «제1장», «1장», «제1부», «第一話», «第1話» e «第一編» non erano marcatori: il
+# libro restava un capitolo unico (30/12/2026).
+
+ONE_FILE = [
+    ("ko", KO, "제2장에서 말했듯이 역은 멀다", ["제1장", "제2장", "제3장"]),
+    ("ko", KO, "2장의 사진을 꺼내 보았다", ["1장 출발", "2장 바닷가", "3장. 귀향"]),
+    ("ko", KO, "제2부는 아직 쓰지 못했다", ["제1부 봄", "제2부 여름", "제3부 가을"]),
+    ("ja", JA, "第二話で述べたように駅は遠い", ["第一話　旅立ち", "第二話　海へ", "第三話　帰郷"]),
+    ("ja", JA, "第2話の終わりに見た海だった", ["第1話", "第2話", "第3話"]),
+    ("ja", JA, "第二編から先は読んでいない", ["第一編　春", "第二編　夏", "第三編　秋"]),
+]
+ONE_FILE_IDS = ["ko-je-jang", "ko-jang", "ko-je-bu", "ja-wa", "ja-wa-cifre", "ja-hen"]
+
+
+@pytest.mark.parametrize("lang, prose, mention, titles", ONE_FILE, ids=ONE_FILE_IDS)
+def test_single_file_epub_without_index_is_split_by_titles(tmp_path, lang, prose, mention, titles):
+    body = [p for t in titles for p in (t, *[prose] * 6, mention, prose)]
+    info = epub_to_tts.parse_epub(_epub(tmp_path / "one.epub", lang, [("駅", body)]))
+    assert [c.title for c in info.chapters] == titles
+    assert all(mention in c.text for c in info.chapters)
+
+
+def _pdf(path, lang, pages):
+    """Un PDF con titoli e testo dello stesso corpo; `pages`: righe di ogni pagina."""
+    doc = fitz.open()
+    for lines in pages:
+        page = doc.new_page()
+        for k, line in enumerate(lines):
+            page.insert_text((72, 90 + 18 * k), line, fontsize=11, fontname={"ko": "korea", "ja": "japan"}[lang])
+    doc.save(path)
+    doc.close()
+    return str(path)
+
+
+@pytest.mark.parametrize("lang, prose, mention, titles", ONE_FILE, ids=ONE_FILE_IDS)
+def test_pdf_without_outline_is_split_by_titles(tmp_path, lang, prose, mention, titles):
+    # La frase che nomina un capitolo va a capo: comincia una riga e non la chiude.
+    pages = [[t, *[prose] * 8, mention, *[prose] * 3] for t in titles]
+    info = pdf_to_tts.parse_pdf(_pdf(tmp_path / "b.pdf", lang, pages))
+    assert [c.title for c in info.chapters] == titles
+    assert all(mention in c.text for c in info.chapters)
+
+
+def test_single_file_korean_book_with_an_inline_index(tmp_path):
+    """Indice in testa coi titoli «1장 출발» e capitoli intitolati solo «1장»."""
+    body = ["차례", "1장 출발", "2장 바닷가의 작은 마을", "3장 귀향"]
+    for title in ("1장", "2장", "3장"):
+        body += [title, *[KO] * 6]
+    info = epub_to_tts.parse_epub(_epub(tmp_path / "one.epub", "ko", [("역", body)]))
+    assert [c.title for c in info.chapters] == ["1장", "2장", "3장"]
+    assert all("바닷가의 작은 마을" not in c.text for c in info.chapters)
+
+
+@pytest.mark.parametrize("lang, titles", [
+    ("ko", ["제1장 출발", "제2장 바닷가", "제3장 귀향", "제4장 겨울"]), ("ja", ["第一話", "第二話", "第三話", "第四話"]),
+    ("ko", ["1장", "2장", "3장", "4장"])], ids=["ko", "ja", "ko-jang"])
+def test_pdf_running_head_with_the_chapter_title_does_not_reopen_it(tmp_path, lang, titles):
+    """Titolo del capitolo in cima a ogni pagina, sotto la fascia dell'8%: ogni
+    pagina diventava un capitolo."""
+    words = {"ko": "강산들물불꽃별달해비눈길집문책글말손발귀", "ja": "山川海空森町村橋道駅店寺家庭窓机本紙筆墨"}[lang]
+    pages, n = [], 0
+    for title in titles:
+        for page in range(4):
+            n += 1
+            head = title if not page else f"{title}   {n}"
+            prose = {"ko": KO, "ja": JA}[lang]
+            pages.append([head, *[f"{words[(n * 3 + k) % 20]}{words[(n + k * 7) % 20]} {prose}" for k in range(12)]])
+    info = pdf_to_tts.parse_pdf(_pdf(tmp_path / "b.pdf", lang, pages))
+    assert [c.title for c in info.chapters] == titles
+    assert all(c.text.count(titles[k]) == 0 for k, c in enumerate(info.chapters))
+
+
+def test_repeated_title_is_a_running_head():
+    f = pdf_to_tts._repeats_open_title
+    title = [(3, "제1부 봄"), (4, "제1장"), (4, "출발")]
+    assert f("제1장", title) and f("제1장 출발", title) and f("제1장  출발   15", title) and f("16 제1장", title)
+    # Il capitolo e la parte che seguono aprono; il solo sottotitolo non e' un marcatore
+    assert not f("제2장", title) and not f("제2부 여름", title) and not f("출발", title)
+    assert not f("Chapter 2", [(1, "Chapter 1")]) and f("Chapter 1   2", [(1, "Chapter 1")])
+    # Indice fuso col primo titolo: i capitoli dopo restano capitoli
+    index = [(0, "第一話 旅立ち"), (0, "第二話 海へ"), (1, "第一話 旅立ち")]
+    assert not f("第二話 海へ", index) and f("第一話 旅立ち", index)
+    assert not f("The Sea", [(1, "The Sea")])

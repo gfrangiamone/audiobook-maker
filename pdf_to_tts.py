@@ -913,6 +913,21 @@ def _heading_group_title(parts: list) -> str:
     return title
 
 
+def _repeats_open_title(line: str, title_parts: list) -> bool:
+    """La riga ripete il marcatore del capitolo in corso, da sola o col numero di
+    pagina: e' la testatina delle pagine seguenti ("第一話　海へ   15"), non un
+    capitolo nuovo. `title_parts` = [(pagina, riga)] del titolo in corso: conta
+    dall'ultimo marcatore in poi, perche' un indice senza numeri di pagina si
+    fonde col primo titolo e porta quelli di tutti i capitoli."""
+    parts = [" ".join(text.split()) for _, text in title_parts]
+    last = max((k for k, t in enumerate(parts) if _line_is_chapter_marker(t)), default=None)
+    if last is None:
+        return False
+    line = " ".join(line.split())
+    return bool({line, re.sub(r"^\d{1,4} | \d{1,4}$", "", line)}
+                & {parts[last], " ".join(parts[last:])})
+
+
 def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
                                     repeated_headers: set) -> list:
     """Fallback: rileva capitoli dallo stile del titolo (font size, grassetto o
@@ -1048,8 +1063,12 @@ def _detect_chapters_from_headings(doc: fitz.Document, body_font_size: float,
         title = _heading_group_title(title_parts)
 
         content_parts = []
-        while i < n and not lines_seq[i][0]:
-            content_parts.append((breaks_seq[i], lines_seq[i][1]))
+        while i < n:
+            is_h, line_text = lines_seq[i]
+            if not is_h:
+                content_parts.append((breaks_seq[i], line_text))
+            elif line_pages[i] == title_parts[-1][0] or not _repeats_open_title(line_text, title_parts):
+                break
             i += 1
 
         chapter_text = _lines_to_paragraphs(content_parts)

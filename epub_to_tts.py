@@ -1313,6 +1313,27 @@ _DIVIDER_STANDALONE = (
 # come "पहला" che finiscono con una matra), ma conserva il backtracking che
 # impedisce a "four" di matchare dentro "fourteen".
 _TOK_END = r"(?:\b|(?=[\s.,:;!?—–\-]|$))"
+# Giapponese, cinese e coreano: «第一話», «第2章», «제1장», «1장». Elenco unico,
+# lo usano i marcatori e le voci d'indice (`_DENSE_ENTRY_RE`). Senza 제 valgono
+# solo 장, 부 e 화 staccati da cio' che segue (권, 편 e 절 contano libri e opere),
+# e non i contatori: «3장 정도가» (tre fogli), «1부 리그에서» (serie A).
+_DENSE_DIVIDER = (
+    r"(?:[第제]\s*[\d一二三四五六七八九十百千〇]+\s*(?:部分|部(?!分)|[章回節节話话編编巻卷篇集장부화편권절])"
+    r"|\d{1,3}\s?[장부화](?![가-힣]|\s+(?:리그|능선"
+    r"|(?:정도|가량|이상|이하|미만|남짓|이내|분량|연속|중|넘게|넘는)[가는은를을의로도만에]?\b)))"
+)
+# Cio' che dopo il marcatore ne fa una riga di testo. Li' non ci sono maiuscole
+# a distinguere il titolo dalla frase, e nei PDF la frase puo' cominciare la riga.
+_DENSE_NOT_A_TITLE = (
+    r"(?!"
+    r"[\u3041-\u3096\uac00-\ud7a3的]"             # particella: 第二話で, 제2장에서, 第一章的
+    r"|目|以[降後后前来來]"                          # 第二回目, 第二話以降
+    r"|(?<=部)[隊队長长門门]|(?<=回)[戦战合]|(?<=[節节])[課课]"    # 第一部隊, 第二回戦
+    r"|(?<=[話话])者|(?<=[編编])[隊队]|(?<=集)[団團团合会會]"
+    r"|\s*[（(]?(?:完|了|완)[）)]?\s*$"               # nota di chiusura: 第一話　了
+    r"|.*[다요죠]\.\s*$"                            # frase coreana chiusa
+    r")"
+)
 _KW = r"(?:" + _DIVIDER_KEYWORD + r")"
 _NUM = _DIVIDER_NUMBER  # già racchiuso in (?:...)
 _CHAPTER_DIVIDER_PATTERN = (
@@ -1324,7 +1345,7 @@ _CHAPTER_DIVIDER_PATTERN = (
     # niente \b dopo le parole standalone: fallisce sulle grafie con segni
     # combinanti (Devanagari); la coda è comunque validata da islower()
     + r"|(?:" + _DIVIDER_STANDALONE + r")"
-    + r"|第\s*[\d一二三四五六七八九十百千]+\s*[章部回節]"   # cinese: 第1章
+    + r"|" + _DENSE_DIVIDER + _DENSE_NOT_A_TITLE
     + r")"
 )
 CHAPTER_DIVIDER_RE = re.compile(_CHAPTER_DIVIDER_PATTERN, re.IGNORECASE | re.UNICODE)
@@ -1337,7 +1358,8 @@ def is_chapter_marker_line(text: str) -> bool:
     oppure continui come un titolo (maiuscola o punteggiatura). Se dopo il
     marcatore prosegue in minuscolo è una frase di corpo, non un titolo:
     "Chapter four introduced a concept…" → NON è un marcatore, mentre
-    "Chapter Four" e "Chapter Three — The Hidden Path" lo sono.
+    "Chapter Four" e "Chapter Three — The Hidden Path" lo sono. In giapponese,
+    cinese e coreano, senza maiuscole, decide `_DENSE_NOT_A_TITLE`.
     """
     if not text:
         return False
@@ -1412,7 +1434,7 @@ _DENSE_SCRIPT_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]")
 _DENSE_SHORT_LINE_CHARS = 6
 _DENSE_ENTRY_MAX_CHARS = 40
 _DENSE_ENTRY_RE = re.compile(
-    r"^(?:[第제]\s*[\d一二三四五六七八九十百〇]+\s*[章部回節节話话編巻卷篇集장부화편권절]"
+    r"^(?:" + _DENSE_DIVIDER +
     r"|(?:\d{1,3}|[一二三四五六七八九十百〇]{1,5})(?:\s*[.．、:：)）]|\s))")
 _SENTENCE_CLOSE_RE = re.compile(r"[。．.！!？?…」』）)\"'”’―—]$")
 
