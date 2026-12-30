@@ -1,30 +1,72 @@
 {
  "it": {
   "footer_tagline": "Convertitore gratuito e open source da EPUB/PDF ad audiolibro. Oltre 400 voci AI, più di 50 lingue.",
-  "footer_cta": "Inizia a convertire"
+  "footer_cta": "Inizia a convertire",
+  "bridge_title": "Hai scaricato un ebook? Ascoltalo come audiolibro",
+  "bridge_body": "Carica l'EPUB o il PDF su Audiobook Maker: in pochi minuti diventa un audiolibro MP3 o M4B con capitoli e copertina. Gratis e senza registrazione.",
+  "bridge_cta": "Trasforma il tuo ebook in audiolibro",
+  "bridge_return": "Trovato il libro? Trasformalo in audiolibro gratis",
+  "bridge_return_cta": "Carica l'ebook",
+  "bridge_close": "Chiudi"
  },
  "en": {
   "footer_tagline": "Free, open-source EPUB/PDF to audiobook converter. 400+ AI voices, 50+ languages.",
-  "footer_cta": "Start converting"
+  "footer_cta": "Start converting",
+  "bridge_title": "Downloaded an ebook? Listen to it as an audiobook",
+  "bridge_body": "Upload the EPUB or PDF to Audiobook Maker: in a few minutes it becomes an MP3 or M4B audiobook with chapters and cover. Free, no sign-up.",
+  "bridge_cta": "Turn your ebook into an audiobook",
+  "bridge_return": "Found your book? Turn it into a free audiobook",
+  "bridge_return_cta": "Upload the ebook",
+  "bridge_close": "Close"
  },
  "fr": {
   "footer_tagline": "Convertisseur gratuit et open source d'EPUB/PDF en livre audio. Plus de 400 voix IA, plus de 50 langues.",
-  "footer_cta": "Commencer la conversion"
+  "footer_cta": "Commencer la conversion",
+  "bridge_title": "Vous avez téléchargé un ebook ? Écoutez-le en livre audio",
+  "bridge_body": "Importez l'EPUB ou le PDF dans Audiobook Maker : en quelques minutes, il devient un livre audio MP3 ou M4B avec chapitres et couverture. Gratuit, sans inscription.",
+  "bridge_cta": "Transformer votre ebook en livre audio",
+  "bridge_return": "Vous avez trouvé votre livre ? Transformez-le en livre audio gratuit",
+  "bridge_return_cta": "Importer l'ebook",
+  "bridge_close": "Fermer"
  },
  "es": {
   "footer_tagline": "Conversor gratuito y de código abierto de EPUB/PDF a audiolibro. Más de 400 voces de IA, más de 50 idiomas.",
-  "footer_cta": "Empezar a convertir"
+  "footer_cta": "Empezar a convertir",
+  "bridge_title": "¿Has descargado un ebook? Escúchalo como audiolibro",
+  "bridge_body": "Sube el EPUB o el PDF a Audiobook Maker: en pocos minutos se convierte en un audiolibro MP3 o M4B con capítulos y portada. Gratis y sin registro.",
+  "bridge_cta": "Convierte tu ebook en audiolibro",
+  "bridge_return": "¿Encontraste tu libro? Conviértelo en audiolibro gratis",
+  "bridge_return_cta": "Subir el ebook",
+  "bridge_close": "Cerrar"
  },
  "de": {
   "footer_tagline": "Kostenloser Open-Source-Konverter von EPUB/PDF zu Hörbuch. Über 400 KI-Stimmen, mehr als 50 Sprachen.",
-  "footer_cta": "Jetzt konvertieren"
+  "footer_cta": "Jetzt konvertieren",
+  "bridge_title": "E-Book heruntergeladen? Hören Sie es als Hörbuch",
+  "bridge_body": "Laden Sie die EPUB- oder PDF-Datei in Audiobook Maker hoch: In wenigen Minuten wird daraus ein MP3- oder M4B-Hörbuch mit Kapiteln und Cover. Kostenlos, ohne Anmeldung.",
+  "bridge_cta": "E-Book in ein Hörbuch umwandeln",
+  "bridge_return": "Buch gefunden? Machen Sie daraus ein kostenloses Hörbuch",
+  "bridge_return_cta": "E-Book hochladen",
+  "bridge_close": "Schließen"
  },
  "zh": {
   "footer_tagline": "免费开源的 EPUB/PDF 转有声书工具。400 多种 AI 语音，50 多种语言。",
-  "footer_cta": "开始转换"
+  "footer_cta": "开始转换",
+  "bridge_title": "下载了电子书？把它变成有声书来听",
+  "bridge_body": "把 EPUB 或 PDF 上传到 Audiobook Maker，几分钟就能生成带章节和封面的 MP3 或 M4B 有声书。免费，无需注册。",
+  "bridge_cta": "把电子书转成有声书",
+  "bridge_return": "找到书了吗？免费把它变成有声书",
+  "bridge_return_cta": "上传电子书",
+  "bridge_close": "关闭"
  },
  "hi": {
   "footer_tagline": "EPUB/PDF को ऑडियोबुक में बदलने वाला मुफ़्त, ओपन-सोर्स कन्वर्टर। 400+ AI आवाज़ें, 50+ भाषाएँ।",
-  "footer_cta": "कन्वर्ट करना शुरू करें"
+  "footer_cta": "कन्वर्ट करना शुरू करें",
+  "bridge_title": "ईबुक डाउनलोड कर ली? उसे ऑडियोबुक की तरह सुनें",
+  "bridge_body": "EPUB या PDF को Audiobook Maker पर अपलोड करें: कुछ ही मिनटों में यह अध्यायों और कवर वाली MP3 या M4B ऑडियोबुक बन जाती है। मुफ़्त, बिना साइन-अप।",
+  "bridge_cta": "अपनी ईबुक को ऑडियोबुक में बदलें",
+  "bridge_return": "किताब मिल गई? उसे मुफ़्त ऑडियोबुक में बदलें",
+  "bridge_return_cta": "ईबुक अपलोड करें",
+  "bridge_close": "बंद करें"
  }
 }

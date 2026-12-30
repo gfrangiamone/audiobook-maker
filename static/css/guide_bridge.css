@@ -1,0 +1,11 @@
+/* Ponte guida -> convertitore (guide_content._BRIDGE_GUIDES): riquadro nel testo
+   e barra che compare a chi torna sulla guida dopo aver aperto un sito di ebook. */
+.bridge .bridge-title{margin-bottom:4px}
+.bridge p{margin-bottom:6px}
+.bridge .cta.bridge-cta{margin:8px 0 2px;padding:10px 22px;font-size:1rem}
+.bridge-bar{position:fixed;left:16px;right:16px;bottom:16px;max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--srf);border:1px solid var(--brd);border-left:4px solid var(--ac);border-radius:var(--r);box-shadow:0 8px 32px rgba(0,0,0,.18);padding:12px 16px;z-index:50}
+.bridge-bar[hidden]{display:none}
+.bridge-bar span{flex:1 1 220px;color:var(--tx);font-weight:600}
+.bridge-bar .cta{margin:0;padding:10px 20px;font-size:1rem}
+.bridge-close{background:none;border:0;font-size:1.5rem;line-height:1;color:var(--txm);cursor:pointer;padding:4px 8px}
+@media (max-width:480px){.bridge-bar{left:8px;right:8px;bottom:8px}.bridge-bar .cta{flex:1;text-align:center}}

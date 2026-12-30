@@ -14,7 +14,7 @@ from content_store import content_json
 @pytest.mark.parametrize("lang", i18n.LANGS)
 def test_pie_di_pagina_delle_guide_nella_lingua_della_pagina(lang):
     ui = content_json("guides", "ui.json")
-    assert set(ui[lang]) == {"footer_tagline", "footer_cta"}
+    assert {"footer_tagline", "footer_cta"} <= set(ui[lang]) == set(ui["en"])
     page = guide_content.build_guide_html("m4b-format", lang, "https://audiobook-maker.com")
     assert ui[lang]["footer_tagline"] in page and f'>{ui[lang]["footer_cta"]}</a>' in page
     if lang != "en":

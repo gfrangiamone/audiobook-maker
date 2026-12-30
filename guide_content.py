@@ -92,10 +92,32 @@ _SLIDE_GUIDES = {"how-text-to-speech-works"}
 _SLIDES_CSS = "/static/css/guide_slides.css"
 _SLIDES_JS = "/static/js/guide_slides.js"
 
+# Ponte guida -> convertitore (30/12/2026). Chi arriva da Google sulla guida
+# agli ebook gratuiti cerca ebook, non audiolibri: dai log, 0,3% analizza poi
+# un libro, contro il 42% di chi arriva sulla home. Il corpo segna con
+# _BRIDGE_MARK dove va il riquadro; la barra compare a chi torna sulla guida
+# dopo aver aperto un sito di ebook (static/js/guide_bridge.js).
+_BRIDGE_GUIDES = {"free-ebooks"}
+_BRIDGE_MARK = "<!--abm:bridge-->"
+_BRIDGE_CSS = "/static/css/guide_bridge.css"
+_BRIDGE_JS = "/static/js/guide_bridge.js"
 
-def _slides_head():
-    return (f'<link rel="stylesheet" href="{_SLIDES_CSS}?v={_brand.static_fingerprint(_SLIDES_CSS)}">\n'
-            f'<script src="{_SLIDES_JS}?v={_brand.static_fingerprint(_SLIDES_JS)}" defer></script>')
+
+def _asset_head(css, js):
+    """CSS e JS propri di una guida, con l'impronta del file nell'URL."""
+    return (f'<link rel="stylesheet" href="{css}?v={_brand.static_fingerprint(css)}">\n'
+            f'<script src="{js}?v={_brand.static_fingerprint(js)}" defer></script>')
+
+
+def _bridge(body, ui, home):
+    """Corpo della guida col riquadro al posto di ogni _BRIDGE_MARK e la barra di ritorno in coda."""
+    box = _brand.render_page("guide_bridge_box.html", {
+        "__P0__": ui["bridge_title"], "__P1__": ui["bridge_body"],
+        "__P2__": home, "__P3__": ui["bridge_cta"]})
+    bar = _brand.render_page("guide_bridge_bar.html", {
+        "__P0__": ui["bridge_return"], "__P1__": home,
+        "__P2__": ui["bridge_return_cta"], "__P3__": ui["bridge_close"]})
+    return body.replace(_BRIDGE_MARK, box) + bar
 
 
 
@@ -257,10 +279,13 @@ def build_guide_html(
         og_image=og_image_url(base_url), lang=lang, twitter=True,
         ld=[article_ld, breadcrumb_ld, *extra_ld])
     if guide_id in _SLIDE_GUIDES:
-        head += "\n" + _slides_head()
+        head += "\n" + _asset_head(_SLIDES_CSS, _SLIDES_JS)
+    ui = _i18n_pick(content_json("guides", "ui.json"), lang)
+    if guide_id in _BRIDGE_GUIDES:
+        head += "\n" + _asset_head(_BRIDGE_CSS, _BRIDGE_JS)
+        body = _bridge(body, ui, app_home)
     body_html = (f'<article>\n<h1>{meta["h1"]}</h1>\n{article_dates_html}\n{body}\n'
                  f'<a class="cta" href="{app_home}">{cta_label} &rarr;</a>\n</article>')
-    ui = _i18n_pick(content_json("guides", "ui.json"), lang)
     footer = (f'<p><strong>Audiobook Maker</strong> — {ui["footer_tagline"]} '
               f'<a href="{app_home}">{ui["footer_cta"]}</a>.</p>')
     return _brand.public_page(lang=lang, title=meta["title"], home=app_home,
