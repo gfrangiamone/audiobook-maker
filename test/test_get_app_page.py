@@ -87,7 +87,7 @@ def test_dl_page_caption_links_only_app_name():
     assert (f'href="{base}/get-app" style="color:inherit;text-decoration:underline;">'
             f'AudioBook Maker &amp; Player</a>') in html
     # il testo iniziale della didascalia e' testo piano PRIMA dell'anchor
-    assert "Inquadra il QR con l&rsquo;app <a href=" in html
+    assert "Inquadra il QR con l'app <a href=" in __import__("html").unescape(html)
 
 
 def test_ua_is_mobile_detects_iphone():

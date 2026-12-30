@@ -144,17 +144,6 @@ for _lc in _i18n.LANGS:
 
 # ── FAQ Page (dedicated) ────────────────────────────────────────────
 
-_FAQ_TITLES = {
-    "it": "Domande Frequenti — Audiobook Maker",
-    "en": "Frequently Asked Questions — Audiobook Maker",
-    "fr": "Questions Fréquentes — Audiobook Maker",
-    "es": "Preguntas Frecuentes — Audiobook Maker",
-    "de": "Häufig Gestellte Fragen — Audiobook Maker",
-    "zh": "常见问题 — Audiobook Maker",
-    "hi": "अक्सर पूछे जाने वाले प्रश्न — Audiobook Maker",
-}
-
-
 @bp.route("/faq/")
 def faq_page_root():
     """Redirect root FAQ to the browser-language or English variant."""
@@ -176,7 +165,7 @@ def faq_page(lang):
 
     html_lang = page_brand.html_lang(lang)
     c = seo_content.lang_content(lang)
-    title = html_mod.escape(_i18n.pick(_FAQ_TITLES, lang, merge=False))
+    title = html_mod.escape(_i18n.pick(_i18n.load("site_pages"), lang)["faq_title"])
     desc = html_mod.escape(c.get("direct_answer", ""))
     base = _base_url() or ""
     canonical = f"{base}/faq/{lang}/"

@@ -10,6 +10,7 @@ import pytest
 
 import audiobook_app
 import email_service
+import i18n
 import generation_engine as ge
 
 TITLE = '<a href="https://evil.test">Libro</a> & "Co"'
@@ -62,12 +63,11 @@ def test_podcast_email_escapes_base_url_and_rss_url():
 
 
 def test_every_builder_escapes_the_title_in_the_body():
-    for texts in (ge._completion_email_texts(TITLE, 24), ge._opt_email_texts(TITLE, 24),
-                  ge._opt_failed_email_texts(TITLE, 1.0), ge._premium_failed_email_texts(TITLE, 1.0, "", ""),
-                  ge._tr_email_texts(TITLE, 24)):
-        for lang, t in texts.items():
-            assert "<a href" not in t["body"] and "&lt;a href" in t["body"], lang
-            assert TITLE in t["subject"], lang
+    for section in ("done", "optimized", "optfail", "genfail", "translated"):
+        for lang in i18n.LANGS:
+            t = ge._job_email_texts(section, lang, TITLE, hours=24, amount="1.00", code="", expiry="")
+            assert "<a href" not in t["body"] and "&lt;a href" in t["body"], (section, lang)
+            assert TITLE in t["subject"], (section, lang)
 
 
 @pytest.fixture

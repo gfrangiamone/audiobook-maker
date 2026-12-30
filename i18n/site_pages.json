@@ -1,0 +1,86 @@
+{
+ "it": {
+  "faq_title": "Domande Frequenti — Audiobook Maker",
+  "reviews_heading": "Recensioni degli Utenti",
+  "reviews_average": "Media",
+  "reviews_based_on": "su {n} recensioni",
+  "reviews_none": "Ancora nessuna recensione.",
+  "reviews_anonymous": "Anonimo",
+  "push_done_title": "Audiolibro pronto",
+  "push_done_body": "La generazione è completata: scarica il file nella libreria.",
+  "push_error_title": "Generazione non riuscita",
+  "push_error_body": "Il lavoro si è interrotto: apri l'app per i dettagli."
+ },
+ "en": {
+  "faq_title": "Frequently Asked Questions — Audiobook Maker",
+  "reviews_heading": "User Reviews",
+  "reviews_average": "Average",
+  "reviews_based_on": "based on {n} reviews",
+  "reviews_none": "No reviews yet.",
+  "reviews_anonymous": "Anonymous",
+  "push_done_title": "Audiobook ready",
+  "push_done_body": "Generation complete: download the file from your library.",
+  "push_error_title": "Generation failed",
+  "push_error_body": "The job stopped: open the app for details."
+ },
+ "fr": {
+  "faq_title": "Questions Fréquentes — Audiobook Maker",
+  "reviews_heading": "Avis des Utilisateurs",
+  "reviews_average": "Moyenne",
+  "reviews_based_on": "sur {n} avis",
+  "reviews_none": "Aucun avis pour le moment.",
+  "reviews_anonymous": "Anonyme",
+  "push_done_title": "Livre audio prêt",
+  "push_done_body": "La génération est terminée : télécharge le fichier dans ta bibliothèque.",
+  "push_error_title": "Échec de la génération",
+  "push_error_body": "La tâche s'est interrompue : ouvre l'application pour les détails."
+ },
+ "es": {
+  "faq_title": "Preguntas Frecuentes — Audiobook Maker",
+  "reviews_heading": "Reseñas de Usuarios",
+  "reviews_average": "Media",
+  "reviews_based_on": "basado en {n} reseñas",
+  "reviews_none": "Aún no hay reseñas.",
+  "reviews_anonymous": "Anónimo",
+  "push_done_title": "Audiolibro listo",
+  "push_done_body": "La generación ha finalizado: descarga el archivo en tu biblioteca.",
+  "push_error_title": "Generación fallida",
+  "push_error_body": "El trabajo se detuvo: abre la app para ver los detalles."
+ },
+ "de": {
+  "faq_title": "Häufig Gestellte Fragen — Audiobook Maker",
+  "reviews_heading": "Nutzerbewertungen",
+  "reviews_average": "Durchschnitt",
+  "reviews_based_on": "basierend auf {n} Bewertungen",
+  "reviews_none": "Noch keine Bewertungen.",
+  "reviews_anonymous": "Anonym",
+  "push_done_title": "Hörbuch fertig",
+  "push_done_body": "Die Erstellung ist abgeschlossen: Lade die Datei in deiner Bibliothek herunter.",
+  "push_error_title": "Erstellung fehlgeschlagen",
+  "push_error_body": "Der Vorgang wurde unterbrochen: Öffne die App für Details."
+ },
+ "zh": {
+  "faq_title": "常见问题 — Audiobook Maker",
+  "reviews_heading": "用户评价",
+  "reviews_average": "平均",
+  "reviews_based_on": "基于 {n} 条评价",
+  "reviews_none": "暂无评价。",
+  "reviews_anonymous": "匿名",
+  "push_done_title": "有声书已就绪",
+  "push_done_body": "生成完成：在你的图书馆中下载文件。",
+  "push_error_title": "生成失败",
+  "push_error_body": "任务已中断：打开应用查看详情。"
+ },
+ "hi": {
+  "faq_title": "अक्सर पूछे जाने वाले प्रश्न — Audiobook Maker",
+  "reviews_heading": "उपयोगकर्ता समीक्षाएं",
+  "reviews_average": "औसत",
+  "reviews_based_on": "{n} समीक्षाओं के आधार पर",
+  "reviews_none": "अभी तक कोई समीक्षा नहीं.",
+  "reviews_anonymous": "अज्ञात",
+  "push_done_title": "ऑडियोबुक तैयार",
+  "push_done_body": "जनरेशन पूरा हुआ: अपनी लाइब्रेरी से फ़ाइल डाउनलोड करें।",
+  "push_error_title": "जनरेशन विफल",
+  "push_error_body": "कार्य रुक गया: विवरण के लिए ऐप खोलें।"
+ }
+}

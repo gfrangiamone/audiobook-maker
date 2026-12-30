@@ -45,7 +45,7 @@ def test_done_payload_has_details_standard_voice():
     assert "Elsa" in body                    # voice_line (friendly name)
     assert "it-IT" in body                   # codice lingua della voce
     # opt_no (i testi email usano entity HTML: &egrave;)
-    assert "non &egrave; stato ottimizzato" in body
+    assert "non \\u00e8 stato ottimizzato" in body
 
 
 def test_done_payload_has_model_for_premium_voice():

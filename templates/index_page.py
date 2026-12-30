@@ -171,7 +171,7 @@ def build_html_template(
     # Banner cookie inline in cima al <body>: il suo testo e' l'LCP per chi
     # arriva la prima volta, e da script defer compariva solo a fine parsing.
     from templates import seo_i18n
-    texts = {**seo_i18n.SEO_TEXT["en"], **seo_i18n.SEO_TEXT[lang]}
+    texts = i18n.ui(lang)
     html = html.replace("__COOKIE_BANNER_JS__",
                         (_FRAGMENTS_DIR / "cookie_banner.js").read_text(encoding="utf-8"))
     html = html.replace("__COOKIE_TEXTS__", seo_i18n._js(

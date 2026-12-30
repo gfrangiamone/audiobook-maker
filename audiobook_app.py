@@ -1744,7 +1744,7 @@ def _build_job_descriptor(job, phase):
         "notify_email": job.get("notify_email", ""),
         "notify_download_type": job.get("notify_download_type", "audio"),
         "notify_base_url": job.get("notify_base_url", ""),
-        "notify_lang": job.get("notify_lang", "en"),
+        "notify_lang": job.get("notify_lang", ""),
         # Lingua di lettura TTS/ottimizzazione: senza questi campi il recovery
         # post-restart ricostruiva il job senza lingua e run_optimization
         # cadeva sul default hardcoded "it", caricando il prompt italiano su un
@@ -2516,32 +2516,6 @@ def _push_ack_possible(job):
     return _has_fresh_device(_quota_client_id(job))
 
 
-# Testi notifica push localizzati per lingua del job (`notify_lang`), fallback
-# inglese. Coerente con la localizzazione delle email; chiavi: event -> lang ->
-# (subject, body). Per l'evento 'done' il titolo del libro, se noto, prevale
-# come subject (vedi _push_job_event).
-_PUSH_TEXTS = {
-    "done": {
-        "en": ("Audiobook ready", "Generation complete: download the file from your library."),
-        "it": ("Audiolibro pronto", "La generazione è completata: scarica il file nella libreria."),
-        "fr": ("Livre audio prêt", "La génération est terminée : téléchargez le fichier dans votre bibliothèque."),
-        "es": ("Audiolibro listo", "La generación ha finalizado: descarga el archivo en tu biblioteca."),
-        "de": ("Hörbuch fertig", "Die Erstellung ist abgeschlossen: Lade die Datei in deiner Bibliothek herunter."),
-        "zh": ("有声书已就绪", "生成完成：在你的图书馆中下载文件。"),
-        "hi": ("ऑडियोबुक तैयार", "जनरेशन पूरा हुआ: अपनी लाइब्रेरी से फ़ाइल डाउनलोड करें।"),
-    },
-    "error": {
-        "en": ("Generation failed", "The job stopped: open the app for details."),
-        "it": ("Generazione non riuscita", "Il lavoro si è interrotto: apri l'app per i dettagli."),
-        "fr": ("Échec de la génération", "La tâche s'est interrompue : ouvrez l'application pour les détails."),
-        "es": ("Generación fallida", "El trabajo se detuvo: abre la app para ver los detalles."),
-        "de": ("Erstellung fehlgeschlagen", "Der Vorgang wurde unterbrochen: Öffne die App für Details."),
-        "zh": ("生成失败", "任务已中断：打开应用查看详情。"),
-        "hi": ("जनरेशन विफल", "कार्य रुक गया: विवरण के लिए ऐप खोलें।"),
-    },
-}
-
-
 def _push_job_event(job_id, event, title=""):
     """Invia push FCM a tutti i device del client proprietario del job.
 
@@ -2553,7 +2527,7 @@ def _push_job_event(job_id, event, title=""):
         with _jobs_lock:
             job = jobs.get(job_id) or {}
             cid = job.get("client_id", "")
-            lang = _i18n.norm_lang((job.get("notify_lang") or "en"))
+            lang = _i18n.job_lang(job)
         if not cid:
             return
         with _device_tokens_lock:
@@ -2562,9 +2536,9 @@ def _push_job_event(job_id, event, title=""):
             return
         # Localizza in base alla lingua del job (fallback inglese). Per 'done' il
         # titolo del libro, se noto, resta il subject più informativo.
-        _texts = _PUSH_TEXTS.get(event, _PUSH_TEXTS["error"])
-        loc_subject, body = _i18n.pick(_texts, lang, merge=False)
-        subject = title or loc_subject
+        texts = _i18n.pick(_i18n.load("site_pages"), lang)
+        kind = "done" if event == "done" else "error"
+        subject, body = title or texts[f"push_{kind}_title"], texts[f"push_{kind}_body"]
         dead = []
         for dev in devices:
             outcome = push_service.send_push(
@@ -6118,7 +6092,7 @@ def api_progress(job_id):
             # campi utente già HTML-escaped). Best-effort.
             try:
                 _det = generation_engine._generation_details_lines(
-                    job, _ui_lang or (job.get("notify_lang") or "en"))
+                    job, _ui_lang or _i18n.job_lang(job))
                 if _det:
                     payload["gen_details_html"] = "<br>".join(_det)
             except Exception as _det_err:
@@ -6855,7 +6829,7 @@ def api_paypal_capture_order():
                     _rkind = _rjob.get("pay_receipt_kind") or "optimization"
                     _rtitle = getattr(_rjob.get("info"), "title", "") or _rjob.get("original_filename", "")
                 _rlang = ((data.get("ui_lang") or "").strip()
-                          or _rjob.get("notify_lang") or _rjob.get("browser_lang") or "en")
+                          or _i18n.job_lang(_rjob))
                 _send_payment_receipt_email(effective_order_id, email, amount_eur,
                                             kind=_rkind, lang=_rlang, book_title=_rtitle,
                                             job=None if _rkind == "voice_clone" else _rjob)

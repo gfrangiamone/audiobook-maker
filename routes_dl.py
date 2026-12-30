@@ -29,6 +29,7 @@ import accounts
 import i18n as _i18n
 import token_store as _tkstore
 from page_brand import render_page as _render_page
+from templates.seo_i18n import prefill_seo_text
 
 bp = Blueprint("dl", __name__)
 
@@ -40,6 +41,11 @@ generation_engine = None
 FUNCS = ['_get_client_id', '_send_file_throttled','_log_activity', '_is_resume_or_probe_request', '_mark_token_downloaded', '_mark_token_redirected', '_safe_filename', '_try_cold_serve', '_cold_op', '_cold_object_available', '_cold_m4b_valid', '_iter_output_dirs', '_find_files_in_outputs', '_check_job_owner', '_effective_retention_for_token_info', '_android_intent_url', '_app_scheme_url', '_extract_cover_for_preview', '_extract_cover_from_epub', '_generate_fallback_cover', '_generate_podcast_rss', '_qr_data_uri', '_transfer_payload_for', '_ua_is_android', '_ua_is_ios', '_ua_is_mobile']
 VALUES = ("jobs", "upload_dir", "base_url", "email_file_retention_sec")
 
+# Icona dei bottoni di download di un file singolo.
+_DL_ICON = ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
+            'stroke-linecap="round" stroke-linejoin="round" width="20" height="20">'
+            '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/>'
+            '<line x1="12" y1="15" x2="12" y2="3"/></svg>')
 _BACK_URL_SAFE_RE = re.compile(r"[A-Za-z0-9_\-./:?=&%~]{1,300}")
 
 
@@ -758,46 +764,8 @@ def _serve_audio_download(token_info, job, job_id):
 
 def _generate_podcast_index_html(podcast_dir, title, author, cover_file, rss_fname, mp3_files, language="en"):
     """Generate an index.html landing page for the podcast folder (required by Netlify)."""
-    language = _i18n.safe_lang(language)      # finisce in <html lang> (S4)
-    lang = language[:2] if language else "en"
-    _labels = {
-        "it": {"heading": "Podcast", "by": "di", "subscribe": "Iscriviti al Podcast",
-               "copy": "Copia URL feed", "copied": "Copiato!",
-               "episodes": "Episodi", "listen": "Ascolta",
-               "instructions": "Copia l'URL del feed RSS e incollalo nella tua app podcast preferita (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
-               "footer": "Generato con Audiobook Maker"},
-        "en": {"heading": "Podcast", "by": "by", "subscribe": "Subscribe to Podcast",
-               "copy": "Copy feed URL", "copied": "Copied!",
-               "episodes": "Episodes", "listen": "Listen",
-               "instructions": "Copy the RSS feed URL and paste it in your favorite podcast app (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
-               "footer": "Generated with Audiobook Maker"},
-        "fr": {"heading": "Podcast", "by": "de", "subscribe": "S'abonner au Podcast",
-               "copy": "Copier l'URL du flux", "copied": "Copié !",
-               "episodes": "Épisodes", "listen": "Écouter",
-               "instructions": "Copiez l'URL du flux RSS et collez-la dans votre app podcast (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
-               "footer": "Généré avec Audiobook Maker"},
-        "es": {"heading": "Podcast", "by": "de", "subscribe": "Suscríbete al Podcast",
-               "copy": "Copiar URL del feed", "copied": "¡Copiado!",
-               "episodes": "Episodios", "listen": "Escuchar",
-               "instructions": "Copia la URL del feed RSS y pégala en tu app de podcast favorita (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
-               "footer": "Generado con Audiobook Maker"},
-        "de": {"heading": "Podcast", "by": "von", "subscribe": "Podcast abonnieren",
-               "copy": "Feed-URL kopieren", "copied": "Kopiert!",
-               "episodes": "Episoden", "listen": "Anhören",
-               "instructions": "Kopieren Sie die RSS-Feed-URL und fügen Sie sie in Ihre Podcast-App ein (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
-               "footer": "Erstellt mit Audiobook Maker"},
-        "zh": {"heading": "播客", "by": "作者", "subscribe": "订阅播客",
-               "copy": "复制订阅URL", "copied": "已复制！",
-               "episodes": "章节", "listen": "收听",
-               "instructions": "复制RSS订阅URL并将其粘贴到您的播客应用程序中（Pocket Casts，Apple Podcasts，AntennaPod，Overcast...）。",
-               "footer": "由Audiobook Maker生成"},
-        "hi": {"heading": "पॉडकास्ट", "by": "लेखक", "subscribe": "पॉडकास्ट सब्सक्राइब करें",
-               "copy": "फ़ीड URL कॉपी करें", "copied": "कॉपी हो गया!",
-               "episodes": "एपिसोड", "listen": "सुनें",
-               "instructions": "RSS फ़ीड URL कॉपी करें और इसे अपने पसंदीदा पॉडकास्ट ऐप (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...) में पेस्ट करें।",
-               "footer": "Audiobook Maker से जनरेट किया गया"},
-    }
-    lb = _i18n.pick(_labels, lang, merge=False)
+    lang = _i18n.safe_lang(language)      # finisce in <html lang> (S4)
+    lb = _i18n.pick(_DL_PAGES_I18N.get("podcast", {}), lang)
 
     # Build episode list
     sorted_mp3 = sorted([os.path.basename(f) for f in mp3_files if os.path.exists(f)])
@@ -1003,8 +971,7 @@ def _serve_podcast_download(token_info, job, job_id):
 
 def _render_dl_expired_page(lang="en", retention_hours=0):
     lang = _i18n.safe_lang(lang)      # finisce in <html lang> (S4)
-    expired_t = _DL_PAGES_I18N.get("expired", {})
-    t = expired_t.get(lang, expired_t.get("en", {}))
+    t = _i18n.pick(_DL_PAGES_I18N.get("expired", {}), lang)
     # Se il chiamante non passa la retention reale del token (es. token gia`
     # rimosso e non recuperabile), usa il default standard come fallback.
     # Vale come "almeno X ore sono passate"; per token Gemini il caller passa 48.
@@ -1016,15 +983,13 @@ def _render_dl_expired_page(lang="en", retention_hours=0):
 
 def _render_dl_deleted_page(lang="en"):
     lang = _i18n.safe_lang(lang)      # finisce in <html lang> (S4)
-    deleted_t = _DL_PAGES_I18N.get("deleted", {})
-    t = deleted_t.get(lang, deleted_t.get("en", {}))
+    t = _i18n.pick(_DL_PAGES_I18N.get("deleted", {}), lang)
     return _render_page("dl_deleted", {"__P0__": (lang), "__P1__": (FAVICON_B64), "__P2__": (t['title']), "__P3__": (t['h2']), "__P4__": (t['p1']), "__P5__": (t['p2'])})
 
 
 def _render_dl_cooldown_page(lang="en", seconds=60, back_url=None):
     lang = _i18n.safe_lang(lang)      # finisce in <html lang> (S4)
-    cooldown_t = _DL_PAGES_I18N.get("cooldown", {})
-    t = cooldown_t.get(lang, cooldown_t.get("en", {}))
+    t = _i18n.pick(_DL_PAGES_I18N.get("cooldown", {}), lang)
     p2 = t['p2'].format(s=seconds)
     auto_refresh_ms = max(seconds + 2, 5) * 1000
     # Al termine del countdown torniamo alla pagina con i bottoni di download (non al
@@ -1050,14 +1015,12 @@ def _render_dl_cooldown_page(lang="en", seconds=60, back_url=None):
 
 
 def _render_dl_page(token, book_title, remaining_str, dl_type, lang="en", m4b_available=False, has_abm=False, output_format="", retention_hours=0, archived=False, m4b_kit_available=False, translated_available=False, transfer_qr="", transfer_url="", is_mobile=False, is_android=False, is_ios=False):
-    download_t = _DL_PAGES_I18N.get("download", {})
-    t = dict(download_t.get(lang, download_t.get("en", {})))
-
     # Whitelist della lingua prima di interpolarla in contesti JS/HTML della pagina
     # (difesa XSS): `lang` arriva dal token e dovrebbe essere un codice a 2 lettere,
     # ma non vogliamo dipendere da quella garanzia in un literal JavaScript.
-    safe_lang = _i18n.safe_lang(lang)
-    lang = safe_lang
+    lang = _i18n.safe_lang(lang)
+    t = _i18n.pick(_DL_PAGES_I18N.get("download", {}), lang)
+    ui = _i18n.ui(lang)      # bottoni, donazione e trasferimento: gli stessi testi della SPA
 
     # Sec (XSS): book_title proviene dai metadati EPUB/PDF (controllati dall'autore del file).
     # Tutte le interpolazioni nel template devono passare per html.escape, altrimenti un
@@ -1065,101 +1028,31 @@ def _render_dl_page(token, book_title, remaining_str, dl_type, lang="en", m4b_av
     book_title = html_mod.escape(str(book_title or ""), quote=True)
     remaining_str = html_mod.escape(str(remaining_str or ""), quote=True)
 
-    # Single audio button matching post-generation page style
-    # SVG download icon for single-file formats, emoji for ZIP
-
+    # Un solo bottone audio, come nella pagina di fine generazione: icona SVG per
+    # i file singoli, emoji per gli ZIP.
     audio_btn_html = ""
     type_label = ""
 
-    _format_labels = {
-        "m4b": {
-            "it": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>Scarica audiolibro (M4B)</span>', "Audiobook (M4B)"),
-            "en": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>Download audiobook (M4B)</span>', "Audiobook (M4B)"),
-            "fr": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>T&eacute;l&eacute;charger l&rsquo;audiobook (M4B)</span>', "Audiobook (M4B)"),
-            "es": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>Descargar audiolibro (M4B)</span>', "Audiobook (M4B)"),
-            "de": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>H&ouml;rbuch herunterladen (M4B)</span>', "Audiobook (M4B)"),
-            "zh": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>下载有声读物 (M4B)</span>', "Audiobook (M4B)"),
-            "hi": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>ऑडियोबुक डाउनलोड करें (M4B)</span>', "Audiobook (M4B)"),
-        },
-        "mp3": {
-            "it": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>Scarica audiolibro (MP3)</span>', "Audiobook (MP3)"),
-            "en": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>Download audiobook (MP3)</span>', "Audiobook (MP3)"),
-            "fr": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>T&eacute;l&eacute;charger l&rsquo;audiobook (MP3)</span>', "Audiobook (MP3)"),
-            "es": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>Descargar audiolibro (MP3)</span>', "Audiobook (MP3)"),
-            "de": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>H&ouml;rbuch herunterladen (MP3)</span>', "Audiobook (MP3)"),
-            "zh": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>下载有声读物 (MP3)</span>', "Audiobook (MP3)"),
-            "hi": ('<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> <span>ऑडियोबुक डाउनलोड करें (MP3)</span>', "Audiobook (MP3)"),
-        },
-        "zip": {
-            "it": ("&#x2B07;&#xFE0F; <span>Scarica audiolibro (ZIP)</span>", "Audiobook (ZIP)"),
-            "en": ("&#x2B07;&#xFE0F; <span>Download audiobook (ZIP)</span>", "Audiobook (ZIP)"),
-            "fr": ("&#x2B07;&#xFE0F; <span>T&eacute;l&eacute;charger l&rsquo;audiobook (ZIP)</span>", "Audiobook (ZIP)"),
-            "es": ("&#x2B07;&#xFE0F; <span>Descargar audiolibro (ZIP)</span>", "Audiobook (ZIP)"),
-            "de": ("&#x2B07;&#xFE0F; <span>H&ouml;rbuch herunterladen (ZIP)</span>", "Audiobook (ZIP)"),
-            "zh": ("&#x2B07;&#xFE0F; <span>下载有声读物 (ZIP)</span>", "Audiobook (ZIP)"),
-            "hi": ("&#x2B07;&#xFE0F; <span>ऑडियोबुक डाउनलोड करें (ZIP)</span>", "Audiobook (ZIP)"),
-        },
-        # Kit di ripiego (M4B fallito): MP3 + capitoli + script per ricostruire l'M4B.
-        "m4b_kit": {
-            "it": ("&#x2B07;&#xFE0F; <span>Scarica audiolibro + capitoli (ZIP)</span>", "Audiobook (MP3 + capitoli)"),
-            "en": ("&#x2B07;&#xFE0F; <span>Download audiobook + chapters (ZIP)</span>", "Audiobook (MP3 + chapters)"),
-            "fr": ("&#x2B07;&#xFE0F; <span>T&eacute;l&eacute;charger l&rsquo;audiobook + chapitres (ZIP)</span>", "Audiobook (MP3 + chapitres)"),
-            "es": ("&#x2B07;&#xFE0F; <span>Descargar audiolibro + cap&iacute;tulos (ZIP)</span>", "Audiobook (MP3 + cap&iacute;tulos)"),
-            "de": ("&#x2B07;&#xFE0F; <span>H&ouml;rbuch + Kapitel herunterladen (ZIP)</span>", "Audiobook (MP3 + Kapitel)"),
-            "zh": ("&#x2B07;&#xFE0F; <span>下载有声读物 + 章节 (ZIP)</span>", "Audiobook (MP3 + 章节)"),
-            "hi": ("&#x2B07;&#xFE0F; <span>ऑडियोबुक + अध्याय डाउनलोड करें (ZIP)</span>", "Audiobook (MP3 + अध्याय)"),
-        },
-    }
-
     if dl_type == "translated":
         # Pagina a pulsante singolo: scarica il libro tradotto.
-        # Testi dal blocco "translated" (aggiunto in Task 10), con fallback
-        # sul blocco "download" e infine su stringhe IT/EN hardcoded, cosi'
-        # la pagina funziona anche prima che le traduzioni esistano.
-        tr_t = _DL_PAGES_I18N.get("translated", {})
-        tr_block = tr_t.get(lang, tr_t.get("en", {}))
-        _tr_btn_fallback = {
-            "it": "&#x1F4D6; Scarica traduzione",
-            "en": "&#x1F4D6; Download translation",
-            "fr": "&#x1F4D6; T&eacute;l&eacute;charger la traduction",
-            "es": "&#x1F4D6; Descargar traducci&oacute;n",
-            "de": "&#x1F4D6; &Uuml;bersetzung herunterladen",
-            "zh": "&#x1F4D6; 下载译文",
-            "hi": "&#x1F4D6; अनुवाद डाउनलोड करें",
-        }
-        btn_label = tr_block.get("btn") or _i18n.pick(_tr_btn_fallback, lang, merge=False)
-        _tr_type_fallback = {
-            "it": "Traduzione", "en": "Translation", "fr": "Traduction",
-            "es": "Traducción", "de": "Übersetzung", "zh": "译文",
-            "hi": "अनुवाद",
-        }
-        type_label = tr_block.get("type_label") or _i18n.pick(_tr_type_fallback, lang, merge=False)
+        tr_t = _i18n.pick(_DL_PAGES_I18N.get("translated", {}), lang)
+        type_label = tr_t["type_label"]
         if translated_available:
-            audio_btn_html = f'<p><a href="/dl/{token}/translated" class="btn">{btn_label}</a></p>'
+            audio_btn_html = f'<p><a href="/dl/{token}/translated" class="btn">{tr_t["btn"]}</a></p>'
         else:
             # Nessun bottone = vicolo cieco: la pagina diceva "traduzione pronta"
             # e non offriva nulla, lasciando l'utente a credere di aver sbagliato
             # click (incidente 04/09/2026). Meglio dichiarare l'indisponibilita'.
-            _tr_unavail = {
-                "it": "Il file di questa traduzione non &egrave; pi&ugrave; disponibile. Contattaci rispondendo all&rsquo;email di consegna: rifacciamo la traduzione senza costi aggiuntivi.",
-                "en": "The file for this translation is no longer available. Reply to the delivery email and we will redo the translation at no extra cost.",
-                "fr": "Le fichier de cette traduction n&rsquo;est plus disponible. R&eacute;pondez &agrave; l&rsquo;email de livraison : nous refaisons la traduction sans frais suppl&eacute;mentaires.",
-                "es": "El archivo de esta traducci&oacute;n ya no est&aacute; disponible. Responde al email de entrega: rehacemos la traducci&oacute;n sin coste adicional.",
-                "de": "Die Datei dieser &Uuml;bersetzung ist nicht mehr verf&uuml;gbar. Antworte auf die Zustell-E-Mail: Wir erstellen die &Uuml;bersetzung ohne Zusatzkosten neu.",
-                "zh": "该译文文件已不可用。请回复交付邮件，我们将免费重新翻译。",
-                "hi": "&#2311;&#2360; &#2309;&#2344;&#2369;&#2357;&#2366;&#2342; &#2325;&#2368; &#2347;&#2364;&#2366;&#2311;&#2354; &#2309;&#2348; &#2313;&#2346;&#2354;&#2348;&#2381;&#2343; &#2344;&#2361;&#2368;&#2306; &#2361;&#2376;&#2404; &#2337;&#2367;&#2354;&#2367;&#2357;&#2352;&#2368; &#2311;&#2350;&#2375;&#2354; &#2325;&#2366; &#2313;&#2340;&#2381;&#2340;&#2352; &#2342;&#2375;&#2306;: &#2361;&#2350; &#2348;&#2367;&#2344;&#2366; &#2309;&#2340;&#2367;&#2352;&#2367;&#2325;&#2381;&#2340; &#2358;&#2369;&#2354;&#2381;&#2325; &#2325;&#2375; &#2309;&#2344;&#2369;&#2357;&#2366;&#2342; &#2342;&#2379;&#2348;&#2366;&#2352;&#2366; &#2325;&#2352;&#2375;&#2306;&#2327;&#2375;&#2404;",
-            }
-            _msg = _i18n.pick(_tr_unavail, lang, merge=False)
             audio_btn_html = (
                 '<p style="color:#b00020;font-weight:600;line-height:1.5">'
-                f'&#9888;&#65039; {_msg}</p>')
+                f'&#9888;&#65039; {tr_t["unavailable"]}</p>')
             print(f"[dl] translated file NOT available for token {token[:8]}", flush=True)
     elif dl_type == "optimized_abm":
-        type_label = "Optimized Project (.abm)"
+        type_label = t["type_abm"]
     elif dl_type == "podcast":
         # Podcast: ZIP with chapter MP3s + RSS
         audio_btn_html = '<a href="/dl/{}/download" class="btn">{}</a>'.format(
-            token, t.get("btn_no_m4b", "&#x2B07;&#xFE0F; Download podcast"))
+            token, "⬇️ " + html_mod.escape(ui["btn_dl_podcast"]))
         type_label = "Podcast"
     elif dl_type in ("audio", "chapters"):
         # Determine format: prefer output_format from job, fallback to m4b detection.
@@ -1184,38 +1077,23 @@ def _render_dl_page(token, book_title, remaining_str, dl_type, lang="en", m4b_av
             # altrimenti degrada al solo MP3.
             fmt = "m4b_kit" if m4b_kit_available else "mp3"
 
-        if fmt == "m4b":
-            label_data = _format_labels["m4b"]
-            btn_url = f"/dl/{token}/m4b"
-        elif fmt == "m4b_kit":
-            # Il kit viene servito dallo stesso endpoint /m4b (che ripiega sul kit
-            # quando l'M4B non esiste).
-            label_data = _format_labels["m4b_kit"]
-            btn_url = f"/dl/{token}/m4b"
-        elif fmt == "mp3":
-            label_data = _format_labels["mp3"]
-            btn_url = f"/dl/{token}/download"
-        else:
-            label_data = _format_labels["zip"]
-            btn_url = f"/dl/{token}/download"
-
-        btn_label, type_label = label_data.get(lang, label_data.get("en", label_data.get("it")))
-        audio_btn_html = f'<p><a href="{btn_url}" class="btn">{btn_label}</a></p>'
+        # Il kit viene servito dallo stesso endpoint /m4b (che ripiega sul kit
+        # quando l'M4B non esiste).
+        icon, label_key, sub = {
+            "m4b": (_DL_ICON, "btn_dl_m4b", "m4b"),
+            "m4b_kit": ("⬇️", "btn_dl_m4b_kit", "m4b"),
+            "mp3": (_DL_ICON, "btn_dl_mp3", "download"),
+        }.get(fmt, ("⬇️", "btn_dl", "download"))
+        type_label = (t["type_kit"] if fmt == "m4b_kit"
+                      else f'{t["type_audiobook"]} ({fmt.upper() if fmt in ("m4b", "mp3") else "ZIP"})')
+        audio_btn_html = (f'<p><a href="/dl/{token}/{sub}" class="btn">{icon} '
+                          f'<span>{html_mod.escape(ui[label_key])}</span></a></p>')
 
     # ABM button (only if AI optimization was active)
     abm_btn_html = ""
     if has_abm:
-        _abm_labels = {
-            "it": "&#x1F4DD;&#xFE0F; Scarica testo ottimizzato (.abm)",
-            "en": "&#x1F4DD;&#xFE0F; Download optimized text (.abm)",
-            "fr": "&#x1F4DD;&#xFE0F; T&eacute;l&eacute;charger le texte optimis&eacute; (.abm)",
-            "es": "&#x1F4DD;&#xFE0F; Descargar texto optimizado (.abm)",
-            "de": "&#x1F4DD;&#xFE0F; Optimierten Text herunterladen (.abm)",
-            "zh": "&#x1F4DD;&#xFE0F; 下载优化文本 (.abm)",
-            "hi": "&#x1F4DD;&#xFE0F; ऑप्टिमाइज़्ड टेक्स्ट डाउनलोड करें (.abm)",
-        }
-        abm_label = _i18n.pick(_abm_labels, lang, merge=False)
-        abm_btn_html = f'<p><a href="/dl/{token}/abm" class="btn btn-abm">{abm_label}</a></p>'
+        abm_btn_html = (f'<p><a href="/dl/{token}/abm" class="btn btn-abm">📝️ '
+                        f'{html_mod.escape(ui["btn_dl_abm"])}</a></p>')
 
     # Retention totale: deve riflettere _ret reale del token (es. Gemini=48h,
     # standard=18h), non un valore hardcoded. Senza questo, la riga "Dopo X ore"
@@ -1230,40 +1108,7 @@ def _render_dl_page(token, book_title, remaining_str, dl_type, lang="en", m4b_av
     # QR di trasferimento job sull'app mobile (best-effort: vuoto se assente).
     transfer_html = ""
     if transfer_qr or (is_mobile and transfer_url):
-        _transfer_t = _DL_PAGES_I18N.get("transfer", {})
-        _transfer_fallback = {
-            "en": ("Transfer to the app", "Scan the QR with the AudioBook Maker &amp; Player app"),
-            "it": ("Trasferisci sull&rsquo;app", "Inquadra il QR con l&rsquo;app AudioBook Maker &amp; Player"),
-            "fr": ("Transf&eacute;rer vers l&rsquo;application", "Scannez le QR avec l&rsquo;application AudioBook Maker &amp; Player"),
-            "es": ("Transferir a la app", "Escanea el QR con la app AudioBook Maker &amp; Player"),
-            "de": ("An die App &uuml;bertragen", "Scanne den QR mit der App AudioBook Maker &amp; Player"),
-            "zh": ("传输到应用", "用 AudioBook Maker &amp; Player 应用扫描二维码"),
-            "hi": ("ऐप में स्थानांतरित करें", "AudioBook Maker &amp; Player ऐप से QR स्कैन करें"),
-        }
-        # Label del bottone mobile ("Scarica su AudioBook Maker & Player").
-        _transfer_cta = {
-            "en": "Download to AudioBook Maker &amp; Player",
-            "it": "Scarica su AudioBook Maker &amp; Player",
-            "fr": "T&eacute;l&eacute;charger dans AudioBook Maker &amp; Player",
-            "es": "Descargar en AudioBook Maker &amp; Player",
-            "de": "In AudioBook Maker &amp; Player herunterladen",
-            "zh": "下载到 AudioBook Maker &amp; Player",
-            "hi": "AudioBook Maker &amp; Player में डाउनलोड करें",
-        }
-        # Label del link secondario iOS "Apri nell'app" (custom scheme abm://).
-        _transfer_open_in_app = {
-            "en": "Open in app",
-            "it": "Apri nell&rsquo;app",
-            "fr": "Ouvrir dans l&rsquo;application",
-            "es": "Abrir en la app",
-            "de": "In der App &ouml;ffnen",
-            "zh": "在应用中打开",
-            "hi": "ऐप में खोलें",
-        }
-        _tr_block = _transfer_t.get(lang, _transfer_t.get("en", {}))
-        _title = _tr_block.get("title") or _i18n.pick(_transfer_fallback, lang, merge=False)[0]
-        _hint = _tr_block.get("hint") or _i18n.pick(_transfer_fallback, lang, merge=False)[1]
-        _app_name = "AudioBook Maker &amp; Player"
+        _title = html_mod.escape(ui["transfer_title"])
         if is_mobile and transfer_url:
             # Mobile/tablet: bottone che apre il deep link /t/<token> (App Link);
             # niente QR (inutile sul dispositivo stesso), niente hint "scan the QR".
@@ -1274,13 +1119,13 @@ def _render_dl_page(token, book_title, remaining_str, dl_type, lang="en", m4b_av
             # - altro: https diretto -> "Scarica su ..."
             if is_ios:
                 _open_url = _app_scheme_url(transfer_url)
-                _btn_label = _i18n.pick(_transfer_open_in_app, lang, merge=False)
+                _btn_label = html_mod.escape(ui["transfer_open_in_app"])
             elif is_android:
                 _open_url = _android_intent_url(transfer_url)
-                _btn_label = _i18n.pick(_transfer_cta, lang, merge=False)
+                _btn_label = html_mod.escape(t["app_cta"])
             else:
                 _open_url = transfer_url
-                _btn_label = _i18n.pick(_transfer_cta, lang, merge=False)
+                _btn_label = html_mod.escape(t["app_cta"])
             # href escapato per difesa in profondità: l'URL deriva da ABM_BASE_URL
             # (config fidata) + token server-side, ma non lo riflettiamo mai grezzo.
             _safe_url = html_mod.escape(_open_url, quote=True)
@@ -1294,9 +1139,10 @@ def _render_dl_page(token, book_title, remaining_str, dl_type, lang="en", m4b_av
                 '</div>'
             )
         else:
+            _app_name = "AudioBook Maker &amp; Player"
             _app_link = (f'<a href="{_base_url()}/get-app" '
                          f'style="color:inherit;text-decoration:underline;">{_app_name}</a>')
-            _hint_html = _hint.replace(_app_name, _app_link)
+            _hint_html = html_mod.escape(ui["transfer_hint"]).replace(_app_name, _app_link)
             transfer_html = (
                 '<div style="text-align:center;margin:28px auto;max-width:320px;">'
                 f'<h3 style="font-size:1rem;margin:0 0 8px;">{_title}</h3>'
@@ -1305,7 +1151,10 @@ def _render_dl_page(token, book_title, remaining_str, dl_type, lang="en", m4b_av
                 '</div>'
             )
 
-    return _render_page("dl_page", {"__P0__": (lang), "__P1__": (FAVICON_B64), "__P2__": (t['title']), "__P3__": (t['h2']), "__P4__": (book_title), "__P5__": (type_label), "__P6__": (audio_btn_html), "__P7__": (abm_btn_html), "__P8__": (transfer_html), "__P9__": (warn_text), "__P10__": (t['share']), "__P11__": (t['copied']), "__P12__": (safe_lang), "__P13__": (share_url), "__P14__": (share_text_js)})
+    dl_js = json.dumps({"preparing": t["preparing"], "hint": t["preparing_hint"]},
+                       ensure_ascii=False).replace("</", "<\\/")
+    page = _render_page("dl_page", {"__P0__": (lang), "__P1__": (FAVICON_B64), "__P2__": (t['title']), "__P3__": (t['h2']), "__P4__": (book_title), "__P5__": (type_label), "__P6__": (audio_btn_html), "__P7__": (abm_btn_html), "__P8__": (transfer_html), "__P9__": (warn_text), "__P10__": (t['share']), "__P11__": (t['copied']), "__P12__": (dl_js), "__P13__": (share_url), "__P14__": (share_text_js)})
+    return prefill_seo_text(page, lang)      # donazione: elementi data-t, testi della SPA
 
 
 def _owned_token_redirect(job_id, download_type):

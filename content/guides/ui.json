@@ -1,5 +1,9 @@
 {
  "it": {
+  "updated": "Ultimo aggiornamento",
+  "published": "Pubblicato",
+  "crumb": "Guide",
+  "cta": "Prova Audiobook Maker gratis",
   "footer_tagline": "Convertitore gratuito e open source da EPUB/PDF ad audiolibro. Oltre 400 voci AI, più di 50 lingue.",
   "footer_cta": "Inizia a convertire",
   "bridge_title": "Hai scaricato un ebook? Ascoltalo come audiolibro",
@@ -10,6 +14,10 @@
   "bridge_close": "Chiudi"
  },
  "en": {
+  "updated": "Last updated",
+  "published": "Published",
+  "crumb": "Guides",
+  "cta": "Try Audiobook Maker Free",
   "footer_tagline": "Free, open-source EPUB/PDF to audiobook converter. 400+ AI voices, 50+ languages.",
   "footer_cta": "Start converting",
   "bridge_title": "Downloaded an ebook? Listen to it as an audiobook",
@@ -20,16 +28,24 @@
   "bridge_close": "Close"
  },
  "fr": {
+  "updated": "Dernière mise à jour",
+  "published": "Publié",
+  "crumb": "Guides",
+  "cta": "Essaie Audiobook Maker gratuitement",
   "footer_tagline": "Convertisseur gratuit et open source d'EPUB/PDF en livre audio. Plus de 400 voix IA, plus de 50 langues.",
   "footer_cta": "Commencer la conversion",
-  "bridge_title": "Vous avez téléchargé un ebook ? Écoutez-le en livre audio",
-  "bridge_body": "Importez l'EPUB ou le PDF dans Audiobook Maker : en quelques minutes, il devient un livre audio MP3 ou M4B avec chapitres et couverture. Gratuit, sans inscription.",
-  "bridge_cta": "Transformer votre ebook en livre audio",
-  "bridge_return": "Vous avez trouvé votre livre ? Transformez-le en livre audio gratuit",
+  "bridge_title": "Tu as téléchargé un ebook ? Écoute-le en livre audio",
+  "bridge_body": "Importe l'EPUB ou le PDF dans Audiobook Maker : en quelques minutes, il devient un livre audio MP3 ou M4B avec chapitres et couverture. Gratuit, sans inscription.",
+  "bridge_cta": "Transforme ton ebook en livre audio",
+  "bridge_return": "Tu as trouvé ton livre ? Transforme-le en livre audio gratuit",
   "bridge_return_cta": "Importer l'ebook",
   "bridge_close": "Fermer"
  },
  "es": {
+  "updated": "Última actualización",
+  "published": "Publicado",
+  "crumb": "Guías",
+  "cta": "Prueba Audiobook Maker gratis",
   "footer_tagline": "Conversor gratuito y de código abierto de EPUB/PDF a audiolibro. Más de 400 voces de IA, más de 50 idiomas.",
   "footer_cta": "Empezar a convertir",
   "bridge_title": "¿Has descargado un ebook? Escúchalo como audiolibro",
@@ -40,16 +56,24 @@
   "bridge_close": "Cerrar"
  },
  "de": {
+  "updated": "Zuletzt aktualisiert",
+  "published": "Veröffentlicht",
+  "crumb": "Anleitungen",
+  "cta": "Audiobook Maker kostenlos testen",
   "footer_tagline": "Kostenloser Open-Source-Konverter von EPUB/PDF zu Hörbuch. Über 400 KI-Stimmen, mehr als 50 Sprachen.",
   "footer_cta": "Jetzt konvertieren",
-  "bridge_title": "E-Book heruntergeladen? Hören Sie es als Hörbuch",
-  "bridge_body": "Laden Sie die EPUB- oder PDF-Datei in Audiobook Maker hoch: In wenigen Minuten wird daraus ein MP3- oder M4B-Hörbuch mit Kapiteln und Cover. Kostenlos, ohne Anmeldung.",
+  "bridge_title": "E-Book heruntergeladen? Hör es dir als Hörbuch an",
+  "bridge_body": "Lade die EPUB- oder PDF-Datei in Audiobook Maker hoch: In wenigen Minuten wird daraus ein MP3- oder M4B-Hörbuch mit Kapiteln und Cover. Kostenlos, ohne Anmeldung.",
   "bridge_cta": "E-Book in ein Hörbuch umwandeln",
-  "bridge_return": "Buch gefunden? Machen Sie daraus ein kostenloses Hörbuch",
+  "bridge_return": "Buch gefunden? Mach daraus ein kostenloses Hörbuch",
   "bridge_return_cta": "E-Book hochladen",
   "bridge_close": "Schließen"
  },
  "zh": {
+  "updated": "最后更新",
+  "published": "发布于",
+  "crumb": "指南",
+  "cta": "免费试用 Audiobook Maker",
   "footer_tagline": "免费开源的 EPUB/PDF 转有声书工具。400 多种 AI 语音，50 多种语言。",
   "footer_cta": "开始转换",
   "bridge_title": "下载了电子书？把它变成有声书来听",
@@ -60,6 +84,10 @@
   "bridge_close": "关闭"
  },
  "hi": {
+  "updated": "अंतिम बार अपडेट किया गया",
+  "published": "प्रकाशित",
+  "crumb": "गाइड",
+  "cta": "Audiobook Maker मुफ़्त आज़माएँ",
   "footer_tagline": "EPUB/PDF को ऑडियोबुक में बदलने वाला मुफ़्त, ओपन-सोर्स कन्वर्टर। 400+ AI आवाज़ें, 50+ भाषाएँ।",
   "footer_cta": "कन्वर्ट करना शुरू करें",
   "bridge_title": "ईबुक डाउनलोड कर ली? उसे ऑडियोबुक की तरह सुनें",

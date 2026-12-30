@@ -493,7 +493,7 @@ def _reenqueue_orphan(job_id, rec):
         "notify_email": rec.get("notify_email", ""),
         "notify_download_type": rec.get("notify_download_type", "audio"),
         "notify_base_url": rec.get("notify_base_url", ""),
-        "notify_lang": rec.get("notify_lang", "en"),
+        "notify_lang": rec.get("notify_lang", ""),
         # Ripristina la lingua di lettura: run_optimization (prompt LLM) e
         # _audit_language (accento/rate-sample Gemini) leggono opt_lang/gen_lang/
         # lang. Senza, il recovery ricadeva sul default "it" degradando prompt e
@@ -631,7 +631,7 @@ def _send_interrupted_email(rec, refund_code=None):
     try:
         email_service._send_gemini_failed_refund_email(
             email, amt, title, "interrupted_restart", voucher_code=refund_code,
-            lang=rec.get("browser_lang") or rec.get("notify_lang") or "it",
+            lang=_i18n.job_lang(rec),
         )
     except Exception as e:
         print(f"[{rec.get('id')}] interrupted email failed (non-fatal): {e}")
@@ -649,7 +649,7 @@ def _send_translate_refund_email(rec, refund_code):
         email_service._send_voucher_email(
             refund_code, email, float(v.get("amount_eur", 0) or 0),
             rec.get("original_filename", ""), kind="translation",
-            lang=rec.get("notify_lang") or rec.get("browser_lang") or "en")
+            lang=_i18n.job_lang(rec))
     except Exception as e:
         print(f"[{rec.get('id')}] translate refund email failed (non-fatal): {e}")
 

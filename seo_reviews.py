@@ -17,47 +17,13 @@ from datetime import datetime, timezone
 
 import community_store
 import seo_ld as _seo_ld
-from i18n import pick as _i18n_pick
+from i18n import load as _i18n_load, pick as _i18n_pick
 
 
-# Visible heading per UI language
-_REVIEWS_HEADING = {
-    "it": "Recensioni degli Utenti",
-    "en": "User Reviews",
-    "fr": "Avis des Utilisateurs",
-    "es": "Reseñas de Usuarios",
-    "de": "Nutzerbewertungen",
-    "zh": "用户评价",
-    "hi": "उपयोगकर्ता समीक्षाएं",
-}
-_AVG_LABEL = {
-    "it": "Media", "en": "Average", "fr": "Moyenne",
-    "es": "Media", "de": "Durchschnitt", "zh": "平均",
-    "hi": "औसत",
-}
-_BASED_ON = {
-    "it": "su {n} recensioni",
-    "en": "based on {n} reviews",
-    "fr": "sur {n} avis",
-    "es": "basado en {n} reseñas",
-    "de": "basierend auf {n} Bewertungen",
-    "zh": "基于 {n} 条评价",
-    "hi": "{n} समीक्षाओं के आधार पर",
-}
-_NO_REVIEWS = {
-    "it": "Ancora nessuna recensione.",
-    "en": "No reviews yet.",
-    "fr": "Aucun avis pour le moment.",
-    "es": "Aún no hay reseñas.",
-    "de": "Noch keine Bewertungen.",
-    "zh": "暂无评价。",
-    "hi": "अभी तक कोई समीक्षा नहीं.",
-}
-_ANON = {
-    "it": "Anonimo", "en": "Anonymous", "fr": "Anonyme",
-    "es": "Anónimo", "de": "Anonym", "zh": "匿名",
-    "hi": "अज्ञात",
-}
+def _t(lang: str) -> dict:
+    """Etichette della sezione recensioni (`reviews_*` di i18n/site_pages.json)."""
+    return _i18n_pick(_i18n_load("site_pages"), lang)
+
 
 # Visible block + JSON-LD review[] cap. Higher counts bloat the page without
 # extra ranking benefit (Google only previews ~3-5 in rich results).
@@ -103,10 +69,10 @@ def build_reviews(lang: str) -> dict:
         items = []
     items = sorted(items, key=lambda x: x.get("created_at", 0), reverse=True)
     total = len(items)
-    heading = _i18n_pick(_REVIEWS_HEADING, lang, merge=False)
+    heading = _t(lang)["reviews_heading"]
 
     if total == 0:
-        empty = _i18n_pick(_NO_REVIEWS, lang, merge=False)
+        empty = _t(lang)["reviews_none"]
         html_block = (
             f'<section id="reviews" class="seo-block">'
             f'<h2>{_html.escape(heading)}</h2>'
@@ -118,7 +84,7 @@ def build_reviews(lang: str) -> dict:
 
     avg = round(sum(int(it.get("rating", 0)) for it in items) / total, 2)
     latest_ts = max(int(it.get("created_at", 0)) for it in items)
-    anon_label = _i18n_pick(_ANON, lang, merge=False)
+    anon_label = _t(lang)["reviews_anonymous"]
 
     review_entries: list[dict] = []
     visible_items: list[dict] = []
@@ -183,8 +149,8 @@ def build_reviews(lang: str) -> dict:
         + "</script>"
     )
 
-    avg_label = _i18n_pick(_AVG_LABEL, lang, merge=False)
-    based_on = _i18n_pick(_BASED_ON, lang, merge=False).format(n=total)
+    avg_label = _t(lang)["reviews_average"]
+    based_on = _t(lang)["reviews_based_on"].format(n=total)
     summary_stars = _stars_html(int(round(avg)))
 
     items_html_parts = []

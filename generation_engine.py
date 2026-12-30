@@ -23,7 +23,7 @@ import html as _htmlesc
 import json
 import os
 import queue
-from i18n import norm_lang as _norm_lang, pick as _i18n_pick
+from i18n import job_lang as _job_lang, load as _i18n_load, norm_lang as _norm_lang, pick as _i18n_pick
 from jsonl_audit import MonthlyJsonl as _MonthlyJsonl
 from book_model import BookInfo, Chapter
 import jsonl_audit as _jsonl_audit
@@ -1602,88 +1602,13 @@ def _generate_optimized_abm(job_id):
 # ---------------------------------------------------------------------------
 
 # ── Email: blocco "dettagli di generazione" ─────────────────────────────────
-# Frasi con placeholder {…} formattate in Python. Entità HTML per gli accenti,
-# come le altre chiavi email. I nomi modello PREMIUM usano le stesse stringhe
-# del selettore UI (lbl_model_flash31/38) — deroga naming confermata 2026-06-06.
+# I nomi modello PREMIUM usano le stesse stringhe del selettore UI
+# (lbl_model_flash31/38) — deroga naming confermata 2026-06-06.
 _EMAIL_MODEL_LABELS = {
     "flash31": "Gemini 3.1 Flash TTS",
     "flash38": "Gemini 3.8 TTS [PREMIUM+]",
     "simba-3.5": "Speechify.AI Simba 3.5",
 }
-
-_email_details_i18n = {
-    "it": {
-        "lang_line": "Hai generato questo audiolibro in lingua <strong>{lang}</strong> utilizzando <strong>{voice_type}</strong>.",
-        "voice_type_standard": "Voci Standard",
-        "voice_type_premium": "Voci PREMIUM",
-        "voice_line": "Hai scelto la voce <strong>{voice}</strong> a velocit&agrave; <strong>{speed}</strong>.",
-        "speed_normal": "normale",
-        "style_line": "Istruzioni di stile: &laquo;{style}&raquo;.",
-        "opt_yes": "Il testo &egrave; stato ottimizzato con l'AI prima della generazione audio.",
-        "opt_no": "Il testo non &egrave; stato ottimizzato con l'AI.",
-    },
-    "en": {
-        "lang_line": "You generated this audiobook in <strong>{lang}</strong> using <strong>{voice_type}</strong>.",
-        "voice_type_standard": "Standard Voices",
-        "voice_type_premium": "PREMIUM Voices",
-        "voice_line": "You chose the voice <strong>{voice}</strong> at <strong>{speed}</strong> speed.",
-        "speed_normal": "normal",
-        "style_line": "Style instructions: &ldquo;{style}&rdquo;.",
-        "opt_yes": "The text has been optimized with AI before audio generation.",
-        "opt_no": "The text was not optimized with AI.",
-    },
-    "fr": {
-        "lang_line": "Vous avez g&eacute;n&eacute;r&eacute; ce livre audio en langue <strong>{lang}</strong> avec les <strong>{voice_type}</strong>.",
-        "voice_type_standard": "Voix Standard",
-        "voice_type_premium": "Voix PREMIUM",
-        "voice_line": "Vous avez choisi la voix <strong>{voice}</strong> &agrave; vitesse <strong>{speed}</strong>.",
-        "speed_normal": "normale",
-        "style_line": "Instructions de style&nbsp;: &laquo;&nbsp;{style}&nbsp;&raquo;.",
-        "opt_yes": "Le texte a &eacute;t&eacute; optimis&eacute; par l'IA avant la g&eacute;n&eacute;ration audio.",
-        "opt_no": "Le texte n'a pas &eacute;t&eacute; optimis&eacute; par l'IA.",
-    },
-    "es": {
-        "lang_line": "Has generado este audiolibro en idioma <strong>{lang}</strong> utilizando <strong>{voice_type}</strong>.",
-        "voice_type_standard": "Voces Est&aacute;ndar",
-        "voice_type_premium": "Voces PREMIUM",
-        "voice_line": "Has elegido la voz <strong>{voice}</strong> a velocidad <strong>{speed}</strong>.",
-        "speed_normal": "normal",
-        "style_line": "Instrucciones de estilo: &laquo;{style}&raquo;.",
-        "opt_yes": "El texto ha sido optimizado con IA antes de la generaci&oacute;n de audio.",
-        "opt_no": "El texto no ha sido optimizado con IA.",
-    },
-    "de": {
-        "lang_line": "Sie haben dieses H&ouml;rbuch in der Sprache <strong>{lang}</strong> mit <strong>{voice_type}</strong> erstellt.",
-        "voice_type_standard": "Standard-Stimmen",
-        "voice_type_premium": "PREMIUM-Stimmen",
-        "voice_line": "Sie haben die Stimme <strong>{voice}</strong> mit Geschwindigkeit <strong>{speed}</strong> gew&auml;hlt.",
-        "speed_normal": "normal",
-        "style_line": "Stilanweisungen: &bdquo;{style}&ldquo;.",
-        "opt_yes": "Der Text wurde vor der Audioerzeugung mit KI optimiert.",
-        "opt_no": "Der Text wurde nicht mit KI optimiert.",
-    },
-    "pt": {
-        "lang_line": "Voc&ecirc; gerou este audiolivro no idioma <strong>{lang}</strong> usando <strong>{voice_type}</strong>.",
-        "voice_type_standard": "Vozes Padr&atilde;o",
-        "voice_type_premium": "Vozes PREMIUM",
-        "voice_line": "Voc&ecirc; escolheu a voz <strong>{voice}</strong> na velocidade <strong>{speed}</strong>.",
-        "speed_normal": "normal",
-        "style_line": "Instru&ccedil;&otilde;es de estilo: &laquo;{style}&raquo;.",
-        "opt_yes": "O texto foi otimizado com IA antes da gera&ccedil;&atilde;o do &aacute;udio.",
-        "opt_no": "O texto n&atilde;o foi otimizado com IA.",
-    },
-    "zh": {
-        "lang_line": "您使用<strong>{voice_type}</strong>生成了 <strong>{lang}</strong> 语言的有声书。",
-        "voice_type_standard": "标准语音",
-        "voice_type_premium": "PREMIUM 语音",
-        "voice_line": "您选择了语音 <strong>{voice}</strong>，语速 <strong>{speed}</strong>。",
-        "speed_normal": "正常",
-        "style_line": "风格指令：「{style}」。",
-        "opt_yes": "文本在音频生成前已经过 AI 优化。",
-        "opt_no": "文本未经过 AI 优化。",
-    },
-}
-
 
 def _friendly_voice_name(voice):
     """Nome amichevole della voce: 'it-IT-IsabellaNeural' -> 'Isabella',
@@ -1734,12 +1659,13 @@ def _generation_details_lines(job, lang):
     """Righe HTML localizzate con i parametri di generazione (lingua+tipo voce,
     voce+velocita', modello e stile per PREMIUM, ottimizzazione AI).
 
-    Fonte unica dei testi (_email_details_i18n): usata sia dall'email di
+    Fonte unica dei testi (`details_*` di i18n/job_emails.json): usata sia dall'email di
     completamento sia dal pannello "Audiolibro pronto" del wizard (via
     gen_details_html nel payload done di /api/progress). I campi utente sono
     HTML-escaped. Solleva su input malformato: la difensivita' (return '')
     resta nei chiamanti."""
-    d = _i18n_pick(_email_details_i18n, lang, merge=False)
+    d = {k.removeprefix("details_"): v for k, v in _i18n_pick(_i18n_load("job_emails"), lang).items()
+         if k.startswith("details_")}
     voice = (job.get("voice") or "").strip()
     is_premium = _is_premium_voice(voice)
     lines = []
@@ -1761,10 +1687,10 @@ def _generation_details_lines(job, lang):
         voice_type += " (" + _htmlesc.escape(re.sub(r"\s*\(([^()]*)\)", r" \1", model).strip()) + ")"
     if lang_code:
         lines.append(d["lang_line"].format(
-            lang=_htmlesc.escape(lang_code), voice_type=voice_type))
+            book_lang=_htmlesc.escape(lang_code), voice_type=voice_type))
 
     # 2) Voce + velocità ("+0%" -> normale, altrimenti valore raw).
-    vname = _friendly_voice_name(voice)
+    vname = d["own_voice"] if _is_cloned_voice(voice) else _friendly_voice_name(voice)
     rate = (job.get("rate") or "").strip()
     speed = d["speed_normal"] if rate in ("", "+0%", "0%", "+0") else rate
     if vname:
@@ -1836,7 +1762,7 @@ def _create_download_token(job_id):
         # questo token serve l'audio, mai la pagina della traduzione.
         dl_type = "podcast" if job.get("output_format") == "zip_rss" else "audio"
     base_url = job.get("notify_base_url", "").rstrip("/")
-    lang = job.get("notify_lang", "en")
+    lang = _job_lang(job)
     token = str(uuid.uuid4())
     _download_tokens[token] = {
         "job_id": job_id,
@@ -1929,9 +1855,9 @@ def _materialize_admin_copies(job_id):
 
 
 # ---------------------------------------------------------------------------
-# Email di notifica — testi i18n centralizzati e template HTML comune.
-# I testi sono VERBATIM quelli storici dei sender (fissati byte-per-byte da
-# test/test_email_i18n_golden.py: qualunque modifica involontaria fallisce li').
+# Email di notifica — testi in i18n/job_emails.json e template HTML comune.
+# test/test_email_i18n_golden.py fissa il risultato: qualunque modifica
+# involontaria fallisce li'.
 # ---------------------------------------------------------------------------
 
 def _email_html_body(t, dl_url, details_html=None, podcast_section=None):
@@ -1955,206 +1881,29 @@ def _email_html_body(t, dl_url, details_html=None, podcast_section=None):
 {podcast_line}      <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
       <p style="color:#999;font-size:12px">
         {t['footer']}
-        {('Visita ' + BASE_URL) if BASE_URL else ''}
+        {t['visit'] if BASE_URL else ''}
       </p>
     </div>
     """
 
 
-def _partial_email_texts(book_title, failed_ratio):
-    """i18n dell'avviso di consegna parziale: oltre la soglia PARTIAL una parte
-    del testo e' rimasta muta (silenzio di ripiego). Sostituisce il "completata
-    con successo" del corpo e aggiunge un riquadro di avviso."""
+def _job_email_texts(section, lang, book_title="", **values):
+    """Testi di un'email di lavoro nella lingua dell'utente: le chiavi
+    `<section>_*` di i18n/job_emails.json senza il prefisso, piu' `footer` e
+    `visit`. Sezioni: done, partial (consegna con tratti muti), optimized,
+    optfail, genfail (premium non riuscita), translated.
+
+    Il titolo viene dai metadati del file caricato: nell'HTML va escapato, nel
+    subject (testo) resta com'e' (S5, 2026-10-12)."""
     title_html = _htmlesc.escape(str(book_title or ""))
-    pct = max(1, round(float(failed_ratio or 0) * 100))
-    return {
-        "it": {
-            "body": f"La generazione di <strong>{title_html}</strong> &egrave; terminata, ma non tutto l'audio &egrave; stato prodotto.",
-            "notice": f"&#x26A0;&#xFE0F; Circa il {pct}% del testo non &egrave; stato convertito in voce per un problema temporaneo del servizio: in quei punti l'audio &egrave; muto. Ti consigliamo di generare di nuovo il libro.",
-        },
-        "en": {
-            "body": f"The generation of <strong>{title_html}</strong> has finished, but not all of the audio could be produced.",
-            "notice": f"&#x26A0;&#xFE0F; About {pct}% of the text could not be converted to speech because of a temporary service problem: in those passages the audio is silent. We recommend generating the book again.",
-        },
-        "fr": {
-            "body": f"La g&eacute;n&eacute;ration de <strong>{title_html}</strong> est termin&eacute;e, mais tout l'audio n'a pas pu &ecirc;tre produit.",
-            "notice": f"&#x26A0;&#xFE0F; Environ {pct} % du texte n'a pas pu &ecirc;tre converti en voix &agrave; cause d'un probl&egrave;me temporaire du service : &agrave; ces endroits, l'audio est muet. Nous vous conseillons de g&eacute;n&eacute;rer &agrave; nouveau le livre.",
-        },
-        "es": {
-            "body": f"La generaci&oacute;n de <strong>{title_html}</strong> ha terminado, pero no se ha podido producir todo el audio.",
-            "notice": f"&#x26A0;&#xFE0F; Alrededor del {pct}% del texto no se ha podido convertir en voz por un problema temporal del servicio: en esos pasajes el audio est&aacute; en silencio. Te recomendamos generar el libro de nuevo.",
-        },
-        "de": {
-            "body": f"Die Erstellung von <strong>{title_html}</strong> ist abgeschlossen, aber nicht das gesamte Audio konnte erzeugt werden.",
-            "notice": f"&#x26A0;&#xFE0F; Etwa {pct} % des Textes konnten wegen eines vor&uuml;bergehenden Dienstproblems nicht in Sprache umgewandelt werden: An diesen Stellen ist das Audio stumm. Wir empfehlen, das Buch erneut zu erstellen.",
-        },
-        "pt": {
-            "body": f"A gera&ccedil;&atilde;o de <strong>{title_html}</strong> terminou, mas nem todo o &aacute;udio p&ocirc;de ser produzido.",
-            "notice": f"&#x26A0;&#xFE0F; Cerca de {pct}% do texto n&atilde;o p&ocirc;de ser convertido em voz devido a um problema tempor&aacute;rio do servi&ccedil;o: nesses trechos o &aacute;udio est&aacute; em sil&ecirc;ncio. Recomendamos gerar o livro novamente.",
-        },
-        "zh": {
-            "body": f"<strong>{title_html}</strong> 的生成已结束，但部分音频未能生成。",
-            "notice": f"&#x26A0;&#xFE0F; 由于服务临时出现问题，约 {pct}% 的文本未能转换为语音：这些段落的音频为静音。建议您重新生成本书。",
-        },
-    }
-
-
-def _completion_email_texts(book_title, retention_h):
-    """i18n email di completamento generazione (audio/podcast)."""
-    # Il titolo viene dai metadati del file caricato: nell'HTML va escapato,
-    # nel subject (testo) resta com'e' (S5, 2026-10-12).
-    title_html = _htmlesc.escape(str(book_title or ""))
-    return {
-        "it": {
-            "subject": f"Audiobook Maker — \"{book_title}\" pronto per il download",
-            "heading": "&#x1F3A7; Il tuo audiolibro &egrave; pronto!",
-            "body": f"La generazione di <strong>{title_html}</strong> &egrave; stata completata con successo.",
-            "btn": "&#x2B07;&#xFE0F; Scarica il tuo libro",
-            "warn": f"&#x23F0; Attenzione: i file saranno disponibili per il download soltanto per {retention_h} ore a partire dalla ricezione di questa email. Dopo tale periodo verranno cancellati automaticamente.",
-            "podcast_intro": "&#x1F399;&#xFE0F; <strong>Istruzioni per la pubblicazione del Podcast</strong>",
-            "podcast_p1": f"Il file ZIP scaricato contiene tutti i file necessari per il tuo podcast. Per renderlo fruibile online, <strong>decomprimi il file ZIP</strong> e carica tutti i file contenuti sul tuo server web, in modo che siano raggiungibili all'indirizzo:",
-            "podcast_p2": f"Il file XML del feed RSS del podcast sar&agrave;:",
-            "podcast_p3": f"Per rendere il podcast disponibile su app come <strong>Pocket Casts</strong>, <strong>Apple Podcasts (iTunes)</strong> o altri aggregatori, fornisci l'indirizzo del file XML come URL del feed.",
-            "footer": "Questa email &egrave; stata generata automaticamente da Audiobook Maker.",
-        },
-        "en": {
-            "subject": f"Audiobook Maker — \"{book_title}\" ready for download",
-            "heading": "&#x1F3A7; Your audiobook is ready!",
-            "body": f"The generation of <strong>{title_html}</strong> has been completed successfully.",
-            "btn": "&#x2B07;&#xFE0F; Download your book",
-            "warn": f"&#x23F0; Please note: the files will be available for download for {retention_h} hours only from the time you receive this email. After that, they will be automatically deleted.",
-            "podcast_intro": "&#x1F399;&#xFE0F; <strong>Podcast Publishing Instructions</strong>",
-            "podcast_p1": f"The downloaded ZIP file contains all the files needed for your podcast. To make it available online, <strong>extract the ZIP file</strong> and upload all files to your web server so they are reachable at:",
-            "podcast_p2": f"The podcast RSS feed XML file will be:",
-            "podcast_p3": f"To make the podcast available on apps like <strong>Pocket Casts</strong>, <strong>Apple Podcasts (iTunes)</strong> or other aggregators, provide the XML file URL as the feed URL.",
-            "footer": "This email was automatically generated by Audiobook Maker.",
-        },
-        "fr": {
-            "subject": f"Audiobook Maker — \"{book_title}\" pr&ecirc;t au t&eacute;l&eacute;chargement",
-            "heading": "&#x1F3A7; Votre livre audio est pr&ecirc;t !",
-            "body": f"La g&eacute;n&eacute;ration de <strong>{title_html}</strong> a &eacute;t&eacute; compl&eacute;t&eacute;e avec succ&egrave;s.",
-            "btn": "&#x2B07;&#xFE0F; T&eacute;l&eacute;charger votre livre",
-            "warn": f"&#x23F0; Attention : les fichiers seront disponibles au t&eacute;l&eacute;chargement pendant {retention_h} heures seulement &agrave; compter de la r&eacute;ception de cet email. Pass&eacute; ce d&eacute;lai, ils seront automatiquement supprim&eacute;s.",
-            "podcast_intro": "&#x1F399;&#xFE0F; <strong>Instructions de publication du podcast</strong>",
-            "podcast_p1": f"Le fichier ZIP t&eacute;l&eacute;charg&eacute; contient tous les fichiers n&eacute;cessaires &agrave; votre podcast. Pour le rendre accessible en ligne, <strong>d&eacute;compressez le fichier ZIP</strong> et t&eacute;l&eacute;versez tous les fichiers sur votre serveur web, de sorte qu'ils soient accessibles &agrave; l'adresse :",
-            "podcast_p2": f"Le fichier XML du flux RSS du podcast sera :",
-            "podcast_p3": f"Pour rendre le podcast disponible sur des apps comme <strong>Pocket Casts</strong>, <strong>Apple Podcasts (iTunes)</strong> ou d'autres agr&eacute;gateurs, fournissez l'URL du fichier XML comme URL du flux.",
-            "footer": "Cet email a &eacute;t&eacute; g&eacute;n&eacute;r&eacute; automatiquement par Audiobook Maker.",
-        },
-        "es": {
-            "subject": f"Audiobook Maker — \"{book_title}\" listo para descargar",
-            "heading": "&#x1F3A7; &iexcl;Tu audiolibro est&aacute; listo!",
-            "body": f"La generaci&oacute;n de <strong>{title_html}</strong> se ha completado con &eacute;xito.",
-            "btn": "&#x2B07;&#xFE0F; Descargar tu libro",
-            "warn": f"&#x23F0; Atenci&oacute;n: los archivos estar&aacute;n disponibles para descargar solo durante {retention_h} horas desde la recepci&oacute;n de este email. Despu&eacute;s de ese periodo se eliminar&aacute;n autom&aacute;ticamente.",
-            "podcast_intro": "&#x1F399;&#xFE0F; <strong>Instrucciones para publicar el podcast</strong>",
-            "podcast_p1": f"El archivo ZIP descargado contiene todos los archivos necesarios para tu podcast. Para hacerlo accesible en l&iacute;nea, <strong>descomprime el archivo ZIP</strong> y sube todos los archivos a tu servidor web para que sean accesibles en:",
-            "podcast_p2": f"El archivo XML del feed RSS del podcast ser&aacute;:",
-            "podcast_p3": f"Para que el podcast est&eacute; disponible en apps como <strong>Pocket Casts</strong>, <strong>Apple Podcasts (iTunes)</strong> u otros agregadores, proporciona la URL del archivo XML como URL del feed.",
-            "footer": "Este email fue generado autom&aacute;ticamente por Audiobook Maker.",
-        },
-        "de": {
-            "subject": f"Audiobook Maker — \"{book_title}\" bereit zum Download",
-            "heading": "&#x1F3A7; Dein H&ouml;rbuch ist fertig!",
-            "body": f"Die Generierung von <strong>{title_html}</strong> wurde erfolgreich abgeschlossen.",
-            "btn": "&#x2B07;&#xFE0F; Dein Buch herunterladen",
-            "warn": f"&#x23F0; Hinweis: Die Dateien stehen nur {retention_h} Stunden ab Erhalt dieser E-Mail zum Download bereit. Danach werden sie automatisch gel&ouml;scht.",
-            "podcast_intro": "&#x1F399;&#xFE0F; <strong>Anleitung zur Podcast-Ver&ouml;ffentlichung</strong>",
-            "podcast_p1": f"Die heruntergeladene ZIP-Datei enth&auml;lt alle Dateien f&uuml;r deinen Podcast. Um ihn online verf&uuml;gbar zu machen, <strong>entpacke die ZIP-Datei</strong> und lade alle Dateien auf deinen Webserver hoch, sodass sie unter folgender Adresse erreichbar sind:",
-            "podcast_p2": f"Die XML-Datei des Podcast-RSS-Feeds lautet:",
-            "podcast_p3": f"Um den Podcast in Apps wie <strong>Pocket Casts</strong>, <strong>Apple Podcasts (iTunes)</strong> oder anderen Aggregatoren verf&uuml;gbar zu machen, gib die URL der XML-Datei als Feed-URL an.",
-            "footer": "Diese E-Mail wurde automatisch von Audiobook Maker generiert.",
-        },
-        "pt": {
-            "subject": f"Audiobook Maker — \"{book_title}\" pronto para o download",
-            "heading": "&#x1F3A7; Seu audiolivro est&aacute; pronto!",
-            "body": f"A gera&ccedil;&atilde;o de <strong>{title_html}</strong> foi conclu&iacute;da com sucesso.",
-            "btn": "&#x2B07;&#xFE0F; Baixar seu livro",
-            "warn": f"&#x23F0; Aten&ccedil;&atilde;o: os arquivos estar&atilde;o dispon&iacute;veis para download por apenas {retention_h} horas a partir do recebimento deste e-mail. Ap&oacute;s esse per&iacute;odo, eles ser&atilde;o exclu&iacute;dos automaticamente.",
-            "podcast_intro": "&#x1F399;&#xFE0F; <strong>Instru&ccedil;&otilde;es de publica&ccedil;&atilde;o do Podcast</strong>",
-            "podcast_p1": f"O arquivo ZIP baixato cont&eacute;m todos os arquivos necess&aacute;rios para o seu podcast. Para torn&aacute;-lo acess&iacute;vel online, <strong>descompacte o arquivo ZIP</strong> e envie todos os arquivos para o seu servidor web, para que sejam acess&iacute;veis em:",
-            "podcast_p2": f"O arquivo XML do feed RSS do podcast ser&aacute;:",
-            "podcast_p3": f"Para tornar o podcast dispon&iacute;vel em aplicativos como <strong>Pocket Casts</strong>, <strong>Apple Podcasts (iTunes)</strong> ou outros agregadores, forne&ccedil;a o URL do arquivo XML como o URL do feed.",
-            "footer": "Este e-mail foi gerado automaticamente pelo Audiobook Maker.",
-        },
-        "zh": {
-            "subject": f"Audiobook Maker — \"{book_title}\" 已准备好下载",
-            "heading": "&#x1F3A7; 您的有声读物已准备好！",
-            "body": f"<strong>{title_html}</strong> 已成功生成。",
-            "btn": "&#x2B07;&#xFE0F; 下载您的书籍",
-            "warn": f"&#x23F0; 请注意：文件仅在收到此邮件后{retention_h}小时内可供下载。之后将自动删除。",
-            "podcast_intro": "&#x1F399;&#xFE0F; <strong>播客发布说明</strong>",
-            "podcast_p1": f"下载的ZIP文件包含播客所需的所有文件。要在线发布，请<strong>解压ZIP文件</strong>，并将所有文件上传到您的网络服务器，使其可通过以下地址访问：",
-            "podcast_p2": f"播客RSS订阅源的XML文件地址为：",
-            "podcast_p3": f"要在<strong>Pocket Casts</strong>、<strong>Apple Podcasts (iTunes)</strong>等应用上发布播客，请将XML文件的URL作为订阅源地址提供。",
-            "footer": "此邮件由 Audiobook Maker 自动生成。",
-        },
-    }
-
-
-def _opt_email_texts(book_title, retention_h):
-    """i18n email di ottimizzazione testo completata (.abm)."""
-    # Il titolo viene dai metadati del file caricato: nell'HTML va escapato,
-    # nel subject (testo) resta com'e' (S5, 2026-10-12).
-    title_html = _htmlesc.escape(str(book_title or ""))
-    return {
-        "it": {
-            "subject": f"Audiobook Maker — \"{book_title}\" ottimizzazione testo completata",
-            "heading": "&#x2728; Ottimizzazione testo completata!",
-            "body": f"L'ottimizzazione AI del testo di <strong>{title_html}</strong> per la sintesi vocale &egrave; stata completata con successo.",
-            "btn": "&#x2B07;&#xFE0F; Scarica il tuo libro",
-            "warn": f"&#x23F0; Attenzione: il file sar&agrave; disponibile per il download soltanto per {retention_h} ore.",
-            "footer": "Questa email &egrave; stata generata automaticamente da Audiobook Maker.",
-        },
-        "en": {
-            "subject": f"Audiobook Maker — \"{book_title}\" text optimization completed",
-            "heading": "&#x2728; Text optimization completed!",
-            "body": f"The AI text optimization of <strong>{title_html}</strong> for speech synthesis has been completed successfully.",
-            "btn": "&#x2B07;&#xFE0F; Download your book",
-            "warn": f"&#x23F0; Please note: the file will be available for download for {retention_h} hours only.",
-            "footer": "This email was automatically generated by Audiobook Maker.",
-        },
-        "fr": {
-            "subject": f"Audiobook Maker — \"{book_title}\" optimisation du texte termin&eacute;e",
-            "heading": "&#x2728; Optimisation du texte termin&eacute;e !",
-            "body": f"L'optimisation AI du texte de <strong>{title_html}</strong> pour la synth&egrave;se vocale a &eacute;t&eacute; compl&eacute;t&eacute;e avec succ&egrave;s.",
-            "btn": "&#x2B07;&#xFE0F; T&eacute;l&eacute;charger votre livre",
-            "warn": f"&#x23F0; Attention : le fichier sera disponible au t&eacute;l&eacute;chargement pendant {retention_h} heures seulement.",
-            "footer": "Cet email a &eacute;t&eacute; g&eacute;n&eacute;r&eacute; automatiquement par Audiobook Maker.",
-        },
-        "es": {
-            "subject": f"Audiobook Maker — \"{book_title}\" optimizaci&oacute;n de texto completada",
-            "heading": "&#x2728; &iexcl;Optimizaci&oacute;n de texto completada!",
-            "body": f"La optimizaci&oacute;n AI del texto de <strong>{title_html}</strong> para la s&iacute;ntesis de voz se ha completado con &eacute;xito.",
-            "btn": "&#x2B07;&#xFE0F; Descargar tu libro",
-            "warn": f"&#x23F0; Atenci&oacute;n: el archivo estar&aacute; disponible para descargar solo durante {retention_h} horas.",
-            "footer": "Este email fue generado autom&aacute;ticamente por Audiobook Maker.",
-        },
-        "de": {
-            "subject": f"Audiobook Maker — \"{book_title}\" Textoptimierung abgeschlossen",
-            "heading": "&#x2728; Textoptimierung abgeschlossen!",
-            "body": f"Die KI-Textoptimierung von <strong>{title_html}</strong> f&uuml;r die Sprachsynthese wurde erfolgreich abgeschlossen.",
-            "btn": "&#x2B07;&#xFE0F; Dein Buch herunterladen",
-            "warn": f"&#x23F0; Hinweis: Die Datei steht nur {retention_h} Stunden zum Download bereit.",
-            "footer": "Diese E-Mail wurde automatisch von Audiobook Maker generiert.",
-        },
-        "pt": {
-            "subject": f"Audiobook Maker — \"{book_title}\" otimiza&ccedil;&atilde;o de texto conclu&iacute;da",
-            "heading": "&#x2728; Otimiza&ccedil;&atilde;o de texto conclu&iacute;da!",
-            "body": f"A otimiza&ccedil;&atilde;o AI do texto de <strong>{title_html}</strong> para s&iacute;ntese de voz foi conclu&iacute;da com sucesso.",
-            "btn": "&#x2B07;&#xFE0F; Baixar seu livro",
-            "warn": f"&#x23F0; Aten&ccedil;&atilde;o: o arquivo estar&aacute; dispon&iacute;vel para download por apenas {retention_h} horas.",
-            "footer": "Este e-mail foi gerado automaticamente pelo Audiobook Maker.",
-        },
-        "zh": {
-            "subject": f"Audiobook Maker — \"{book_title}\" 文本优化已完成",
-            "heading": "&#x2728; 文本优化已完成！",
-            "body": f"<strong>{title_html}</strong> 的AI文本优化已成功完成。",
-            "btn": "&#x2B07;&#xFE0F; 下载您的书籍",
-            "warn": f"&#x23F0; 请注意：文件仅在{retention_h}小时内可供下载。",
-            "footer": "此邮件由 Audiobook Maker 自动生成。",
-        },
-    }
+    out = {}
+    for key, testo in _i18n_pick(_i18n_load("job_emails"), lang).items():
+        name = key.removeprefix(section + "_")
+        if name != key:
+            out[name] = testo.format(title=book_title if name == "subject" else title_html, **values)
+        elif key in ("footer", "visit"):
+            out[key] = testo.format(url=BASE_URL)
+    return out
 
 
 def _send_completion_email(job_id):
@@ -2194,7 +1943,7 @@ def _send_completion_email(job_id):
     book_title = info.title if info else "Audiobook"
     dl_type = job.get("notify_download_type", "audio")
     base_url = job.get("notify_base_url", "").rstrip("/")
-    lang = job.get("notify_lang", "en")
+    lang = _job_lang(job)
 
     # Generate unique download token with job snapshot for restart survival.
     # Punto unico di costruzione del record: _create_download_token (idempotente).
@@ -2221,9 +1970,7 @@ def _send_completion_email(job_id):
     base_url_html = _htmlesc.escape(base_url)
     rss_url_html = _htmlesc.escape(rss_url)
 
-    _email_i18n = _completion_email_texts(book_title, retention_h)
-
-    t = dict(_i18n_pick(_email_i18n, lang, merge=False))
+    t = _job_email_texts("done", lang, book_title, hours=retention_h)
 
     # Podcast section (only for podcast downloads)
     podcast_section = ""
@@ -2247,8 +1994,9 @@ def _send_completion_email(job_id):
     if job.get("status") == "partial":
         # Oltre la soglia PARTIAL il file ha tratti muti: niente "completata
         # con successo", e l'avviso sta sopra il bottone di download.
-        _pt = _i18n_pick(_partial_email_texts(book_title, job.get("failed_chunks_ratio")),
-                         lang, merge=False)
+        _pt = _job_email_texts(
+            "partial", lang, book_title,
+            pct=max(1, round(float(job.get("failed_chunks_ratio") or 0) * 100)))
         t["body"] = _pt["body"]
         details_html = (f'<p style="margin:16px 0;padding:12px 16px;background:#fff7ed;'
                         f'border-left:4px solid #d97706;border-radius:4px">{_pt["notice"]}</p>'
@@ -2282,7 +2030,7 @@ def _send_optimization_email(job_id):
     email = job["notify_email"]
     info = job.get("info")
     book_title = info.title if info else "Audiobook"
-    lang = job.get("notify_lang", "en")
+    lang = _job_lang(job)
 
     token = str(uuid.uuid4())
     abm_path = job.get("optimized_abm_path", "")
@@ -2318,9 +2066,7 @@ def _send_optimization_email(job_id):
 
     dl_url = f"{BASE_URL}/dl/{token}" if BASE_URL else f"/dl/{token}"
 
-    _opt_email_i18n = _opt_email_texts(book_title, retention_h)
-
-    t = _i18n_pick(_opt_email_i18n, lang, merge=False)
+    t = _job_email_texts("optimized", lang, book_title, hours=retention_h)
     subject = t["subject"]
     html_body = _email_html_body(t, dl_url)
     # Copie amministrative agganciate durante l'ottimizzazione (QR admin da
@@ -2349,90 +2095,6 @@ def _send_optimization_email(job_id):
                       "", job.get("browser_lang", ""))
 
 
-def _opt_failed_email_texts(book_title, amount_eur):
-    """i18n email di ottimizzazione testo NON riuscita. Tre varianti della
-    riga di rimborso: `refund_voucher` (ri-accredito sul buono usato),
-    `refund_paypal` (buono di rimborso in email separata), `refund_none`
-    (ottimizzazione gratuita). Mai il codice del buono qui: per PayPal lo
-    porta l'email del buono, per il voucher resta quello gia' in mano."""
-    amt = f"{amount_eur:.2f}"
-    # Il titolo viene dai metadati del file caricato: nell'HTML va escapato,
-    # nel subject (testo) resta com'e' (S5, 2026-10-12).
-    title_html = _htmlesc.escape(str(book_title or ""))
-    return {
-        "it": {
-            "subject": f"Audiobook Maker — \"{book_title}\" ottimizzazione testo non riuscita",
-            "heading": "&#x26A0;&#xFE0F; Ottimizzazione testo non riuscita",
-            "body": f"L'ottimizzazione AI del testo di <strong>{title_html}</strong> non &egrave; andata a buon fine: il servizio di elaborazione non era disponibile. Di solito &egrave; un problema temporaneo: riprova tra un po'.",
-            "btn": "&#x1F504; Riprova",
-            "refund_voucher": f"Nessun addebito: {amt} EUR sono stati ri-accreditati sul buono che hai usato e sono subito disponibili.",
-            "refund_paypal": f"Nessun addebito: riceverai in un'email separata un buono di rimborso da {amt} EUR (o pi&ugrave;).",
-            "refund_none": "L'ottimizzazione era gratuita: non &egrave; stato addebitato nulla.",
-            "footer": "Questa email &egrave; stata generata automaticamente da Audiobook Maker.",
-        },
-        "en": {
-            "subject": f"Audiobook Maker — \"{book_title}\" text optimization failed",
-            "heading": "&#x26A0;&#xFE0F; Text optimization failed",
-            "body": f"The AI text optimization of <strong>{title_html}</strong> could not be completed: the processing service was unavailable. This is usually temporary: please try again in a while.",
-            "btn": "&#x1F504; Try again",
-            "refund_voucher": f"You have not been charged: {amt} EUR has been credited back to the voucher you used and is available right away.",
-            "refund_paypal": f"You have not been charged: you will receive a refund voucher of {amt} EUR (or more) in a separate email.",
-            "refund_none": "The optimization was free: nothing has been charged.",
-            "footer": "This email was automatically generated by Audiobook Maker.",
-        },
-        "fr": {
-            "subject": f"Audiobook Maker — \"{book_title}\" échec de l'optimisation du texte",
-            "heading": "&#x26A0;&#xFE0F; &Eacute;chec de l'optimisation du texte",
-            "body": f"L'optimisation AI du texte de <strong>{title_html}</strong> n'a pas pu aboutir : le service de traitement n'&eacute;tait pas disponible. C'est g&eacute;n&eacute;ralement temporaire : r&eacute;essayez un peu plus tard.",
-            "btn": "&#x1F504; R&eacute;essayer",
-            "refund_voucher": f"Aucun d&eacute;bit : {amt} EUR ont &eacute;t&eacute; recr&eacute;dit&eacute;s sur le bon utilis&eacute; et sont disponibles imm&eacute;diatement.",
-            "refund_paypal": f"Aucun d&eacute;bit : vous recevrez dans un email s&eacute;par&eacute; un bon de remboursement de {amt} EUR (ou plus).",
-            "refund_none": "L'optimisation &eacute;tait gratuite : rien n'a &eacute;t&eacute; d&eacute;bit&eacute;.",
-            "footer": "Cet email a &eacute;t&eacute; g&eacute;n&eacute;r&eacute; automatiquement par Audiobook Maker.",
-        },
-        "es": {
-            "subject": f"Audiobook Maker — \"{book_title}\" la optimización de texto ha fallado",
-            "heading": "&#x26A0;&#xFE0F; La optimizaci&oacute;n de texto ha fallado",
-            "body": f"La optimizaci&oacute;n AI del texto de <strong>{title_html}</strong> no se ha podido completar: el servicio de procesamiento no estaba disponible. Suele ser algo temporal: vuelve a intentarlo dentro de un rato.",
-            "btn": "&#x1F504; Reintentar",
-            "refund_voucher": f"No se ha cobrado nada: {amt} EUR se han devuelto al cup&oacute;n que usaste y est&aacute;n disponibles de inmediato.",
-            "refund_paypal": f"No se ha cobrado nada: recibir&aacute;s en un email aparte un cup&oacute;n de reembolso de {amt} EUR (o m&aacute;s).",
-            "refund_none": "La optimizaci&oacute;n era gratuita: no se ha cobrado nada.",
-            "footer": "Este email fue generado autom&aacute;ticamente por Audiobook Maker.",
-        },
-        "de": {
-            "subject": f"Audiobook Maker — \"{book_title}\" Textoptimierung fehlgeschlagen",
-            "heading": "&#x26A0;&#xFE0F; Textoptimierung fehlgeschlagen",
-            "body": f"Die KI-Textoptimierung von <strong>{title_html}</strong> konnte nicht abgeschlossen werden: Der Verarbeitungsdienst war nicht erreichbar. Das ist meist vor&uuml;bergehend: Bitte versuche es sp&auml;ter erneut.",
-            "btn": "&#x1F504; Erneut versuchen",
-            "refund_voucher": f"Es wurde nichts berechnet: {amt} EUR wurden deinem verwendeten Gutschein wieder gutgeschrieben und sind sofort verf&uuml;gbar.",
-            "refund_paypal": f"Es wurde nichts berechnet: Du erh&auml;ltst in einer separaten E-Mail einen Erstattungsgutschein &uuml;ber {amt} EUR (oder mehr).",
-            "refund_none": "Die Optimierung war kostenlos: Es wurde nichts berechnet.",
-            "footer": "Diese E-Mail wurde automatisch von Audiobook Maker generiert.",
-        },
-        "pt": {
-            "subject": f"Audiobook Maker — \"{book_title}\" falha na otimização de texto",
-            "heading": "&#x26A0;&#xFE0F; Falha na otimiza&ccedil;&atilde;o de texto",
-            "body": f"A otimiza&ccedil;&atilde;o AI do texto de <strong>{title_html}</strong> n&atilde;o p&ocirc;de ser conclu&iacute;da: o servi&ccedil;o de processamento n&atilde;o estava dispon&iacute;vel. Normalmente &eacute; tempor&aacute;rio: tente novamente daqui a pouco.",
-            "btn": "&#x1F504; Tentar novamente",
-            "refund_voucher": f"Nada foi cobrado: {amt} EUR foram devolvidos ao voucher que voc&ecirc; usou e j&aacute; est&atilde;o dispon&iacute;veis.",
-            "refund_paypal": f"Nada foi cobrado: voc&ecirc; receber&aacute; em um e-mail separado um voucher de reembolso de {amt} EUR (ou mais).",
-            "refund_none": "A otimiza&ccedil;&atilde;o era gratuita: nada foi cobrado.",
-            "footer": "Este e-mail foi gerado automaticamente pelo Audiobook Maker.",
-        },
-        "zh": {
-            "subject": f"Audiobook Maker — \"{book_title}\" 文本优化失败",
-            "heading": "&#x26A0;&#xFE0F; 文本优化失败",
-            "body": f"<strong>{title_html}</strong> 的AI文本优化未能完成：处理服务暂时不可用。这通常是暂时性的问题，请稍后再试。",
-            "btn": "&#x1F504; 重试",
-            "refund_voucher": f"未产生任何费用：{amt} EUR 已退回您使用的优惠券，可立即使用。",
-            "refund_paypal": f"未产生任何费用：您将在另一封邮件中收到价值 {amt} EUR（或更多）的退款优惠券。",
-            "refund_none": "本次优化为免费：未产生任何费用。",
-            "footer": "此邮件由 Audiobook Maker 自动生成。",
-        },
-    }
-
-
 def _send_optimization_failed_email(job_id, job):
     """Avvisa l'email registrata che l'ottimizzazione e' fallita, dopo il
     rimborso. Senza questo avviso chi aveva chiesto la notifica aspettava
@@ -2443,12 +2105,14 @@ def _send_optimization_failed_email(job_id, job):
         return False
     info = job.get("info")
     book_title = getattr(info, "title", "") or "Audiobook"
-    lang = job.get("notify_lang", "en")
+    lang = _job_lang(job)
     paid = float(job.get("payment_amount_eur", 0) or 0)
     payment_type = job.get("payment_type", "")
 
-    texts = _opt_failed_email_texts(book_title, paid)
-    t = dict(_i18n_pick(texts, lang, merge=False))
+    # Tre varianti della riga di rimborso: ri-accredito sul buono usato, buono
+    # di rimborso in email separata (PayPal), ottimizzazione gratuita. Mai il
+    # codice del buono qui: per PayPal lo porta l'email del buono.
+    t = _job_email_texts("optfail", lang, book_title, amount=f"{paid:.2f}")
     if paid > 0 and job.get("refund_done") and payment_type == "voucher":
         t["warn"] = t["refund_voucher"]
     elif paid > 0 and job.get("refund_done") and payment_type == "paypal":
@@ -2476,101 +2140,6 @@ def _send_optimization_failed_email(job_id, job):
     return success
 
 
-def _premium_failed_email_texts(book_title, amount_eur, voucher_code, expiry):
-    """i18n email di generazione premium NON riuscita (VoxCPM/Speechify).
-    Tre varianti della riga di rimborso: `refund_paypal` (buono nuovo, con
-    codice e scadenza: e' l'unica email che lo porta), `refund_voucher`
-    (ri-accredito sul buono usato), `refund_none` (rimborso non riuscito,
-    nessuna promessa). Mai il nome del motore."""
-    amt = f"{amount_eur:.2f}"
-    code = voucher_code or ""
-    # Il titolo viene dai metadati del file caricato: nell'HTML va escapato,
-    # nel subject (testo) resta com'e' (S5, 2026-10-12).
-    title_html = _htmlesc.escape(str(book_title or ""))
-    return {
-        "it": {
-            "subject": f"Audiobook Maker — \"{book_title}\" generazione non riuscita",
-            "heading": "&#x26A0;&#xFE0F; Generazione dell'audiolibro non riuscita",
-            "body": f"La generazione di <strong>{title_html}</strong> si &egrave; interrotta per un guasto del servizio voci e non &egrave; stato possibile completarla. Ci scusiamo per l'inconveniente: il file parziale non &egrave; stato consegnato.",
-            "btn": "&#x1F504; Riprova",
-            "refund_paypal": f"Ti abbiamo rimborsato l'intero importo pagato, ottimizzazione del testo compresa, con un buono di {amt} EUR: codice <strong>{code}</strong>, valido fino al {expiry}. Inseriscilo al prossimo pagamento.",
-            "refund_voucher": f"Ti abbiamo riaccreditato l'intero importo pagato, ottimizzazione del testo compresa ({amt} EUR), sul buono che hai usato: &egrave; gi&agrave; disponibile.",
-            "refund_none": "Il rimborso automatico non &egrave; riuscito: rispondi a questa email e lo emetteremo a mano.",
-            "footer": "Questa email &egrave; stata generata automaticamente da Audiobook Maker.",
-        },
-        "en": {
-            "subject": f"Audiobook Maker — \"{book_title}\" generation failed",
-            "heading": "&#x26A0;&#xFE0F; Audiobook generation failed",
-            "body": f"The generation of <strong>{title_html}</strong> stopped because of a voice service failure and could not be completed. We apologise for the inconvenience: the partial file was not delivered.",
-            "btn": "&#x1F504; Try again",
-            "refund_paypal": f"We refunded the full amount you paid, text optimization included, with a {amt} EUR voucher: code <strong>{code}</strong>, valid until {expiry}. Enter it at your next payment.",
-            "refund_voucher": f"We credited the full amount you paid, text optimization included ({amt} EUR), back to the voucher you used: it is already available.",
-            "refund_none": "The automatic refund did not go through: reply to this email and we will issue it manually.",
-            "footer": "This email was generated automatically by Audiobook Maker.",
-        },
-        "fr": {
-            "subject": f"Audiobook Maker — \"{book_title}\" g&eacute;n&eacute;ration &eacute;chou&eacute;e",
-            "heading": "&#x26A0;&#xFE0F; La g&eacute;n&eacute;ration du livre audio a &eacute;chou&eacute;",
-            "body": f"La g&eacute;n&eacute;ration de <strong>{title_html}</strong> s'est interrompue &agrave; cause d'une panne du service vocal et n'a pas pu &ecirc;tre termin&eacute;e. Nous nous excusons pour la g&ecirc;ne : le fichier partiel n'a pas &eacute;t&eacute; livr&eacute;.",
-            "btn": "&#x1F504; R&eacute;essayer",
-            "refund_paypal": f"Nous vous avons rembours&eacute; la totalit&eacute; du montant pay&eacute;, optimisation du texte comprise, avec un bon de {amt} EUR : code <strong>{code}</strong>, valable jusqu'au {expiry}. Saisissez-le lors de votre prochain paiement.",
-            "refund_voucher": f"Nous avons recr&eacute;dit&eacute; la totalit&eacute; du montant pay&eacute;, optimisation du texte comprise ({amt} EUR), sur le bon que vous avez utilis&eacute; : il est d&eacute;j&agrave; disponible.",
-            "refund_none": "Le remboursement automatique n'a pas abouti : r&eacute;pondez &agrave; cet e-mail et nous l'&eacute;mettrons manuellement.",
-            "footer": "Cet e-mail a &eacute;t&eacute; g&eacute;n&eacute;r&eacute; automatiquement par Audiobook Maker.",
-        },
-        "es": {
-            "subject": f"Audiobook Maker — \"{book_title}\" generaci&oacute;n fallida",
-            "heading": "&#x26A0;&#xFE0F; La generaci&oacute;n del audiolibro ha fallado",
-            "body": f"La generaci&oacute;n de <strong>{title_html}</strong> se interrumpi&oacute; por un fallo del servicio de voces y no se pudo completar. Disculpa las molestias: el archivo parcial no se ha entregado.",
-            "btn": "&#x1F504; Reintentar",
-            "refund_paypal": f"Te hemos reembolsado el importe total pagado, optimizaci&oacute;n del texto incluida, con un bono de {amt} EUR: c&oacute;digo <strong>{code}</strong>, v&aacute;lido hasta el {expiry}. Introd&uacute;celo en tu pr&oacute;ximo pago.",
-            "refund_voucher": f"Hemos devuelto el importe total pagado, optimizaci&oacute;n del texto incluida ({amt} EUR), al bono que usaste: ya est&aacute; disponible.",
-            "refund_none": "El reembolso autom&aacute;tico no se ha completado: responde a este correo y lo emitiremos manualmente.",
-            "footer": "Este correo ha sido generado autom&aacute;ticamente por Audiobook Maker.",
-        },
-        "de": {
-            "subject": f"Audiobook Maker — \"{book_title}\" Erstellung fehlgeschlagen",
-            "heading": "&#x26A0;&#xFE0F; Erstellung des H&ouml;rbuchs fehlgeschlagen",
-            "body": f"Die Erstellung von <strong>{title_html}</strong> wurde durch eine St&ouml;rung des Sprachdienstes unterbrochen und konnte nicht abgeschlossen werden. Wir entschuldigen uns: Die unvollst&auml;ndige Datei wurde nicht ausgeliefert.",
-            "btn": "&#x1F504; Erneut versuchen",
-            "refund_paypal": f"Wir haben dir den gesamten bezahlten Betrag, Textoptimierung inklusive, mit einem Gutschein &uuml;ber {amt} EUR erstattet: Code <strong>{code}</strong>, g&uuml;ltig bis {expiry}. Gib ihn bei deiner n&auml;chsten Zahlung ein.",
-            "refund_voucher": f"Wir haben den gesamten bezahlten Betrag, Textoptimierung inklusive ({amt} EUR), deinem verwendeten Gutschein gutgeschrieben: Er ist bereits verf&uuml;gbar.",
-            "refund_none": "Die automatische Erstattung ist fehlgeschlagen: Antworte auf diese E-Mail, wir erstatten manuell.",
-            "footer": "Diese E-Mail wurde automatisch von Audiobook Maker erstellt.",
-        },
-        "pt": {
-            "subject": f"Audiobook Maker — \"{book_title}\" gera&ccedil;&atilde;o falhou",
-            "heading": "&#x26A0;&#xFE0F; A gera&ccedil;&atilde;o do audiolivro falhou",
-            "body": f"A gera&ccedil;&atilde;o de <strong>{title_html}</strong> foi interrompida por uma falha do servi&ccedil;o de vozes e n&atilde;o p&ocirc;de ser conclu&iacute;da. Pedimos desculpa: o arquivo parcial n&atilde;o foi entregue.",
-            "btn": "&#x1F504; Tentar novamente",
-            "refund_paypal": f"Reembolsamos o valor total pago, otimiza&ccedil;&atilde;o do texto inclu&iacute;da, com um voucher de {amt} EUR: c&oacute;digo <strong>{code}</strong>, v&aacute;lido at&eacute; {expiry}. Use-o no pr&oacute;ximo pagamento.",
-            "refund_voucher": f"Devolvemos o valor total pago, otimiza&ccedil;&atilde;o do texto inclu&iacute;da ({amt} EUR), ao voucher que voc&ecirc; usou: j&aacute; est&aacute; dispon&iacute;vel.",
-            "refund_none": "O reembolso autom&aacute;tico n&atilde;o foi conclu&iacute;do: responda a este e-mail e o emitiremos manualmente.",
-            "footer": "Este e-mail foi gerado automaticamente pelo Audiobook Maker.",
-        },
-        "zh": {
-            "subject": f"Audiobook Maker — \"{book_title}\" 生成失败",
-            "heading": "&#x26A0;&#xFE0F; 有声书生成失败",
-            "body": f"<strong>{title_html}</strong> 的生成因语音服务故障而中断，未能完成。非常抱歉：不完整的文件未予交付。",
-            "btn": "&#x1F504; 重试",
-            "refund_paypal": f"我们已全额退还您支付的金额（包括文本优化），退款优惠券价值 {amt} EUR：代码 <strong>{code}</strong>，有效期至 {expiry}。请在下次付款时输入。",
-            "refund_voucher": f"我们已将您支付的全部金额（包括文本优化，{amt} EUR）退回您使用的优惠券，可立即使用。",
-            "refund_none": "自动退款未能完成：请回复此邮件，我们将手动处理。",
-            "footer": "此邮件由 Audiobook Maker 自动生成。",
-        },
-        "hi": {
-            "subject": f"Audiobook Maker — \"{book_title}\" निर्माण विफल",
-            "heading": "&#x26A0;&#xFE0F; ऑडियोबुक का निर्माण विफल रहा",
-            "body": f"<strong>{title_html}</strong> का निर्माण वॉइस सेवा की खराबी के कारण रुक गया और पूरा नहीं हो सका। असुविधा के लिए हमें खेद है: अधूरी फ़ाइल नहीं भेजी गई।",
-            "btn": "&#x1F504; फिर से प्रयास करें",
-            "refund_paypal": f"हमने आपके द्वारा भुगतान की गई पूरी राशि, टेक्स्ट ऑप्टिमाइज़ेशन सहित, {amt} EUR के वाउचर से लौटा दी है: कोड <strong>{code}</strong>, {expiry} तक मान्य। इसे अपने अगले भुगतान पर दर्ज करें।",
-            "refund_voucher": f"हमने भुगतान की गई पूरी राशि, टेक्स्ट ऑप्टिमाइज़ेशन सहित ({amt} EUR), आपके उपयोग किए गए वाउचर में वापस जमा कर दी है: यह पहले से उपलब्ध है।",
-            "refund_none": "स्वचालित रिफ़ंड पूरा नहीं हुआ: इस ईमेल का उत्तर दें और हम इसे मैन्युअल रूप से जारी करेंगे।",
-            "footer": "यह ईमेल Audiobook Maker द्वारा स्वचालित रूप से बनाया गया है।",
-        },
-    }
-
-
 def _notify_user_premium_job_failed(job_id, job, refund):
     """Avvisa chi ha pagato un job premium VoxCPM/Speechify fallito, dopo il
     rimborso. Per PayPal e' l'unica email che porta il codice del buono:
@@ -2595,7 +2164,7 @@ def _notify_user_premium_job_failed(job_id, job, refund):
         return False
     info = job.get("info")
     book_title = getattr(info, "title", "") or "Audiobook"
-    lang = _norm_lang((job.get("notify_lang") or "en"))
+    lang = _job_lang(job)
     amount = float(refund.get("amount_eur", 0) or 0)
     code = refund.get("voucher_code") or ""
     expiry = ""
@@ -2609,8 +2178,11 @@ def _notify_user_premium_job_failed(job_id, job, refund):
         except Exception:
             pass
 
-    texts = _premium_failed_email_texts(book_title, amount, code, expiry)
-    t = dict(_i18n_pick(texts, lang, merge=False))
+    # Righe di rimborso: `refund_paypal` (buono nuovo, con codice e scadenza: e'
+    # l'unica email che lo porta), `refund_voucher` (ri-accredito sul buono
+    # usato), `refund_none` (rimborso non riuscito, nessuna promessa).
+    t = _job_email_texts("genfail", lang, book_title, amount=f"{amount:.2f}",
+                         code=code, expiry=expiry)
     mailed_code = ""
     if refund.get("method") == "paypal" and code and amount > 0:
         t["warn"] = t["refund_paypal"]
@@ -3148,7 +2720,7 @@ def _send_cancel_email(job_id, job, info, paid, retained, refund,
             book_title=(getattr(info, "title", "") or
                         job.get("original_filename", "")),
             download_url=download_url,
-            lang=job.get("browser_lang", "it"),
+            lang=_job_lang(job),
             # L'utente non ha annullato nulla se e' stato l'heartbeat (o
             # un'altra causa automatica) a chiudere il job: il testo cambia.
             auto_cancel=(job.get("cancel_reason", "user") != "user"),
@@ -3222,7 +2794,7 @@ def _notify_user_gemini_job_failed(job_id, job, pause_reason, is_quota=True,
     try:
         email_service._send_gemini_failed_refund_email(
             email, amt, book_title, failure_kind, voucher_code=voucher_code,
-            lang=job.get("browser_lang") or job.get("notify_lang") or "it",
+            lang=_job_lang(job),
         )
         print(f"[{job_id}] Refund notification email sent to {email} "
               f"(amount={amt:.2f} EUR, reason={pause_reason}).")
@@ -3302,7 +2874,7 @@ def _refund_job_payment(job_id, job, reason="error"):
                 code, payment_email, bonus_amount,
                 book_title or job.get("original_filename", ""),
                 kind="translation" if job.get("tr_params") else "optimization",
-                lang=job.get("notify_lang") or job.get("browser_lang") or "en",
+                lang=_job_lang(job),
                 bonus_applied=_apply_bonus,
             )
             job["refund_voucher_code"] = code
@@ -4017,73 +3589,6 @@ def run_translation(job_id):
             outcome="failed_refunded")
 
 
-# i18n email traduzione completata. Stessa struttura chiavi di _opt_email_i18n
-# (subject/heading/body/btn/warn/footer); i placeholder {book_title}/{retention_h}
-# sono interpolati a runtime in _send_translation_email.
-def _tr_email_texts(book_title, retention_h):
-    # Il titolo viene dai metadati del file caricato: nell'HTML va escapato,
-    # nel subject (testo) resta com'e' (S5, 2026-10-12).
-    title_html = _htmlesc.escape(str(book_title or ""))
-    return {
-        "it": {
-            "subject": f"\U0001F4D6 La tua traduzione è pronta — {book_title}",
-            "heading": "&#x1F4D6; La tua traduzione &egrave; pronta!",
-            "body": f"La traduzione di <strong>{title_html}</strong> &egrave; completata!",
-            "btn": "&#x2B07;&#xFE0F; Scarica la traduzione",
-            "warn": f"&#x23F0; Il link scade tra {retention_h} ore.",
-            "footer": "Questa email &egrave; stata generata automaticamente da Audiobook Maker.",
-        },
-        "en": {
-            "subject": f"\U0001F4D6 Your translation is ready — {book_title}",
-            "heading": "&#x1F4D6; Your translation is ready!",
-            "body": f"The translation of <strong>{title_html}</strong> is complete!",
-            "btn": "&#x2B07;&#xFE0F; Download your translation",
-            "warn": f"&#x23F0; The link expires in {retention_h} hours.",
-            "footer": "This email was automatically generated by Audiobook Maker.",
-        },
-        "fr": {
-            "subject": f"\U0001F4D6 Votre traduction est prête — {book_title}",
-            "heading": "&#x1F4D6; Votre traduction est pr&ecirc;te !",
-            "body": f"La traduction de <strong>{title_html}</strong> est termin&eacute;e !",
-            "btn": "&#x2B07;&#xFE0F; T&eacute;l&eacute;charger la traduction",
-            "warn": f"&#x23F0; Le lien expire dans {retention_h} heures.",
-            "footer": "Cet email a &eacute;t&eacute; g&eacute;n&eacute;r&eacute; automatiquement par Audiobook Maker.",
-        },
-        "es": {
-            "subject": f"\U0001F4D6 Tu traducción está lista — {book_title}",
-            "heading": "&#x1F4D6; &iexcl;Tu traducci&oacute;n est&aacute; lista!",
-            "body": f"&iexcl;La traducci&oacute;n de <strong>{title_html}</strong> se ha completado!",
-            "btn": "&#x2B07;&#xFE0F; Descargar la traducci&oacute;n",
-            "warn": f"&#x23F0; El enlace caduca en {retention_h} horas.",
-            "footer": "Este email fue generado autom&aacute;ticamente por Audiobook Maker.",
-        },
-        "de": {
-            "subject": f"\U0001F4D6 Deine Übersetzung ist fertig — {book_title}",
-            "heading": "&#x1F4D6; Deine &Uuml;bersetzung ist fertig!",
-            "body": f"Die &Uuml;bersetzung von <strong>{title_html}</strong> ist abgeschlossen!",
-            "btn": "&#x2B07;&#xFE0F; &Uuml;bersetzung herunterladen",
-            "warn": f"&#x23F0; Der Link l&auml;uft in {retention_h} Stunden ab.",
-            "footer": "Diese E-Mail wurde automatisch von Audiobook Maker generiert.",
-        },
-        "pt": {
-            "subject": f"\U0001F4D6 Sua tradução está pronta — {book_title}",
-            "heading": "&#x1F4D6; Sua tradu&ccedil;&atilde;o est&aacute; pronta!",
-            "body": f"A tradu&ccedil;&atilde;o de <strong>{title_html}</strong> foi conclu&iacute;da!",
-            "btn": "&#x2B07;&#xFE0F; Baixar a tradu&ccedil;&atilde;o",
-            "warn": f"&#x23F0; O link expira em {retention_h} horas.",
-            "footer": "Este e-mail foi gerado automaticamente pelo Audiobook Maker.",
-        },
-        "zh": {
-            "subject": f"\U0001F4D6 您的翻译已就绪 — {book_title}",
-            "heading": "&#x1F4D6; 您的翻译已就绪！",
-            "body": f"<strong>{title_html}</strong> 的翻译已完成！",
-            "btn": "&#x2B07;&#xFE0F; 下载翻译",
-            "warn": f"&#x23F0; 链接将在{retention_h}小时后过期。",
-            "footer": "此邮件由 Audiobook Maker 自动生成。",
-        },
-    }
-
-
 def _send_translation_email(job_id):
     """Send email with translated-file download link when translation completes.
     Clone di _send_optimization_email con token/i18n dedicati alla traduzione."""
@@ -4095,7 +3600,7 @@ def _send_translation_email(job_id):
     email = job["notify_email"]
     info = job.get("info")
     book_title = info.title if info else "Audiobook"
-    lang = job.get("notify_lang", "en")
+    lang = _job_lang(job)
 
     token = str(uuid.uuid4())
     _download_tokens[token] = {
@@ -4125,8 +3630,7 @@ def _send_translation_email(job_id):
 
     dl_url = f"{BASE_URL}/dl/{token}" if BASE_URL else f"/dl/{token}"
 
-    _tr_email_i18n = _tr_email_texts(book_title, retention_h)
-    t = _i18n_pick(_tr_email_i18n, lang, merge=False)
+    t = _job_email_texts("translated", lang, book_title, hours=retention_h)
     subject = t["subject"]
     html_body = _email_html_body(t, dl_url)
     success = email_service._send_email(email, subject, html_body)
@@ -6784,7 +6288,7 @@ def _notify_user_preflight_blocked(job_id, job, info, pf):
             _email_to, amt, _book_title,
             voucher_code=job.get("refund_voucher_code"),
             retry_after_sec=(pf or {}).get("retry_after_sec", 0),
-            lang=job.get("browser_lang") or job.get("notify_lang") or "it",
+            lang=_job_lang(job),
         )
 
 
@@ -8893,7 +8397,7 @@ def run_generation(job_id, info, voice, rate, single_file, output_format='m4b', 
                                 "book_title": (getattr(info, "title", "") or
                                                job.get("original_filename", "")),
                                 "original_filename": job.get("original_filename", ""),
-                                "lang": job.get("browser_lang", "en"),
+                                "lang": _job_lang(job),
                                 "is_gemini": True,
                                 "partial_cancel": True,
                                 "client_id": job.get("client_id", ""),

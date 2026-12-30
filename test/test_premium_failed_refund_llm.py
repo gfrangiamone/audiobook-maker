@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 
 import generation_engine as ge
+import i18n
 
 
 @pytest.fixture(autouse=True)
@@ -127,13 +128,11 @@ def test_email_una_sola_volta():
     assert inviate == []
 
 
-def test_testi_in_tutte_le_lingue_con_le_stesse_chiavi():
-    texts = ge._premium_failed_email_texts("Libro", 5.03, "C0DE", "03/12/2026")
-    attese = set(texts["en"])
-    for lang in ("it", "en", "fr", "es", "de", "zh", "hi"):
-        assert set(texts[lang]) == attese, lang
-        assert "C0DE" in texts[lang]["refund_paypal"], lang
-        assert "03/12/2026" in texts[lang]["refund_paypal"], lang
+def test_buono_e_scadenza_in_ogni_lingua():
+    for lang in i18n.LANGS:
+        t = ge._job_email_texts("genfail", lang, "Libro", amount="5.03", code="C0DE", expiry="03/12/2026")
+        assert "C0DE" in t["refund_paypal"] and "03/12/2026" in t["refund_paypal"], lang
+        assert "5.03" in t["refund_paypal"] and "5.03" in t["refund_voucher"], lang
 
 
 def test_rimborso_scrive_il_marker_della_quota_llm(combined_voucher_job):

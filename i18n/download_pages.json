@@ -3,7 +3,7 @@
     "it": {
       "title": "Link scaduto",
       "h2": "Link scaduto",
-      "p1": "Sono trascorse pi&ugrave; di {h} ore dall'invio dell'email. I file generati sono stati cancellati automaticamente per liberare spazio sul server.",
+      "p1": "Sono trascorse più di {h} ore dall'invio dell'email. I file generati sono stati cancellati automaticamente per liberare spazio sul server.",
       "p2": "Per generare nuovamente l'audiolibro, visita:"
     },
     "en": {
@@ -13,22 +13,22 @@
       "p2": "To generate the audiobook again, visit:"
     },
     "fr": {
-      "title": "Lien expir&eacute;",
-      "h2": "Lien expir&eacute;",
-      "p1": "Plus de {h} heures se sont &eacute;coul&eacute;es depuis l'envoi de l'email. Les fichiers g&eacute;n&eacute;r&eacute;s ont &eacute;t&eacute; automatiquement supprim&eacute;s pour lib&eacute;rer de l'espace sur le serveur.",
-      "p2": "Pour g&eacute;n&eacute;rer &agrave; nouveau le livre audio, visitez :"
+      "title": "Lien expiré",
+      "h2": "Lien expiré",
+      "p1": "Plus de {h} heures se sont écoulées depuis l'envoi de l'email. Les fichiers générés ont été automatiquement supprimés pour libérer de l'espace sur le serveur.",
+      "p2": "Pour générer à nouveau le livre audio, visitez :"
     },
     "es": {
       "title": "Enlace caducado",
       "h2": "Enlace caducado",
-      "p1": "Han pasado m&aacute;s de {h} horas desde el env&iacute;o del email. Los archivos generados se han eliminado autom&aacute;ticamente para liberar espacio en el servidor.",
+      "p1": "Han pasado más de {h} horas desde el envío del email. Los archivos generados se han eliminado automáticamente para liberar espacio en el servidor.",
       "p2": "Para generar nuevamente el audiolibro, visita:"
     },
     "de": {
       "title": "Link abgelaufen",
       "h2": "Link abgelaufen",
-      "p1": "Es sind mehr als {h} Stunden seit dem Versand der E-Mail vergangen. Die erzeugten Dateien wurden automatisch gel&ouml;scht, um Speicherplatz auf dem Server freizugeben.",
-      "p2": "Um das H&ouml;rbuch erneut zu erstellen, besuche:"
+      "p1": "Es sind mehr als {h} Stunden seit dem Versand der E-Mail vergangen. Die erzeugten Dateien wurden automatisch gelöscht, um Speicherplatz auf dem Server freizugeben.",
+      "p2": "Um das Hörbuch erneut zu erstellen, besuche:"
     },
     "zh": {
       "title": "链接已过期",
@@ -46,80 +46,115 @@
   "download": {
     "it": {
       "title": "Download",
-      "h2": "Il tuo audiolibro &egrave; pronto!",
-      "btn_no_m4b": "⬇️ Scarica audiolibro",
-      "warn": "&#x23F0; Hai ancora {r} per scaricare i file.<br>Dopo {h} ore dall'invio dell'email verranno cancellati.",
-      "warn_archived": "&#x1F4DA; Questo audiolibro &egrave; salvato nella tua libreria cloud: puoi scaricarlo quando vuoi, finch&eacute; resta nella libreria.",
-      "share": "Ti &egrave; piaciuto? Condividi con i tuoi amici!",
+      "h2": "Il tuo audiolibro è pronto!",
+      "warn": "⏰ Hai ancora {r} per scaricare i file.<br>Dopo {h} ore dall'invio dell'email verranno cancellati.",
+      "warn_archived": "📚 Questo audiolibro è salvato nella tua libreria cloud: puoi scaricarlo quando vuoi, finché resta nella libreria.",
+      "share": "Ti è piaciuto? Condividi con i tuoi amici!",
       "share_text": "Ho appena trasformato un ebook in audiolibro con Audiobook Maker — gratis e direttamente dal browser!",
-      "copied": "Copiato!"
+      "copied": "Copiato!",
+      "type_audiobook": "Audiolibro",
+      "type_kit": "Audiolibro (MP3 + capitoli)",
+      "type_abm": "Testo ottimizzato (.abm)",
+      "preparing": "Preparazione in corso…",
+      "preparing_hint": "Il download partirà a breve. Per file grandi può richiedere qualche secondo.",
+      "app_cta": "Scarica su AudioBook Maker & Player"
     },
     "en": {
       "title": "Download",
       "h2": "Your audiobook is ready!",
-      "btn_no_m4b": "⬇️ Download audiobook",
-      "warn": "&#x23F0; You have {r} left to download the files.<br>They will be deleted {h} hours after the email was sent.",
-      "warn_archived": "&#x1F4DA; This audiobook is saved in your cloud library: you can download it whenever you like, as long as it stays in the library.",
+      "warn": "⏰ You have {r} left to download the files.<br>They will be deleted {h} hours after the email was sent.",
+      "warn_archived": "📚 This audiobook is saved in your cloud library: you can download it whenever you like, as long as it stays in the library.",
       "share": "Like it? Share with your friends!",
       "share_text": "I just turned an ebook into an audiobook with Audiobook Maker — free and right in the browser!",
-      "copied": "Copied!"
+      "copied": "Copied!",
+      "type_audiobook": "Audiobook",
+      "type_kit": "Audiobook (MP3 + chapters)",
+      "type_abm": "Optimized text (.abm)",
+      "preparing": "Preparing download…",
+      "preparing_hint": "Your download will start shortly. Large files may take a few seconds.",
+      "app_cta": "Download to AudioBook Maker & Player"
     },
     "fr": {
-      "title": "T&eacute;l&eacute;chargement",
-      "h2": "Votre livre audio est pr&ecirc;t !",
-      "btn_no_m4b": "⬇️ T&eacute;l&eacute;charger le livre audio",
-      "warn": "&#x23F0; Il vous reste {r} pour t&eacute;l&eacute;charger les fichiers.<br>Ils seront supprim&eacute;s {h} heures apr&egrave;s l'envoi de l'email.",
-      "warn_archived": "&#x1F4DA; Ce livre audio est enregistr&eacute; dans votre biblioth&egrave;que cloud : vous pouvez le t&eacute;l&eacute;charger quand vous voulez, tant qu'il y reste.",
-      "share": "Vous avez aim&eacute; ? Partagez avec vos amis !",
+      "title": "Téléchargement",
+      "h2": "Votre livre audio est prêt !",
+      "warn": "⏰ Il vous reste {r} pour télécharger les fichiers.<br>Ils seront supprimés {h} heures après l'envoi de l'email.",
+      "warn_archived": "📚 Ce livre audio est enregistré dans votre bibliothèque cloud : vous pouvez le télécharger quand vous voulez, tant qu'il y reste.",
+      "share": "Vous avez aimé ? Partagez avec vos amis !",
       "share_text": "Je viens de transformer un ebook en livre audio avec Audiobook Maker — gratuit et directement depuis le navigateur !",
-      "copied": "Copi&eacute; !"
+      "copied": "Copié !",
+      "type_audiobook": "Livre audio",
+      "type_kit": "Livre audio (MP3 + chapitres)",
+      "type_abm": "Texte optimisé (.abm)",
+      "preparing": "Préparation du téléchargement…",
+      "preparing_hint": "Le téléchargement va commencer. Les fichiers volumineux peuvent prendre quelques secondes.",
+      "app_cta": "Télécharger dans AudioBook Maker & Player"
     },
     "es": {
       "title": "Descarga",
-      "h2": "&iexcl;Tu audiolibro est&aacute; listo!",
-      "btn_no_m4b": "⬇️ Descargar audiolibro",
-      "warn": "&#x23F0; Te quedan {r} para descargar los archivos.<br>Se eliminar&aacute;n {h} horas despu&eacute;s del env&iacute;o del email.",
-      "warn_archived": "&#x1F4DA; Este audiolibro est&aacute; guardado en tu biblioteca en la nube: puedes descargarlo cuando quieras, mientras siga en la biblioteca.",
-      "share": "&iexcl;Te ha gustado? &iexcl;Comp&aacute;rtelo con tus amigos!",
+      "h2": "¡Tu audiolibro está listo!",
+      "warn": "⏰ Te quedan {r} para descargar los archivos.<br>Se eliminarán {h} horas después del envío del email.",
+      "warn_archived": "📚 Este audiolibro está guardado en tu biblioteca en la nube: puedes descargarlo cuando quieras, mientras siga en la biblioteca.",
+      "share": "¡Te ha gustado? ¡Compártelo con tus amigos!",
       "share_text": "Acabo de convertir un ebook en audiolibro con Audiobook Maker — ¡gratis y desde el navegador!",
-      "copied": "&iexcl;Copiado!"
+      "copied": "¡Copiado!",
+      "type_audiobook": "Audiolibro",
+      "type_kit": "Audiolibro (MP3 + capítulos)",
+      "type_abm": "Texto optimizado (.abm)",
+      "preparing": "Preparando la descarga…",
+      "preparing_hint": "La descarga comenzará en breve. Los archivos grandes pueden tardar unos segundos.",
+      "app_cta": "Descargar en AudioBook Maker & Player"
     },
     "de": {
       "title": "Download",
-      "h2": "Dein H&ouml;rbuch ist fertig!",
-      "btn_no_m4b": "⬇️ H&ouml;rbuch herunterladen",
-      "warn": "&#x23F0; Du hast noch {r} zum Herunterladen.<br>Die Dateien werden {h} Stunden nach dem E-Mail-Versand gel&ouml;scht.",
-      "warn_archived": "&#x1F4DA; Dieses H&ouml;rbuch ist in deiner Cloud-Bibliothek gespeichert: Du kannst es jederzeit herunterladen, solange es in der Bibliothek bleibt.",
+      "h2": "Dein Hörbuch ist fertig!",
+      "warn": "⏰ Du hast noch {r} zum Herunterladen.<br>Die Dateien werden {h} Stunden nach dem E-Mail-Versand gelöscht.",
+      "warn_archived": "📚 Dieses Hörbuch ist in deiner Cloud-Bibliothek gespeichert: Du kannst es jederzeit herunterladen, solange es in der Bibliothek bleibt.",
       "share": "Hat es dir gefallen? Teile es mit deinen Freunden!",
       "share_text": "Ich habe gerade ein Ebook mit Audiobook Maker in ein Hörbuch umgewandelt — kostenlos und direkt im Browser!",
-      "copied": "Kopiert!"
+      "copied": "Kopiert!",
+      "type_audiobook": "Hörbuch",
+      "type_kit": "Hörbuch (MP3 + Kapitel)",
+      "type_abm": "Optimierter Text (.abm)",
+      "preparing": "Download wird vorbereitet…",
+      "preparing_hint": "Der Download startet gleich. Bei großen Dateien kann es einige Sekunden dauern.",
+      "app_cta": "In AudioBook Maker & Player herunterladen"
     },
     "zh": {
       "title": "下载",
       "h2": "您的有声读物已准备好！",
-      "btn_no_m4b": "⬇️ 下载有声读物",
-      "warn": "&#x23F0; 您还有 {r} 的时间下载文件。<br>文件将在邮件发送后{h}小时删除。",
-      "warn_archived": "&#x1F4DA; 此有声读物已保存在你的云端书库中：只要它还在书库里，你随时都可以下载。",
+      "warn": "⏰ 您还有 {r} 的时间下载文件。<br>文件将在邮件发送后{h}小时删除。",
+      "warn_archived": "📚 此有声读物已保存在你的云端书库中：只要它还在书库里，你随时都可以下载。",
       "share": "觉得不错？分享给你的朋友！",
       "share_text": "我刚用 Audiobook Maker 把一本电子书转成了有声书——免费且在浏览器即可完成！",
-      "copied": "已复制！"
+      "copied": "已复制！",
+      "type_audiobook": "有声书",
+      "type_kit": "有声书 (MP3 + 章节)",
+      "type_abm": "优化文本 (.abm)",
+      "preparing": "正在准备下载…",
+      "preparing_hint": "下载即将开始，大文件可能需要几秒钟。",
+      "app_cta": "下载到 AudioBook Maker & Player"
     },
     "hi": {
       "title": "डाउनलोड",
       "h2": "आपकी ऑडियोबुक तैयार है!",
-      "btn_no_m4b": "⬇️ ऑडियोबुक डाउनलोड करें",
-      "warn": "&#x23F0; फ़ाइलें डाउनलोड करने के लिए आपके पास {r} शेष हैं.<br>ईमेल भेजे जाने के {h} घंटे बाद उन्हें हटा दिया जाएगा.",
-      "warn_archived": "&#x1F4DA; यह ऑडियोबुक आपकी क्लाउड लाइब्रेरी में सहेजी गई है: जब तक यह लाइब्रेरी में है, आप इसे कभी भी डाउनलोड कर सकते हैं.",
+      "warn": "⏰ फ़ाइलें डाउनलोड करने के लिए आपके पास {r} शेष हैं.<br>ईमेल भेजे जाने के {h} घंटे बाद उन्हें हटा दिया जाएगा.",
+      "warn_archived": "📚 यह ऑडियोबुक आपकी क्लाउड लाइब्रेरी में सहेजी गई है: जब तक यह लाइब्रेरी में है, आप इसे कभी भी डाउनलोड कर सकते हैं.",
       "share": "पसंद आया? अपने दोस्तों के साथ साझा करें!",
       "share_text": "मैंने अभी Audiobook Maker के साथ एक ईबुक को ऑडियोबुक में बदल दिया — मुफ़्त और सीधे ब्राउज़र से!",
-      "copied": "कॉपी किया गया!"
+      "copied": "कॉपी किया गया!",
+      "type_audiobook": "ऑडियोबुक",
+      "type_kit": "ऑडियोबुक (MP3 + अध्याय)",
+      "type_abm": "ऑप्टिमाइज़्ड टेक्स्ट (.abm)",
+      "preparing": "डाउनलोड तैयार हो रहा है…",
+      "preparing_hint": "डाउनलोड जल्द शुरू होगा। बड़ी फ़ाइलों में कुछ सेकंड लग सकते हैं।",
+      "app_cta": "AudioBook Maker & Player में डाउनलोड करें"
     }
   },
   "deleted": {
     "it": {
       "title": "Download non disponibile",
-      "h2": "File non pi&ugrave; disponibile",
-      "p1": "Questo file &egrave; stato rimosso automaticamente dopo aver raggiunto il numero massimo di download consentiti.",
+      "h2": "File non più disponibile",
+      "p1": "Questo file è stato rimosso automaticamente dopo aver raggiunto il numero massimo di download consentiti.",
       "p2": "Per generare nuovamente l'audiolibro, visita:"
     },
     "en": {
@@ -129,22 +164,22 @@
       "p2": "To generate the audiobook again, visit:"
     },
     "fr": {
-      "title": "T&eacute;l&eacute;chargement indisponible",
+      "title": "Téléchargement indisponible",
       "h2": "Fichier plus disponible",
-      "p1": "Ce fichier a &eacute;t&eacute; automatiquement supprim&eacute; apr&egrave;s avoir atteint le nombre maximum de t&eacute;l&eacute;chargements autoris&eacute;s.",
-      "p2": "Pour g&eacute;n&eacute;rer &agrave; nouveau le livre audio, visitez :"
+      "p1": "Ce fichier a été automatiquement supprimé après avoir atteint le nombre maximum de téléchargements autorisés.",
+      "p2": "Pour générer à nouveau le livre audio, visitez :"
     },
     "es": {
       "title": "Descarga no disponible",
       "h2": "Archivo ya no disponible",
-      "p1": "Este archivo fue eliminado autom&aacute;ticamente tras alcanzar el n&uacute;mero m&aacute;ximo de descargas permitidas.",
+      "p1": "Este archivo fue eliminado automáticamente tras alcanzar el número máximo de descargas permitidas.",
       "p2": "Para generar nuevamente el audiolibro, visita:"
     },
     "de": {
-      "title": "Download nicht verf&uuml;gbar",
-      "h2": "Datei nicht mehr verf&uuml;gbar",
-      "p1": "Diese Datei wurde nach Erreichen der maximal erlaubten Downloads automatisch gel&ouml;scht.",
-      "p2": "Um das H&ouml;rbuch erneut zu erstellen, besuche:"
+      "title": "Download nicht verfügbar",
+      "h2": "Datei nicht mehr verfügbar",
+      "p1": "Diese Datei wurde nach Erreichen der maximal erlaubten Downloads automatisch gelöscht.",
+      "p2": "Um das Hörbuch erneut zu erstellen, besuche:"
     },
     "zh": {
       "title": "下载不可用",
@@ -164,59 +199,66 @@
       "title": "La tua traduzione è pronta",
       "h2": "La tua traduzione è pronta",
       "p1": "Il libro tradotto è pronto per il download.",
-      "btn": "&#x1F4D6; Scarica traduzione",
-      "type_label": "Traduzione"
+      "btn": "📖 Scarica traduzione",
+      "type_label": "Traduzione",
+      "unavailable": "Il file di questa traduzione non è più disponibile. Contattaci rispondendo all’email di consegna: rifacciamo la traduzione senza costi aggiuntivi."
     },
     "en": {
       "title": "Your translation is ready",
       "h2": "Your translation is ready",
       "p1": "Your translated book is ready for download.",
-      "btn": "&#x1F4D6; Download translation",
-      "type_label": "Translation"
+      "btn": "📖 Download translation",
+      "type_label": "Translation",
+      "unavailable": "The file for this translation is no longer available. Reply to the delivery email and we will redo the translation at no extra cost."
     },
     "fr": {
-      "title": "Votre traduction est pr&ecirc;te",
-      "h2": "Votre traduction est pr&ecirc;te",
-      "p1": "Votre livre traduit est pr&ecirc;t au t&eacute;l&eacute;chargement.",
-      "btn": "&#x1F4D6; T&eacute;l&eacute;charger la traduction",
-      "type_label": "Traduction"
+      "title": "Votre traduction est prête",
+      "h2": "Votre traduction est prête",
+      "p1": "Votre livre traduit est prêt au téléchargement.",
+      "btn": "📖 Télécharger la traduction",
+      "type_label": "Traduction",
+      "unavailable": "Le fichier de cette traduction n'est plus disponible. Réponds à l'e-mail de livraison : nous referons la traduction sans frais supplémentaires."
     },
     "es": {
-      "title": "Tu traducci&oacute;n est&aacute; lista",
-      "h2": "Tu traducci&oacute;n est&aacute; lista",
-      "p1": "Tu libro traducido est&aacute; listo para descargar.",
-      "btn": "&#x1F4D6; Descargar traducci&oacute;n",
-      "type_label": "Traducci&oacute;n"
+      "title": "Tu traducción está lista",
+      "h2": "Tu traducción está lista",
+      "p1": "Tu libro traducido está listo para descargar.",
+      "btn": "📖 Descargar traducción",
+      "type_label": "Traducción",
+      "unavailable": "El archivo de esta traducción ya no está disponible. Responde al email de entrega: rehacemos la traducción sin coste adicional."
     },
     "de": {
-      "title": "Deine &Uuml;bersetzung ist fertig",
-      "h2": "Deine &Uuml;bersetzung ist fertig",
-      "p1": "Dein &uuml;bersetztes Buch ist zum Download bereit.",
-      "btn": "&#x1F4D6; &Uuml;bersetzung herunterladen",
-      "type_label": "&Uuml;bersetzung"
+      "title": "Deine Übersetzung ist fertig",
+      "h2": "Deine Übersetzung ist fertig",
+      "p1": "Dein übersetztes Buch ist zum Download bereit.",
+      "btn": "📖 Übersetzung herunterladen",
+      "type_label": "Übersetzung",
+      "unavailable": "Die Datei dieser Übersetzung ist nicht mehr verfügbar. Antworte auf die Zustell-E-Mail: Wir erstellen die Übersetzung ohne Zusatzkosten neu."
     },
     "zh": {
       "title": "您的翻译已就绪",
       "h2": "您的翻译已就绪",
       "p1": "您翻译的图书已准备好下载。",
-      "btn": "&#x1F4D6; 下载翻译",
-      "type_label": "译文"
+      "btn": "📖 下载翻译",
+      "type_label": "译文",
+      "unavailable": "该译文文件已不可用。请回复交付邮件，我们将免费重新翻译。"
     },
     "hi": {
       "title": "आपका अनुवाद तैयार है",
       "h2": "आपका अनुवाद तैयार है",
       "p1": "आपकी अनुवादित पुस्तक डाउनलोड के लिए तैयार है.",
-      "btn": "&#x1F4D6; अनुवाद डाउनलोड करें",
-      "type_label": "अनुवाद"
+      "btn": "📖 अनुवाद डाउनलोड करें",
+      "type_label": "अनुवाद",
+      "unavailable": "इस अनुवाद की फ़ाइल अब उपलब्ध नहीं है। डिलिवरी इमेल का उत्तर दें: हम बिना अतिरिक्त शुल्क के अनुवाद दोबारा करेंगे।"
     }
   },
   "cooldown": {
     "it": {
       "title": "Download in attesa",
-      "h2": "Il download potr&agrave; essere ripetuto tra alcuni secondi",
-      "p1": "Per evitare abusi, &egrave; necessario attendere qualche secondo tra un download e l'altro.",
+      "h2": "Il download potrà essere ripetuto tra alcuni secondi",
+      "p1": "Per evitare abusi, è necessario attendere qualche secondo tra un download e l'altro.",
       "p2": "Tempo rimanente: <strong>{s}</strong> secondi.",
-      "auto": "La pagina si aggiorner&agrave; automaticamente."
+      "auto": "La pagina si aggiornerà automaticamente."
     },
     "en": {
       "title": "Download on hold",
@@ -226,18 +268,18 @@
       "auto": "The page will refresh automatically."
     },
     "fr": {
-      "title": "T&eacute;l&eacute;chargement en attente",
-      "h2": "Le t&eacute;l&eacute;chargement pourra &ecirc;tre r&eacute;p&eacute;t&eacute; dans quelques secondes",
-      "p1": "Pour &eacute;viter les abus, veuillez patienter quelques secondes entre chaque t&eacute;l&eacute;chargement.",
+      "title": "Téléchargement en attente",
+      "h2": "Le téléchargement pourra être répété dans quelques secondes",
+      "p1": "Pour éviter les abus, veuillez patienter quelques secondes entre chaque téléchargement.",
       "p2": "Temps restant : <strong>{s}</strong> secondes.",
       "auto": "La page s'actualisera automatiquement."
     },
     "es": {
       "title": "Descarga en espera",
-      "h2": "La descarga podr&aacute; repetirse en unos segundos",
+      "h2": "La descarga podrá repetirse en unos segundos",
       "p1": "Para evitar abusos, espera unos segundos entre cada descarga.",
       "p2": "Tiempo restante: <strong>{s}</strong> segundos.",
-      "auto": "La p&aacute;gina se actualizar&aacute; autom&aacute;ticamente."
+      "auto": "La página se actualizará automáticamente."
     },
     "de": {
       "title": "Download wartend",
@@ -259,6 +301,85 @@
       "p1": "दुरुपयोग से बचने के लिए, कृपया डाउनलोड के बीच कुछ सेकंड प्रतीक्षा करें.",
       "p2": "शेष समय: <strong>{s}</strong> सेकंड.",
       "auto": "पृष्ठ स्वचालित रूप से ताज़ा हो जाएगा."
+    }
+  },
+  "podcast": {
+    "it": {
+      "heading": "Podcast",
+      "by": "di",
+      "subscribe": "Iscriviti al Podcast",
+      "copy": "Copia URL feed",
+      "copied": "Copiato!",
+      "episodes": "Episodi",
+      "listen": "Ascolta",
+      "instructions": "Copia l'URL del feed RSS e incollalo nella tua app podcast preferita (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
+      "footer": "Generato con Audiobook Maker"
+    },
+    "en": {
+      "heading": "Podcast",
+      "by": "by",
+      "subscribe": "Subscribe to Podcast",
+      "copy": "Copy feed URL",
+      "copied": "Copied!",
+      "episodes": "Episodes",
+      "listen": "Listen",
+      "instructions": "Copy the RSS feed URL and paste it in your favorite podcast app (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
+      "footer": "Generated with Audiobook Maker"
+    },
+    "fr": {
+      "heading": "Podcast",
+      "by": "de",
+      "subscribe": "S'abonner au Podcast",
+      "copy": "Copier l'URL du flux",
+      "copied": "Copié !",
+      "episodes": "Épisodes",
+      "listen": "Écouter",
+      "instructions": "Copie l'URL du flux RSS et colle-la dans ton application de podcasts préférée (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
+      "footer": "Généré avec Audiobook Maker"
+    },
+    "es": {
+      "heading": "Podcast",
+      "by": "de",
+      "subscribe": "Suscríbete al Podcast",
+      "copy": "Copiar URL del feed",
+      "copied": "¡Copiado!",
+      "episodes": "Episodios",
+      "listen": "Escuchar",
+      "instructions": "Copia la URL del feed RSS y pégala en tu app de podcast favorita (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
+      "footer": "Generado con Audiobook Maker"
+    },
+    "de": {
+      "heading": "Podcast",
+      "by": "von",
+      "subscribe": "Podcast abonnieren",
+      "copy": "Feed-URL kopieren",
+      "copied": "Kopiert!",
+      "episodes": "Episoden",
+      "listen": "Anhören",
+      "instructions": "Kopiere die RSS-Feed-URL und füge sie in deine Podcast-App ein (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...).",
+      "footer": "Erstellt mit Audiobook Maker"
+    },
+    "zh": {
+      "heading": "播客",
+      "by": "作者",
+      "subscribe": "订阅播客",
+      "copy": "复制订阅URL",
+      "copied": "已复制！",
+      "episodes": "单集",
+      "listen": "收听",
+      "instructions": "复制 RSS 订阅地址，粘贴到你常用的播客应用中（Pocket Casts、Apple Podcasts、AntennaPod、Overcast 等）。",
+      "footer": "由Audiobook Maker生成"
+    },
+    "hi": {
+      "heading": "पॉडकास्ट",
+      "by": "लेखक",
+      "subscribe": "पॉडकास्ट सब्सक्राइब करें",
+      "copy": "फ़ीड URL कॉपी करें",
+      "copied": "कॉपी हो गया!",
+      "episodes": "एपिसोड",
+      "listen": "सुनें",
+      "instructions": "RSS फ़ीड URL कॉपी करें और इसे अपने पसंदीदा पॉडकास्ट ऐप (Pocket Casts, Apple Podcasts, AntennaPod, Overcast...) में पेस्ट करें।",
+      "footer": "Audiobook Maker से जनरेट किया गया"
     }
   }
 }

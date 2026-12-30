@@ -110,7 +110,7 @@ def test_il_modello_sta_accanto_a_voci_premium(voice, expected):
     assert html.count(expected.split("(")[1].rstrip(")")) == 1
 
 
-def test_all_seven_email_langs_have_all_keys():
-    keys = set(ge._email_details_i18n["en"].keys())
-    for lng in ("it", "en", "fr", "es", "de", "pt", "zh"):
-        assert set(ge._email_details_i18n[lng].keys()) == keys, lng
+def test_voce_campionata_col_nome_nella_lingua_dell_email():
+    job = _job(voice="voxcpm:mine:tok3n", gen_lang="it", rate="+0%")
+    assert "<strong>la tua voce</strong>" in ge._email_generation_details(job, "it")
+    assert "<strong>Your voice</strong>" in ge._email_generation_details(job, "en")

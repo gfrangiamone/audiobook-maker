@@ -10,6 +10,7 @@ non ha ricevuto nessuna email.
 import threading
 
 import generation_engine as ge
+import i18n
 
 
 class _Delta:
@@ -242,9 +243,7 @@ def test_email_fallimento_senza_indirizzo(monkeypatch):
 
 
 def test_testi_fallimento_senza_nomi_provider():
-    texts = ge._opt_failed_email_texts("T", 1.0)
-    assert set(texts) >= {"it", "en", "fr", "es", "de", "pt", "zh"}
-    for lang, t in texts.items():
-        blob = " ".join(t.values()).lower()
+    for lang in i18n.LANGS:
+        blob = " ".join(ge._job_email_texts("optfail", lang, "T", amount="1.00").values()).lower()
         for nome in ("deepseek", "gemini", "openai"):
             assert nome not in blob, (lang, nome)

@@ -2,10 +2,8 @@
 
 Fissa subject + corpo HTML delle 3 email (completamento, ottimizzazione,
 traduzione — piu' la variante podcast del completamento) per tutte le
-lingue supportate + fallback, contro lo snapshot
-test/data/email_i18n_golden.json catturato PRIMA della centralizzazione
-dei dizionari i18n: il refactor deve preservare i testi user-facing
-verbatim (whitespace incluso).
+lingue del sito + fallback: una modifica al codice non deve cambiare quello
+che l'utente riceve (whitespace incluso).
 
 NB: lo snapshot vive in test/golden/ (non test/data/: la regola `data/`
 del .gitignore ignorerebbe il file).
@@ -20,10 +18,11 @@ from unittest.mock import patch
 
 import audiobook_app  # noqa: F401  (esegue configure() sui sub-moduli)
 import email_service
+import i18n
 import generation_engine as ge
 
 GOLDEN_PATH = Path(__file__).parent / "golden" / "email_i18n_golden.json"
-LANGS = ["it", "en", "fr", "es", "de", "pt", "zh", "xx"]  # xx -> fallback en
+LANGS = [*i18n.LANGS, "xx"]  # xx -> fallback en
 
 
 def _base_job(lang):

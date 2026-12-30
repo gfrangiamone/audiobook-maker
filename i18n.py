@@ -10,8 +10,10 @@ rilevamento lingua e ~55 copie di `.split("-")[0].lower()`.
   codici, nello stesso ordine. Aggiungere una lingua = una riga qui piu' i suoi
   testi (`test/test_i18n_completeness.py` elenca quelli che mancano).
 - `norm_lang(code)`: 'it-IT' -> 'it', None -> '' (o `default`).
+- `job_lang(job)`: lingua dell'utente di un job, per email e notifiche.
 - `load(name)`: `i18n/<name>.json`, letto una volta; assente o corrotto -> {}
   con avviso, mai un'eccezione all'import.
+- `ui(lang)`: testi dell'interfaccia, `i18n/ui/<lang>.json`.
 - `pick(table, lang)`: testi della lingua con fallback PER CHIAVE su `en`
   (una chiave non tradotta esce in inglese, non vuota ne' con KeyError);
   `merge=False` restituisce il valore intero della lingua o del fallback.
@@ -72,6 +74,14 @@ def safe_lang(code, default="en", supported=LANGS):
     return code if code in supported else default
 
 
+def job_lang(job):
+    """Lingua dell'utente di un job (o del suo descrittore di recupero): quella
+    scelta sul sito (`notify_lang`), poi quella del browser, poi l'inglese.
+    Unica fonte per email, notifiche e pagine di download: con regole diverse
+    da punto a punto lo stesso utente riceveva email in due lingue."""
+    return choose_lang([norm_lang(job.get("notify_lang")), norm_lang(job.get("browser_lang"))], LANGS)
+
+
 def load(name):
     """`i18n/<name>.json` come dict (cache per processo). Un file assente o
     illeggibile da' {} e un avviso: le pagine degradano in inglese/chiavi
@@ -86,6 +96,12 @@ def load(name):
             print(f"WARNING: Could not load i18n/{name}.json: {e}", file=sys.stderr, flush=True)
             _cache[name] = {}
     return _cache[name]
+
+
+def ui(lang):
+    """Testi dell'interfaccia (`i18n/ui/<lang>.json`), con ripiego inglese per
+    chiave: per le pagine server che mostrano gli stessi testi della SPA."""
+    return pick({code: load(f"ui/{code}") for code in ("en", norm_lang(lang)) if code in LANGS}, lang)
 
 
 def pick(table, lang, *, fallback="en", merge=True, base=None):

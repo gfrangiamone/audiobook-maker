@@ -5,6 +5,7 @@ sitemap) prima e dopo: identiche."""
 from pathlib import Path
 
 import content_store as cs
+import i18n
 
 
 def test_content_tree_is_complete():
@@ -25,20 +26,17 @@ def test_content_tree_is_complete():
     assert set(cs.content_json("support", "texts.json")) == {"it", "en"}
     vc = "voice-cloning-audiobook"
     for f in ("meta.json", "sample_langs.json", "texts.json"):
-        assert set(cs.content_json("guides", vc, f)) == {"en", "it", "fr", "es", "de", "zh", "hi"}
+        assert set(cs.content_json("guides", vc, f)) == set(i18n.LANGS)
 
 
 def test_modules_load_the_files_and_keep_their_api():
     import guide_content as gc, seo_content as sc, privacy_content as pc, support_content as spc, guide_voice_clone as gvc
     assert gc._GUIDE_META["gemini-tts"]["it"]["title"]
-    assert "voice-cloning-audiobook" in gc._GUIDE_META and "voice-cloning-audiobook" in gc._GUIDE_BODY_EN
-    assert gc._GUIDE_BODY_EN["podcast"].startswith("<") or "<" in gc._GUIDE_BODY_EN["podcast"][:200]
-    assert gc._GUIDE_BODY_HI == {"voice-cloning-audiobook": gvc.body("hi"),
-                                 "pdf-to-audiobook": cs.content_text("guides", "pdf-to-audiobook", "hi.html"),
-                                 "vouchers": cs.content_text("guides", "vouchers", "hi.html"),
-                                 "free-ebooks": cs.content_text("guides", "free-ebooks", "hi.html"),
-                                 "epub-to-audiobook": cs.content_text("guides", "epub-to-audiobook", "hi.html"),
-                                 "how-text-to-speech-works": cs.content_text("guides", "how-text-to-speech-works", "hi.html")}
+    assert "voice-cloning-audiobook" in gc._GUIDE_META
+    assert set(gc._GUIDE_BODY) == set(i18n.LANGS)
+    for lang in i18n.LANGS:
+        assert gc._GUIDE_BODY[lang]["voice-cloning-audiobook"] == gvc.body(lang)
+        assert gc._GUIDE_BODY[lang]["epub-to-audiobook"] == cs.content_text("guides", "epub-to-audiobook", f"{lang}.html")
     assert sc._CONTENT["en"]["heading"] and len(sc._VOICE_TABLE) == 8
     for _lc, labels, count in sc._VOICE_TABLE:      # la forma (codice, etichette, conteggio) resta
         assert isinstance(labels, dict) and isinstance(count, (int, str))

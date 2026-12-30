@@ -7,6 +7,7 @@ import audiobook_app
 import recovery
 import community_store
 import generation_engine as ge
+import i18n
 import storage_backend
 import voice_clone as vc
 import voxcpm_catalog
@@ -247,11 +248,12 @@ def test_righe_email_considerano_voxcpm_premium(tmp_path):
     # Gemini/Speechify), non quella standard: verifica diretta sul dizionario
     # i18n usato dalla funzione, non su una sottostringa fragile del testo
     # gia' HTML-escaped.
-    premium_label = ge._email_details_i18n["it"]["voice_type_premium"]
-    standard_label = ge._email_details_i18n["it"]["voice_type_standard"]
+    testi = i18n.load("job_emails")["it"]
+    premium_label = testi["details_voice_type_premium"]
+    standard_label = testi["details_voice_type_standard"]
     assert premium_label in testo
     assert standard_label not in testo
-    assert "Your voice" in testo
+    assert "la tua voce" in testo
 
 
 def test_classifica_ignora_le_voci_personali(tmp_path, monkeypatch):

@@ -12,7 +12,7 @@ from pathlib import Path
 import audiobook_app  # noqa: F401  (configura routes_dl)
 import page_brand
 import routes_dl
-from i18n import LANGS
+import i18n
 
 from test import i18n_ui
 
@@ -72,8 +72,8 @@ def test_spa_overlay_texts_in_all_languages():
 
 
 def test_dl_page_overlay_texts_in_all_languages():
-    for lang in LANGS:
-        m = re.search(rf"^    {lang}:\{{.*\}}", DL, re.M)
-        assert m, lang
-        for key in ("ppBody", "ppReopen", "ppClose"):
-            assert re.search(rf"{key}:'[^']+'", m.group(0)), (lang, key)
+    # Stessi testi della SPA, scritti dal server nella lingua della pagina.
+    for lang in i18n.LANGS:
+        html = routes_dl._render_dl_page("TOK", "T", "1h", "audio", lang=lang, output_format="mp3")
+        for key in ("donate_title", "donate_pp_body", "donate_pp_reopen", "donate_pp_close"):
+            assert f'>{i18n_ui.ui(lang)[key]}<' in html, (lang, key)

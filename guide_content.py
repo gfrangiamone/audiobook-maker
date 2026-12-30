@@ -1,18 +1,15 @@
 """
-SEO Guide Pages for Audiobook Maker.
+Pagine guida (/guide/<id>/ e /guide/<id>/<lang>/).
 
-Provides long-form guide content targeting informational keywords:
-  - /guide/epub-to-audiobook/
-  - /guide/m4b-format/
-  - /guide/text-to-speech-audiobook/
-
-Each guide has full EN content + metadata for all 6 languages.
+Contenuti in `content/guides/`: `<id>/<lang>.html` il corpo, `meta.json` titoli e
+descrizioni, `ui.json` le etichette comuni. Una lingua senza file mostra la
+versione inglese (`test/test_i18n_completeness.py` elenca quelle che mancano).
 """
 
 from __future__ import annotations
 
 from content_store import content_json, content_path, content_text, content_exists, file_lastmod
-from i18n import pick as _i18n_pick
+from i18n import LANGS as _LANGS, pick as _i18n_pick
 import page_brand as _brand
 from og_image_data import og_image_url
 import seo_ld as _seo_ld
@@ -48,40 +45,13 @@ def guide_lastmod(guide_id: str, lang: str) -> str:
 
 _GUIDE_META = content_json("guides", "meta.json")
 
-# ── Guide body content (English only; other languages use EN as fallback) ─────
-
-_GUIDE_BODY_EN = _guide_bodies("en")
-
-_GUIDE_BODY_IT = _guide_bodies("it")
-
-# Map language code to body dict for per-language guide content.
-# Each language dict has the same keys as _GUIDE_BODY_EN.
-
-_GUIDE_BODY_FR = _guide_bodies("fr")
-
-
-_GUIDE_BODY_ES = _guide_bodies("es")
-
-
-_GUIDE_BODY_DE = _guide_bodies("de")
-
-
-_GUIDE_BODY_ZH = _guide_bodies("zh")
-
-# Guida «Audiolibri con la tua voce»: contenuti in guide_voice_clone.py, in 7 lingue.
+# Guida «Audiolibri con la tua voce»: contenuti strutturati in guide_voice_clone.py.
 import guide_voice_clone as _gvc  # noqa: E402
 
 _GUIDE_META[_gvc.GUIDE_ID] = _gvc.META
-for _gl, _gd in (("en", _GUIDE_BODY_EN), ("it", _GUIDE_BODY_IT), ("fr", _GUIDE_BODY_FR),
-                 ("es", _GUIDE_BODY_ES), ("de", _GUIDE_BODY_DE), ("zh", _GUIDE_BODY_ZH)):
-    _gd[_gvc.GUIDE_ID] = _gvc.body(_gl)
-# Hindi: solo le guide tradotte, le altre ricadono su EN.
-_GUIDE_BODY_HI = _guide_bodies("hi")
-_GUIDE_BODY_HI[_gvc.GUIDE_ID] = _gvc.body("hi")
 
-# Missing languages fall back to EN.
-_GUIDE_BODY = {"it": _GUIDE_BODY_IT, "fr": _GUIDE_BODY_FR, "es": _GUIDE_BODY_ES, "de": _GUIDE_BODY_DE, "zh": _GUIDE_BODY_ZH,
-               "hi": _GUIDE_BODY_HI}
+# lingua -> {id guida: corpo HTML}; le guide non tradotte ricadono sull'inglese.
+_GUIDE_BODY = {_lc: {**_guide_bodies(_lc), _gvc.GUIDE_ID: _gvc.body(_lc)} for _lc in _LANGS}
 
 # JSON-LD aggiuntivi per guida (HowTo, FAQPage): fn(lang, canonical, meta) -> [json, ...]
 _GUIDE_EXTRA_LD = {_gvc.GUIDE_ID: _gvc.extra_ld}
@@ -228,47 +198,25 @@ def build_guide_html(
     # Date visibili (datePublished/dateModified) per UX + AI scraping.
     _date_modified = guide_lastmod(guide_id, lang)
     _date_published = _GUIDE_PUBLISHED.get(guide_id, "2024-09-01")
-    _updated_label = {
-        "it": "Ultimo aggiornamento", "en": "Last updated", "fr": "Dernière mise à jour",
-        "es": "Última actualización", "de": "Zuletzt aktualisiert", "zh": "最后更新",
-        "hi": "अंतिम बार अपडेट किया गया",
-    }.get(lang, "Last updated")
-    _published_label = {
-        "it": "Pubblicato", "en": "Published", "fr": "Publié",
-        "es": "Publicado", "de": "Veröffentlicht", "zh": "发布于",
-        "hi": "प्रकाशित",
-    }.get(lang, "Published")
+    ui = _i18n_pick(content_json("guides", "ui.json"), lang)
     article_dates_html = (
         f'<p class="article-dates" style="font-size:.85rem;color:var(--txm);margin:8px 0 16px">'
-        f'<time datetime="{_date_published}">{_published_label}: {_date_published}</time> &middot; '
-        f'<time datetime="{_date_modified}">{_updated_label}: {_date_modified}</time>'
+        f'<time datetime="{_date_published}">{ui["published"]}: {_date_published}</time> &middot; '
+        f'<time datetime="{_date_modified}">{ui["updated"]}: {_date_modified}</time>'
         f'</p>'
     )
 
     # BreadcrumbList JSON-LD
-    crumb_names = {
-        "it": "Guide", "en": "Guides", "fr": "Guides",
-        "es": "Guías", "de": "Anleitungen", "zh": "指南",
-        "hi": "गाइड",
-    }
-    crumb_name = crumb_names.get(lang, "Guides")
     breadcrumb_ld = _seo_ld.ld_json(_seo_ld.breadcrumb_ld(
-        [("Audiobook Maker", base_url or _seo_ld.SITE_URL), (crumb_name, canonical)]))
+        [("Audiobook Maker", base_url or _seo_ld.SITE_URL), (ui["crumb"], canonical)]))
 
     # Body content — select by language, fall back to EN
-    _body_dict = _GUIDE_BODY.get(lang, _GUIDE_BODY_EN)
-    body = _body_dict.get(guide_id) or _GUIDE_BODY_EN.get(guide_id, "<p>Guide content not available.</p>")
+    body = _i18n_pick(_GUIDE_BODY, lang).get(guide_id, "<p>Guide content not available.</p>")
     # campioni audio e altri asset in /static/...?v=__APP_VERSION__ (cache di un anno)
     body = _brand.bust_static_refs(body)
 
     # App home URL for internal links
     app_home = _brand.home_url(base_url, lang) if base_url else "/"
-    cta_label = {
-        "it": "Prova Audiobook Maker gratis", "en": "Try Audiobook Maker Free",
-        "fr": "Essayez Audiobook Maker gratuitement", "es": "Prueba Audiobook Maker gratis",
-        "de": "Audiobook Maker kostenlos testen", "zh": "免费试用 Audiobook Maker",
-        "hi": "Audiobook Maker मुफ़्त आज़माएँ",
-    }.get(lang, "Try Audiobook Maker Free")
 
     _extra_fn = _GUIDE_EXTRA_LD.get(guide_id)
     extra_ld = _extra_fn(lang, canonical, meta) if _extra_fn else []
@@ -280,14 +228,13 @@ def build_guide_html(
         ld=[article_ld, breadcrumb_ld, *extra_ld])
     if guide_id in _SLIDE_GUIDES:
         head += "\n" + _asset_head(_SLIDES_CSS, _SLIDES_JS)
-    ui = _i18n_pick(content_json("guides", "ui.json"), lang)
     if guide_id in _BRIDGE_GUIDES:
         head += "\n" + _asset_head(_BRIDGE_CSS, _BRIDGE_JS)
         body = _bridge(body, ui, app_home)
     body_html = (f'<article>\n<h1>{meta["h1"]}</h1>\n{article_dates_html}\n{body}\n'
-                 f'<a class="cta" href="{app_home}">{cta_label} &rarr;</a>\n</article>')
+                 f'<a class="cta" href="{app_home}">{ui["cta"]} &rarr;</a>\n</article>')
     footer = (f'<p><strong>Audiobook Maker</strong> — {ui["footer_tagline"]} '
               f'<a href="{app_home}">{ui["footer_cta"]}</a>.</p>')
     return _brand.public_page(lang=lang, title=meta["title"], home=app_home,
-                              crumb=f'{crumb_name} &rsaquo; {meta["h1"]}',
+                              crumb=f'{ui["crumb"]} &rsaquo; {meta["h1"]}',
                               body=body_html, footer=footer, head=head)

@@ -5,6 +5,7 @@ scende e il capitolo contiene l'audio vero, non il silenzio di ripiego."""
 import os
 
 import generation_engine
+import i18n
 
 
 def _setup(monkeypatch, tmp_path, fail_times):
@@ -95,12 +96,9 @@ def test_failed_chunk_still_failed_after_rounds(monkeypatch, tmp_path):
     assert job["failed_chunks"] == 1
 
 
-def test_partial_email_texts_cover_completion_languages():
-    # Stesse lingue dell'email di completamento, titolo escapato, percentuale
-    # mai 0 (sopra soglia c'e' sempre qualcosa di muto).
-    partial = generation_engine._partial_email_texts("<b>T</b>", 0.004)
-    assert set(partial) == set(generation_engine._completion_email_texts("T", 24))
-    for t in partial.values():
-        assert "&lt;b&gt;T&lt;/b&gt;" in t["body"] and "<b>" not in t["body"]
-        assert "1" in t["notice"]
-    assert "29%" in generation_engine._partial_email_texts("T", 0.291)["en"]["notice"]
+def test_partial_email_texts():
+    # Titolo escapato e percentuale in ogni lingua.
+    for lang in i18n.LANGS:
+        t = generation_engine._job_email_texts("partial", lang, "<b>T</b>", pct=29)
+        assert "&lt;b&gt;T&lt;/b&gt;" in t["body"] and "<b>" not in t["body"], lang
+        assert "29" in t["notice"], lang
