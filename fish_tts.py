@@ -152,8 +152,11 @@ _DIRECT_BUSY_CODE = "concurrency_exceeded"
 # Codice nostro: il gratuito legge sotto `free_min_speed()`.
 _TOO_SLOW_CODE = "too_slow"
 # Secondi concessi prima di giudicarne la velocita'. Il 30/12/2026, carico,
-# dava il primo audio dopo 48 s (quello a credito dopo 2-4).
+# dava il primo audio dopo 48 s (quello a credito dopo 2-4): chi parte tardi non
+# e' per forza lento a leggere, e lo scopre la sonda (`_probing`).
 _FREE_SLOW_GRACE_S = 30
+# Secondi di lettura, dal primo audio, prima di giudicarne il passo.
+_PACE_LEAD_S = 10
 # Messaggi del canale diretto che dicono "per oggi basta", non "aspetta".
 _DIRECT_DAILY_MARKS = ("daily", "per day", "quota", "fair use", "fair-use")
 
@@ -211,6 +214,13 @@ _quota_lock = threading.Lock()
 _dead = {}
 # "canale/modello" gratuito -> guasti di fila (`_FREE_FAILS_TO_PAUSE`)
 _free_fails = {}
+# "canale/modello" gratuito -> thread della lettura che fa da sonda
+_probes = {}
+# "canale/modello" gratuiti messi in pausa e non ancora tornati a leggere bene
+_free_doubt = set()
+# "canale/modello" gratuito -> (quando, dopo quanti secondi e' partita l'ultima
+# lettura buona)
+_free_starts = {}
 # modello gratuito -> `fish_billing.ProofBook` (solo con `free_only()`)
 _proofs_lock = threading.Lock()
 _proofs = {}
@@ -432,8 +442,15 @@ def free_min_speed():
 
 def free_slow_pause_s():
     """Pausa del modello gratuito troppo lento (`ABM_FISH_FREE_SLOW_PAUSE_S`):
-    finita, i chunk lo riprovano, e se e' ancora lento perdono mezzo minuto."""
+    finita, lo riprova un chunk solo, la sonda."""
     return max(60, env_int("ABM_FISH_FREE_SLOW_PAUSE_S", 900))
+
+
+def free_probe_s():
+    """Quanto la sonda aspetta il primo audio del modello gratuito
+    (`ABM_FISH_FREE_PROBE_S`); gli altri chunk `_FREE_SLOW_GRACE_S`, che e'
+    anche il minimo."""
+    return max(_FREE_SLOW_GRACE_S, env_int("ABM_FISH_FREE_PROBE_S", 90))
 
 
 def _channel_free(channel):
@@ -918,6 +935,9 @@ def _reset_for_test():
     with _quota_lock:
         _dead.clear()
         _free_fails.clear()
+        _probes.clear()
+        _free_doubt.clear()
+        _free_starts.clear()
     with _proofs_lock:
         _proofs.clear()
 
@@ -982,6 +1002,7 @@ def _note_free_failure(channel, model, pause_s=0):
             pause_s = free_pause_s()
         if pause_s:
             _free_fails[key] = 0
+            _free_doubt.add(key)
     if pause_s:
         _mark_dead(key, time.time() + pause_s, "down")
         print(f"[fish] {model} in pausa per {pause_s} s")
@@ -990,6 +1011,65 @@ def _note_free_failure(channel, model, pause_s=0):
 def _free_ok(channel, model):
     with _quota_lock:
         _free_fails.pop(f"{channel}/{model}", None)
+
+
+@contextlib.contextmanager
+def _probing(channel, model):
+    """Il modello con cui un libro legge il chunk. Con uno a credito dietro, una
+    sola lettura alla volta fa da sonda del gratuito: aspetta il primo audio
+    fino a `free_probe_s()` mentre le altre, passati `_FREE_SLOW_GRACE_S`,
+    vanno avanti a credito. Dopo una pausa lo riprova solo la sonda, finche'
+    una lettura non va bene (`_free_reads_well`)."""
+    paid = _paid_behind(channel, model)
+    if paid is None or free_min_speed() <= 0:
+        yield model
+        return
+    key, me = f"{channel}/{model}", threading.get_ident()
+    with _quota_lock:
+        probe = _probes.setdefault(key, me) == me
+        doubt = key in _free_doubt
+    try:
+        yield model if probe or not doubt else paid
+    finally:
+        if probe:
+            with _quota_lock:
+                _probes.pop(key, None)
+
+
+def _start_patience_s(channel, model):
+    """Quanto questa lettura aspetta il primo audio del gratuito: la sonda
+    `free_probe_s()`, le altre `_FREE_SLOW_GRACE_S`, o il doppio di quanto ci ha
+    messo l'ultima lettura buona, se e' recente: un gratuito che parte tardi ma
+    legge bene non va chiuso a ogni chunk."""
+    key = f"{channel}/{model}"
+    with _quota_lock:
+        if _probes.get(key) == threading.get_ident():
+            return free_probe_s()
+        at, first = _free_starts.get(key, (0, 0))
+    if time.time() - at > free_slow_pause_s():
+        first = 0
+    return min(free_probe_s(), max(_FREE_SLOW_GRACE_S, 2 * first))
+
+
+def _free_reads_well(channel, model, first_s, pace):
+    """Il gratuito legge a passo buono: la pausa finisce subito e tornano a
+    usarlo tutti i chunk. Nei log restano ritardo e passo, per tarare i limiti."""
+    key = f"{channel}/{model}"
+    with _quota_lock:
+        back = key in _free_doubt
+        _free_doubt.discard(key)
+        _free_starts[key] = (time.time(), first_s)
+        if back:
+            _dead.pop(key, None)
+    if back or _wait_log_due("passo del gratuito"):
+        print(f"[fish] {model} legge bene{', di nuovo per tutti' if back else ''}: "
+              f"primo audio dopo {first_s:.0f} s, poi {pace:.1f} s di audio al secondo")
+
+
+def _good_since(channel, model, since):
+    """True se dopo `since` il gratuito ha letto bene un altro chunk."""
+    with _quota_lock:
+        return _free_starts.get(f"{channel}/{model}", (0, 0))[0] >= since
 
 
 def _resume_free(channel):
@@ -1172,46 +1252,63 @@ def _direct_error(resp):
     return TE(f"Fish HTTP {status}: {message}", kind="retryable", http_status=status)
 
 
-def _too_slow(audio_s, elapsed):
-    return _transport.TransportError(f"troppo lento: {audio_s:.0f} s di audio in {elapsed:.0f} s",
+def _too_slow(audio_s, elapsed, first_s=None):
+    start = "" if first_s is None else f", il primo dopo {first_s:.0f} s"
+    return _transport.TransportError(f"troppo lento: {audio_s:.0f} s di audio in {elapsed:.0f} s{start}",
                                      kind="retryable", provider_code=_TOO_SLOW_CODE)
 
 
-def _post_watched(data, headers, min_speed):
+def _post_watched(data, headers, min_speed, start_s=0, on_pace=None):
     """Come la chiamata di `_post_direct`, ma legge l'audio man mano e la
-    chiude appena resta sotto `min_speed` secondi di audio al secondo, dopo
-    `_FREE_SLOW_GRACE_S`: chi e' lento si vede in mezzo minuto, non alla fine
-    del chunk (otto minuti il 30/12/2026)."""
-    started, pcm = time.monotonic(), bytearray()
+    chiude se il primo non arriva in `start_s` secondi (mai meno di
+    `_FREE_SLOW_GRACE_S`), o se poi resta sotto `min_speed` secondi di audio al
+    secondo: chi e' lento si vede in fretta, non alla fine del chunk (otto
+    minuti il 30/12/2026). `on_pace(primo_audio_s, passo)`, una volta, quando
+    la lettura va abbastanza svelta."""
+    started, pcm, first = time.monotonic(), bytearray(), None
+    start_s = max(_FREE_SLOW_GRACE_S, start_s)
 
     def _audio_s():
         return len(pcm) / float(SAMPLE_RATE * 2 * CHANNELS)
 
     try:
         with requests.post(DIRECT_API_URL, data=data, headers=headers, stream=True,
-                           timeout=_FREE_SLOW_GRACE_S) as resp:
+                           timeout=(_FREE_SLOW_GRACE_S, start_s)) as resp:
             if resp.status_code != 200:
                 raise _direct_error(resp)
             for block in resp.iter_content(65536):
                 pcm += block
                 elapsed = time.monotonic() - started
-                if _audio_s() < (elapsed - _FREE_SLOW_GRACE_S) * min_speed:
-                    raise _too_slow(_audio_s(), elapsed)
+                if first is None:
+                    first = elapsed
+                # Il ritardo del primo audio non conta come lentezza.
+                judged = elapsed - max(_FREE_SLOW_GRACE_S, first + _PACE_LEAD_S)
+                if first > start_s or _audio_s() < judged * min_speed:
+                    raise _too_slow(_audio_s(), elapsed, first)
+                reading = elapsed - first
+                if on_pace and reading >= _PACE_LEAD_S and _audio_s() >= reading * min_speed:
+                    on_pace(first, _audio_s() / reading)
+                    on_pace = None
     except requests.ConnectTimeout:
         raise
     except (requests.Timeout, requests.ConnectionError) as e:
-        # Mezzo minuto senza audio. A lettura iniziata `requests` lo solleva
+        # Troppo senza audio. A lettura iniziata `requests` lo solleva
         # come ConnectionError: una connessione caduta resta un guasto di rete.
         if not isinstance(e, requests.Timeout) and "timed out" not in str(e).lower():
             raise
-        raise _too_slow(_audio_s(), time.monotonic() - started) from e
+        raise _too_slow(_audio_s(), time.monotonic() - started, first) from e
+    if on_pace and pcm:
+        pace = _audio_s() / max(1.0, time.monotonic() - started - first)
+        if pace >= min_speed:
+            on_pace(first, pace)
     return bytes(pcm)
 
 
-def _post_direct(body, key, model, timeout_s, min_speed=0.0):
+def _post_direct(body, key, model, timeout_s, min_speed=0.0, start_s=0, on_pace=None):
     """Contenuto della risposta 200 dell'API diretta, `TransportError`
     altrimenti. La chiave non compare mai in un messaggio. `min_speed` > 0:
-    la chiamata si chiude se l'audio arriva piu' piano (`_post_watched`)."""
+    la chiamata si chiude se l'audio tarda o arriva piu' piano
+    (`_post_watched`, con `start_s` e `on_pace`)."""
     import msgpack  # solo su questo canale
     if free_only() and not _model_free(model):
         raise _transport.TransportError(f"modello a pagamento {model} rifiutato (ABM_FISH_FREE_ONLY)",
@@ -1221,7 +1318,7 @@ def _post_direct(body, key, model, timeout_s, min_speed=0.0):
     data = msgpack.packb(body, use_bin_type=True)
     try:
         if min_speed > 0:
-            return _post_watched(data, headers, min_speed)
+            return _post_watched(data, headers, min_speed, start_s, on_pace)
         resp = requests.post(DIRECT_API_URL, data=data, headers=headers, timeout=timeout_s)
     except requests.Timeout as e:
         raise _transport.TransportError("timeout verso Fish", kind="retryable") from e
@@ -1271,8 +1368,13 @@ def _call_direct(text, ref, speed, timeout_s, model, key_index=0):
     if free_only():
         _prove_free(model, key)
     # Senza un modello a credito dietro (catalogo, credito finito) si aspetta.
-    behind = _paid_behind(_direct_channels()[key_index], model)
-    return _post_direct(body, key, model, timeout_s, free_min_speed() if behind else 0.0), SAMPLE_RATE
+    channel = _direct_channels()[key_index]
+    if not _paid_behind(channel, model):
+        return _post_direct(body, key, model, timeout_s), SAMPLE_RATE
+    # L'anteprima ha meno tempo di quanto aspetterebbe un libro.
+    start_s = min(timeout_s, _start_patience_s(channel, model))
+    return _post_direct(body, key, model, timeout_s, free_min_speed(), start_s,
+                        lambda first, pace: _free_reads_well(channel, model, first, pace)), SAMPLE_RATE
 
 
 def _selfhosted_error(resp):
@@ -1513,7 +1615,8 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             where["ch"] = ch = min(alive, key=lambda c: _gate_for(c).active())
             if ch == "openrouter":
                 _rpm_note()
-            where["model"] = model = _pick_model(ch)
+            model = _pick_model(ch)
+            where.update(model=model, since=time.time())
             left = _left()
             if _paid_behind(ch, model, preview):
                 left -= left // _PREVIEW_PAID_SHARE
@@ -1523,9 +1626,10 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
             # La fila puo' durare ore: chi non serve piu' lascia il posto.
             _check_bail()
             where["ch"] = ch
-            where["model"] = model = _pick_model(ch)
-            return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
-                                     _timeout_s(prepared), model)
+            with _probing(ch, _pick_model(ch)) as model:
+                where.update(model=model, since=time.time())
+                return _backend_call(ch)(prepared, ref, _native_speed(model, speed),
+                                         _timeout_s(prepared), model)
 
     def _switch_or(e, exc, until, reason, ch, model):
         """Il canale `ch` e' fuori fino a `until`: un altro vivo rifa' il
@@ -1554,7 +1658,7 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         print(f"[fish] {model} non ha letto il chunk, passo a {paid}: {detail}")
         return _FishSwitch(detail)
 
-    def _free_error(e, ch, model):
+    def _free_error(e, ch, model, since):
         """`_to_paid` per un errore di trasporto. Restano fuori quelli che il
         modello a credito darebbe uguali: troppe chiamate insieme (l'account e'
         lo stesso), chiave rifiutata, campione rifiutato."""
@@ -1562,6 +1666,9 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
                 or e.provider_code == _DIRECT_BUSY_CODE:
             return None
         slow = e.provider_code == _TOO_SLOW_CODE
+        if slow and _good_since(ch, model, since):
+            # Un altro chunk, intanto, legge bene: a credito va solo questo.
+            return _to_paid(ch, model, str(e))
         return _to_paid(ch, model, str(e), pause_s=free_slow_pause_s() if slow
                         else free_pause_s() if e.kind != "retryable" else 0)
 
@@ -1586,7 +1693,8 @@ def synthesize(text, voice_id, output_path, emotion=None, rate="+0%", max_attemp
         except _transport.TransportError as e:
             ch = where.get("ch", backend())
             if not drama:
-                other = _free_error(e, ch, where["model"]) or _paid_error(e, ch, where["model"])
+                other = (_free_error(e, ch, where["model"], where["since"])
+                         or _paid_error(e, ch, where["model"]))
                 seen["skip_free"] = isinstance(other, _FishSwitch)
                 if other is not None:
                     raise other from e
