@@ -23,7 +23,8 @@ Due canali (`ABM_FISH_BACKEND`, elenco separato da virgole, `_BACKEND_CALLS`):
   fatturando, percio' da quel giorno non lo si chiama piu'.
   Il catalogo gratuito non paga mai S3 Pro: con `ABM_FISH_FREE_ONLY` i nomi a
   pagamento si ignorano e si legge solo finche' il resoconto di Fish prova che
-  il modello costa zero (`fish_billing`).
+  il modello costa zero (`fish_billing`). In produzione i libri proseguono, ma
+  se il gratuito comincia a costare parte una email (`fish_free_watch`).
 Con piu' canali ogni chunk prende quello meno carico; un canale a quota
 finita (fino a mezzanotte UTC) o fuori uso (`ABM_FISH_CHANNEL_COOLDOWN_S`)
 passa la mano agli altri senza consumare tentativi. Chunk, prezzi, voci e
@@ -93,6 +94,7 @@ from env_utils import env_bool, env_float, env_int, env_str
 import ffmpeg_tools
 import fileio
 import fish_billing
+import fish_free_watch
 import gemini_transport as _transport
 import pricing_common as _pricing
 import ratelimit
@@ -155,8 +157,12 @@ _TOO_SLOW_CODE = "too_slow"
 # dava il primo audio dopo 48 s (quello a credito dopo 2-4): chi parte tardi non
 # e' per forza lento a leggere, e lo scopre la sonda (`_probing`).
 _FREE_SLOW_GRACE_S = 30
-# Secondi di lettura, dal primo audio, prima di giudicarne il passo.
+# Secondi di lettura, dal primo audio, prima di poterla chiudere per il passo.
 _PACE_LEAD_S = 10
+# Secondi di lettura prima di dire che il gratuito legge bene, o d'audio se il
+# chunk finisce prima. Il 01/01/2027 dava ~25 s d'audio di scatto e poi quasi si
+# fermava (30 s d'audio in un minuto): giudicato dopo 10 s, sembrava veloce.
+_PACE_PROOF_S = 60
 # Messaggi del canale diretto che dicono "per oggi basta", non "aspetta".
 _DIRECT_DAILY_MARKS = ("daily", "per day", "quota", "fair use", "fair-use")
 
@@ -394,6 +400,16 @@ def direct_models(now=None, preview=False):
     if _free_ended(now):
         names = [n for n in names if not _model_free(n)]
     return names
+
+
+def free_targets():
+    """(chiave, modello gratuito) dell'API diretta in uso, da tenere d'occhio
+    nel resoconto (`fish_free_watch`). Vuoto con `free_only()`: li' ogni
+    lettura ha gia' la sua prova."""
+    if free_only() or not any(c != "openrouter" for c in backends()):
+        return []
+    names = dict.fromkeys(n for n in direct_models() + direct_models(preview=True) if _model_free(n))
+    return [(key, n) for key in _direct_keys() for n in names]
 
 
 def _model_free(model):
@@ -1264,7 +1280,9 @@ def _post_watched(data, headers, min_speed, start_s=0, on_pace=None):
     `_FREE_SLOW_GRACE_S`), o se poi resta sotto `min_speed` secondi di audio al
     secondo: chi e' lento si vede in fretta, non alla fine del chunk (otto
     minuti il 30/12/2026). `on_pace(primo_audio_s, passo)`, una volta, quando
-    la lettura va abbastanza svelta."""
+    la lettura va svelta da `_PACE_PROOF_S`; un chunk finito prima la chiama
+    solo se ha almeno altrettanti secondi d'audio: uno corto sta tutto nello
+    scatto iniziale e non prova niente."""
     started, pcm, first = time.monotonic(), bytearray(), None
     start_s = max(_FREE_SLOW_GRACE_S, start_s)
 
@@ -1286,7 +1304,7 @@ def _post_watched(data, headers, min_speed, start_s=0, on_pace=None):
                 if first > start_s or _audio_s() < judged * min_speed:
                     raise _too_slow(_audio_s(), elapsed, first)
                 reading = elapsed - first
-                if on_pace and reading >= _PACE_LEAD_S and _audio_s() >= reading * min_speed:
+                if on_pace and reading >= _PACE_PROOF_S and _audio_s() >= reading * min_speed:
                     on_pace(first, _audio_s() / reading)
                     on_pace = None
     except requests.ConnectTimeout:
@@ -1297,7 +1315,7 @@ def _post_watched(data, headers, min_speed, start_s=0, on_pace=None):
         if not isinstance(e, requests.Timeout) and "timed out" not in str(e).lower():
             raise
         raise _too_slow(_audio_s(), time.monotonic() - started, first) from e
-    if on_pace and pcm:
+    if on_pace and _audio_s() >= _PACE_PROOF_S:
         pace = _audio_s() / max(1.0, time.monotonic() - started - first)
         if pace >= min_speed:
             on_pace(first, pace)
@@ -1368,13 +1386,16 @@ def _call_direct(text, ref, speed, timeout_s, model, key_index=0):
     if free_only():
         _prove_free(model, key)
     # Senza un modello a credito dietro (catalogo, credito finito) si aspetta.
-    channel = _direct_channels()[key_index]
-    if not _paid_behind(channel, model):
-        return _post_direct(body, key, model, timeout_s), SAMPLE_RATE
-    # L'anteprima ha meno tempo di quanto aspetterebbe un libro.
-    start_s = min(timeout_s, _start_patience_s(channel, model))
-    return _post_direct(body, key, model, timeout_s, free_min_speed(), start_s,
-                        lambda first, pace: _free_reads_well(channel, model, first, pace)), SAMPLE_RATE
+    channel, watched = _direct_channels()[key_index], ()
+    if _paid_behind(channel, model):
+        # L'anteprima ha meno tempo di quanto aspetterebbe un libro.
+        watched = (free_min_speed(), min(timeout_s, _start_patience_s(channel, model)),
+                   lambda first, pace: _free_reads_well(channel, model, first, pace))
+    started = time.monotonic()
+    pcm = _post_direct(body, key, model, timeout_s, *watched)
+    if pcm and _model_free(model):
+        fish_free_watch.note(key, model, _utf8_len(text), started)
+    return pcm, SAMPLE_RATE
 
 
 def _selfhosted_error(resp):

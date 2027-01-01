@@ -180,6 +180,13 @@ def _no_edge_alert(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_fish_free_alert(monkeypatch):
+    """Il thread avviato da `audiobook_app` leggerebbe il resoconto vero con le
+    chiavi finte degli altri test. `test_fish_free_watch` chiama `tick`."""
+    monkeypatch.setenv("ABM_FISH_FREE_ALERT", "0")
+
+
+@pytest.fixture(autouse=True)
 def _no_free_intro(monkeypatch):
     """Nessun inserto dei libri gratuiti: i test che montano un libro edge
     chiamerebbero edge-tts vero e scriverebbero nella cartella dati.

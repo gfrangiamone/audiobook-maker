@@ -185,7 +185,7 @@ def test_minimo_titoli_configurabile(monkeypatch):
 
 # ---------------------------------------------------------------- blocco
 
-def _block(monkeypatch, month="2027-01"):
+def _block(monkeypatch, month="2099-01"):
     """Gruppo old-new bloccato da una stima, poi cambio di mese."""
     _exhausted_old()
     _read("new", T1)

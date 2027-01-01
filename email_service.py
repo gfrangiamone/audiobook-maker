@@ -1992,6 +1992,46 @@ def admin_notify_tts_emergency(event, data):
         print(f"[email] admin_notify_tts_emergency fallita: {e}")
 
 
+def admin_notify_fish_free(found):
+    """Il modello gratuito dello studio risulta addebitato, o il resoconto non
+    si legge (`fish_free_watch`). False se l'email non e' partita: chi chiama
+    riprova."""
+    if not ADMIN_EMAIL or not _smtp_available():
+        return False
+    model = _esc_html(str(found["model"]))
+    if found["reason"] == "charged":
+        title, color = "URGENTE — Studio: il modello gratuito viene addebitato", "#b91c1c"
+        lead = (f"Fish non riporta piu' a costo zero le letture di <code>{model}</code>: "
+                f"probabilmente lo ha ritirato e le fattura come <code>s3-pro</code>. I libri "
+                f"proseguono, ma il registro dei costi segna zero: i margini mostrati sono falsi."
+                f"<br><br><strong>Cosa fare</strong>: controllare il resoconto su fish.audio, poi togliere "
+                f"<code>{model}</code> da <code>ABM_FISH_DIRECT_MODEL</code> e "
+                f"<code>ABM_FISH_PREVIEW_MODEL</code> e riavviare il servizio.")
+        rows = "".join([
+            _layout.row("Resoconto dal (UTC)", _esc_html(str(found["since"])), width="50%"),
+            _layout.row("Byte letti dal gratuito nel periodo controllato", f"{found['read_bytes']:,}"),
+            _layout.row("Di questi, riportati a costo zero", f"{found['free_bytes']:,}"),
+            _layout.row("Riportati a pagamento col nome del gratuito", f"{found['charged_bytes']:,}", last=True),
+        ])
+        note = "Prossimo avviso non prima di 24 ore."
+    else:
+        title, color = "Studio: controllo del modello gratuito non attivo", "#d97706"
+        lead = (f"La chiave Fish n. {int(found['key_index'])} non puo' leggere il resoconto "
+                f"dell'account: se <code>{model}</code> cominciasse a essere addebitato non arriverebbe "
+                f"nessun avviso.<br><br><strong>Cosa fare</strong>: dare alla chiave lo scope "
+                f"<code>billing:read</code> su fish.audio e riavviare il servizio.")
+        rows = _layout.row("Risposta", _esc_html(_sanitize_header(str(found["error"]), max_len=120)), last=True)
+        note = "Prossimo avviso non prima di 30 giorni."
+    try:
+        return bool(_send_email(
+            ADMIN_EMAIL, _sanitize_header(f"[ABM-ADMIN] {title}", max_len=200),
+            _layout.admin_alert(title, color, lead_html=lead, rows_html=rows,
+                                note_html=f"{note} Si spegne con <code>ABM_FISH_FREE_ALERT=0</code>.")))
+    except Exception as e:      # noqa: BLE001
+        print(f"[email] admin_notify_fish_free fallita: {e}")
+        return False
+
+
 def admin_notify_edge_tts_degraded(snap):
     """Notifica URGENTE: edge-tts sbaglia oltre soglia (`edge_health.record_call`).
 

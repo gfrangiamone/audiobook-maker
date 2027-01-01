@@ -180,6 +180,8 @@ import free_quota
 import free_tts_quota
 import book_outro
 import fish_emergency
+import fish_free_watch
+import fish_tts
 import free_intro
 import abuse_watch
 import output_reuse
@@ -656,6 +658,13 @@ def _on_edge_tts_degraded(snap):
 
 
 edge_health.set_notifier(_on_edge_tts_degraded)
+
+
+def _on_fish_free_alert(found):
+    if email_service.admin_notify_fish_free(found) is False:
+        return False
+    _log_activity("", "", "FISH_FREE_ALERT", "", "", found["model"], found["reason"], epoch=time.time())
+    return True
 
 jobs = {}
 _jobs_lock = threading.Lock()  # Protects all reads/writes of `jobs` dict
@@ -9022,6 +9031,8 @@ def _ensure_background_threads():
     free_intro.start_refresh()
     # Ripiego d'emergenza dello studio: avvisi e pod rimasti da prima del riavvio.
     fish_emergency.start(email_service.admin_notify_tts_emergency)
+    # Modello gratuito dello studio: email se Fish comincia ad addebitarlo.
+    fish_free_watch.start(_on_fish_free_alert, fish_tts.free_targets)
     # Voci edge fuori elenco: provate ogni ABM_EDGE_UNLISTED_PROBE_HOURS, una
     # voce spenta esce da /api/voices (e una tornata rientra).
     edge_engine.start_unlisted_probe(_invalidate_voices_cache)

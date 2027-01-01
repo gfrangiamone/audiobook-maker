@@ -79,6 +79,7 @@ def server(monkeypatch):
     monkeypatch.setattr(fish_tts, "DIRECT_API_URL", f"http://127.0.0.1:{srv.server_port}/v1/tts")
     monkeypatch.setattr(fish_tts, "_FREE_SLOW_GRACE_S", 0.4)
     monkeypatch.setattr(fish_tts, "_PACE_LEAD_S", 0.15)
+    monkeypatch.setattr(fish_tts, "_PACE_PROOF_S", 0.15)
     monkeypatch.setattr(fish_tts, "free_probe_s", lambda: 0.4)     # sonda come le altre
     monkeypatch.setattr(fish_tts.voxcpm_catalog, "voices", lambda: [
         {"id": "voxcpm:v2:it-IT/Alessia", "name": "Alessia", "locale": "it-IT", "lang": "it",
@@ -131,9 +132,10 @@ def test_book_pays_only_while_the_free_model_is_slow(server, tmp_path, monkeypat
     assert _read(tmp_path)["model"] == FREE
 
 
-def _watch(monkeypatch, pace, first, total=187, **kw):
+def _watch(monkeypatch, pace, first, total=187, burst=0, **kw):
     """`_post_watched` di un chunk da `total` secondi di audio, con l'orologio
-    finto: primo audio dopo `first` secondi, poi `pace` secondi al secondo."""
+    finto: primo audio dopo `first` secondi, `burst` secondi d'audio di scatto
+    (3 al secondo), poi `pace` secondi al secondo."""
     clock = {"t": 0.0}
 
     class _Resp:
@@ -143,8 +145,8 @@ def _watch(monkeypatch, pace, first, total=187, **kw):
 
         def iter_content(self, size):
             clock["t"] += first
-            for _ in range(total):
-                clock["t"] += 1 / pace
+            for i in range(total):
+                clock["t"] += 1 / (3.0 if i < burst else pace)
                 yield b"\x01\x00" * (SECOND // 2)
 
     monkeypatch.setattr(fish_tts.requests, "post", lambda *a, **k: _Resp())
@@ -215,6 +217,30 @@ def test_a_pace_just_under_the_limit_is_not_called_good(monkeypatch):
     assert _watch(monkeypatch, 1.4, 4, on_pace=lambda *a: seen.append(a))[0] == 187 and not seen
 
 
+@pytest.mark.parametrize("first, burst", [(52, 25), (47, 27), (45, 19)])
+def test_an_opening_burst_is_not_a_good_pace(monkeypatch, first, burst):
+    """01/01/2027: 25 s d'audio subito, poi quasi fermo. La sonda lo diceva
+    veloce e riapriva a tutti un modello lento."""
+    seen = []
+    done, at = _watch(monkeypatch, 0.15, first, burst=burst, start_s=90, on_pace=lambda *a: seen.append(a))
+    assert done is None and not seen and at <= first + 60
+
+
+def test_the_verdict_comes_after_a_minute_of_reading(monkeypatch):
+    at = []
+    _watch(monkeypatch, 2.0, 50, burst=25, start_s=90,
+           on_pace=lambda *a: at.append(fish_tts.time.monotonic()))
+    assert len(at) == 1 and 110 <= at[0] <= 112
+
+
+@pytest.mark.parametrize("total, good", [(20, False), (59, False), (61, True), (187, True)])
+def test_a_short_chunk_proves_nothing(monkeypatch, total, good):
+    """Finisce tutto nello scatto iniziale: si tiene, ma non riapre il gratuito."""
+    seen = []
+    assert _watch(monkeypatch, 5.0, 45, total=total, start_s=90, on_pace=lambda *a: seen.append(a))[0] == total
+    assert bool(seen) is good
+
+
 def _together(tmp_path, n=4, tag="t"):
     """`n` chunk insieme, come all'avvio di un libro: il modello di ciascuno."""
     out = {}
@@ -243,6 +269,31 @@ def test_one_chunk_waits_and_brings_everybody_back(probe, tmp_path, capsys):
     assert _together(tmp_path, tag="u") == [FREE] * 4
 
 
+def test_a_burst_keeps_one_chunk_busy_not_four(probe, tmp_path, monkeypatch, capsys):
+    """Dopo la pausa la sonda vede lo scatto iniziale: gli altri restano a
+    credito, e il gratuito torna in pausa quando si ferma."""
+    monkeypatch.setattr(fish_tts, "_PACE_PROOF_S", 1.0)
+    probe.plan[FREE] = [(3, 2.0)]
+    monkeypatch.setattr(fish_tts, "free_probe_s", lambda: 0.8)
+    assert _together(tmp_path) == [PAID] * 4
+    now = time.time
+    monkeypatch.setattr(fish_tts.time, "time", lambda: now() + 901)       # pausa finita
+    probe.seen.clear()
+    probe.plan[FREE] = [(0.1, 0.5), (0.2, 0.1)] + [(0.2, 0.01)] * 20
+    assert _together(tmp_path, n=8, tag="u") == [PAID] * 8
+    assert probe.seen.count(FREE) == 1 and _pause_left() > 890
+    assert "legge bene" not in capsys.readouterr().out
+
+
+def test_a_short_free_chunk_is_kept_but_the_others_stay_on_credit(probe, tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_tts, "_PACE_PROOF_S", 5.0)
+    key = f"fish/{FREE}"
+    fish_tts._free_doubt.add(key)
+    probe.plan[FREE] = [(0, 2.0)]
+    assert _read(tmp_path)["model"] == FREE
+    assert key in fish_tts._free_doubt and not fish_tts._probes
+
+
 def test_while_in_doubt_only_the_probe_tries_again(probe, tmp_path, monkeypatch):
     monkeypatch.setattr(fish_tts, "free_probe_s", lambda: 0.8)
     probe.plan[FREE] = [(3, 2.0)]
@@ -258,7 +309,7 @@ def test_while_in_doubt_only_the_probe_tries_again(probe, tmp_path, monkeypatch)
 def test_a_late_loser_does_not_stop_a_model_that_reads_well(probe, tmp_path):
     """Un chunk partito poco dopo la sonda scade quando lei sta gia' leggendo:
     va a credito lui, senza rimettere in pausa il gratuito per tutti."""
-    probe.plan[FREE] = [(0.5, 1.0), (0.3, 1.0)]
+    probe.plan[FREE] = [(0.5, 1.0), (0.2, 1.0)]
     out = {}
     first = threading.Thread(target=lambda: out.update(a=_read(tmp_path, "a")["model"]))
     first.start()
@@ -314,6 +365,7 @@ def test_defaults(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     assert fish_tts.free_min_speed() == 1.5 and fish_tts.free_slow_pause_s() == 900
     assert fish_tts._FREE_SLOW_GRACE_S == 30 and fish_tts.free_probe_s() == 90
+    assert fish_tts._PACE_LEAD_S == 10 and fish_tts._PACE_PROOF_S == 60
     assert "retryable" in gt.TRANSPORT_KINDS
     monkeypatch.setenv("ABM_FISH_FREE_SLOW_PAUSE_S", "1")
     monkeypatch.setenv("ABM_FISH_FREE_MIN_SPEED", "-3")

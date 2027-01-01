@@ -72,19 +72,26 @@ def team_of(key):
     return str(_get("/apikey/self", key).get("team_id") or "")
 
 
+def _usage_rows(key, since):
+    """(modello, byte, costo in dollari) della sintesi vocale dell'account, dal
+    giorno UTC `since` a oggi."""
+    doc = _get("/v1/billing/usage", key, **{"from": since, "product": "tts"})
+    return [(it.get("model"), float(it.get("quantity") or 0), float(it.get("cost_usd") or 0))
+            for day in doc.get("days") or [] for it in day.get("items") or []]
+
+
 def usage_bytes(key, since, model):
     """(byte gratuiti di `model`, byte pagati di tutta la sintesi vocale)
     dell'account dal giorno UTC `since` a oggi."""
-    doc = _get("/v1/billing/usage", key, **{"from": since, "product": "tts"})
-    free = paid = 0.0
-    for day in doc.get("days") or []:
-        for it in day.get("items") or []:
-            qty, cost = float(it.get("quantity") or 0), float(it.get("cost_usd") or 0)
-            if cost > 0:
-                paid += qty
-            elif it.get("model") == model:
-                free += qty
-    return free, paid
+    rows = _usage_rows(key, since)
+    return (sum((q for m, q, cost in rows if m == model and cost <= 0), 0.0),
+            sum((q for _, q, cost in rows if cost > 0), 0.0))
+
+
+def model_usage(key, since, model):
+    """(byte gratuiti, byte a pagamento) del solo `model`, come `usage_bytes`."""
+    rows = [(q, cost) for m, q, cost in _usage_rows(key, since) if m == model]
+    return sum((q for q, cost in rows if cost <= 0), 0.0), sum((q for q, cost in rows if cost > 0), 0.0)
 
 
 class FreeProof:
