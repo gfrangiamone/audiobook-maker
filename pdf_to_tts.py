@@ -164,6 +164,39 @@ _line_is_chapter_marker = _is_chapter_marker_line
 # ESTRAZIONE TESTO DA PDF
 # ═══════════════════════════════════════════════════════════════════
 
+# MuPDF tiene in memoria quello che ha letto di ogni pagina finche' il documento
+# resta aperto (0,35 MB a pagina in un PDF calibre), e il parser rilegge il libro
+# piu' volte: 3.376 pagine, 22 MB su disco, arrivavano a 4 GB. Due libri cosi'
+# hanno bloccato il server il 02/01/2027. `store_shrink` e il garbage collector
+# non la liberano, la chiusura del documento si'.
+_PDF_REOPEN_EVERY_PAGES = 200
+
+
+class _ReopeningDocument:
+    """Il `fitz.Document` di `path`, riaperto ogni `_PDF_REOPEN_EVERY_PAGES`
+    pagine caricate per liberare la memoria di MuPDF. Una pagina vale fino al
+    caricamento della successiva: si legge subito, non si conserva."""
+
+    def __init__(self, path: str):
+        self._path = path
+        self._doc = fitz.open(path)
+        self._loaded = 0
+
+    def __len__(self) -> int:
+        return len(self._doc)
+
+    def __getitem__(self, page_num: int) -> fitz.Page:
+        if self._loaded >= _PDF_REOPEN_EVERY_PAGES:
+            self._doc.close()
+            self._doc = fitz.open(self._path)
+            self._loaded = 0
+        self._loaded += 1
+        return self._doc[page_num]
+
+    def __getattr__(self, name):  # page_count, metadata, get_toc, close
+        return getattr(self._doc, name)
+
+
 def _detect_body_font_size(doc: fitz.Document, sample_pages: int = 10) -> float:
     """Rileva il font size predominante nel documento (il "body text").
 
@@ -1507,7 +1540,7 @@ def parse_pdf(pdf_path: str) -> BookInfo:
     if not os.path.exists(pdf_path):
         raise FileNotFoundError(f"File not found: {pdf_path}")
 
-    doc = fitz.open(pdf_path)
+    doc = _ReopeningDocument(pdf_path)
 
     if doc.page_count == 0:
         raise ValueError("PDF is empty (0 pages)")
