@@ -75,6 +75,21 @@ def file_sha256(path) -> str:
     return h.hexdigest()
 
 
+def read_proc_kv(path):
+    """Parsa un file /proc stile 'Chiave:  N kB' -> {chiave: N} (in kB)."""
+    out = {}
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                k, _, v = line.partition(":")
+                v = v.strip().split(" ")[0]
+                if v.isdigit():
+                    out[k.strip()] = int(v)
+    except OSError:
+        return {}
+    return out
+
+
 def data_path(name):
     return data_dir() / name
 

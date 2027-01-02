@@ -38,6 +38,10 @@ os.environ.pop("ABM_SIMBA35_COST_USD_PER_MCHAR", None)
 # Il controllo periodico delle voci edge fuori elenco sintetizza dalla rete:
 # nei test non parte (chi prova il default lo toglie da se').
 os.environ["ABM_EDGE_UNLISTED_PROBE_HOURS"] = "0"
+# I libri dei test si leggono nel processo dei test: un processo a parte per
+# ognuno costa un secondo e non vede i parser sostituiti. Lo prova
+# test_book_guard.
+os.environ["ABM_BOOK_ISOLATION"] = "0"
 
 import cleanup  # noqa: E402  (dopo la pulizia dell'env, come sopra)
 import routes_admin_logs  # noqa: E402  (dopo la pulizia: payment legge l'env all'import)

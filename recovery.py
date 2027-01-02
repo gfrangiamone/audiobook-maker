@@ -20,6 +20,7 @@ import threading
 import time
 
 import activity_log
+import book_guard
 import email_service
 import book_outro
 import free_intro
@@ -769,11 +770,16 @@ def _recover_orphan_jobs():
                     # lavoro. Se al prossimo spegnimento gira ancora, viene
                     # parcheggiato di nuovo; se no, non deve ripartire.
                     _finalize_heartbeat(job_id)
+        except book_guard.ServiceStopping as e:
+            # Niente rimborso: il descrittore resta e riparte al prossimo avvio.
+            print(f"[recover] {job_id}: {e}")
         except Exception as e:
             print(f"[recover] {job_id}: re-enqueue fallito (tentativo {attempts}): {e}")
             # Un job pagato e' escluso dal riaccredito dei buoni all'avvio
             # (resumable_job_ids): se non riparte, il rimborso tocca a noi.
             # Un job heartbeat va chiuso e la sua quota caratteri restituita.
-            if _descriptor_payment(rec) or rec.get("heartbeat"):
+            # Un libro che supera i limiti di lettura non ripartira' mai.
+            if (_descriptor_payment(rec) or rec.get("heartbeat")
+                    or isinstance(e, book_guard.BookTooHeavy)):
                 _orphan_fallback(job_id, rec)
         time.sleep(2)  # throttle anti-spike se molti orfani

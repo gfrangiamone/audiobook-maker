@@ -828,6 +828,7 @@
  },
  "err_generic": "Something went wrong. Try again in a few minutes; if it keeps happening, write to us from “Contact support”.",
  "err_maintenance": "The service is under maintenance. Try again in a few minutes.",
+ "err_book_too_heavy": "This book is too heavy to process. Split it into smaller parts and upload them one at a time. We have been notified and will look into the file.",
  "err_no_content": "We found no text to read in this file. Try another copy or another format.",
  "err_file_invalid": "We can't open this file: it may be damaged or protected. Try downloading it again or use another format.",
  "err_already_running": "This book is already being processed or is ready. Reload the page to see where it stands.",

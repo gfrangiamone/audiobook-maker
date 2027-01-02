@@ -852,6 +852,7 @@
  },
  "err_generic": "Qualcosa non ha funzionato. Riprova tra qualche minuto; se succede ancora, scrivici da «Contatta supporto».",
  "err_maintenance": "Il servizio è in manutenzione. Riprova tra qualche minuto.",
+ "err_book_too_heavy": "Questo libro è troppo pesante da elaborare. Dividilo in parti più piccole e caricale una alla volta. Abbiamo ricevuto la segnalazione e controlleremo il file.",
  "err_no_content": "In questo file non abbiamo trovato testo da leggere. Prova con un'altra copia o un altro formato.",
  "err_file_invalid": "Non riusciamo ad aprire questo file: potrebbe essere danneggiato o protetto. Prova a scaricarlo di nuovo o usa un altro formato.",
  "err_already_running": "Questo libro è già in lavorazione o già pronto. Ricarica la pagina per vedere a che punto è.",

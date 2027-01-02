@@ -32,6 +32,7 @@ LEAVES = {
     "jsonl_audit", "llm_client", "gcp_auth", "retry_util", "monthly_ledger", "pricing_common",
     "token_store", "routes_tokens", "ffmpeg_tools", "cover_utils", "podcast_rss", "book_model", "plain_parsers",
     "edge_health", "slot_gate", "fish_billing", "fish_free_watch", "drama3_pod", "job_liveness",
+    "book_guard", "version",
 }
 
 # Moduli di servizio che non devono importare generation_engine (§2.1).

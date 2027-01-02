@@ -201,6 +201,19 @@ Override env var: `ABM_ANALYZE_RL_PER_MIN`, `ABM_ANALYZE_RL_PER_HOUR`, `ABM_PREV
 
 Analisi in parallelo (`audiobook_app.py:3607`, dal 21/11/2026): `ABM_ANALYZE_MAX_PARALLEL` (default 3, minimo 1, costante di avvio) e' il numero di libri in parsing nello stesso momento; una richiesta aspetta uno slot al massimo 20 s (`_ANALYZE_SLOT_WAIT_SEC`), poi riceve `429` con `error_code: server_busy`. Il parsing tiene in RAM l'archivio espanso e il processo e' uno solo.
 
+**Lettura del libro in un processo a parte** (`book_guard.py`, `book_parse_worker.py`, v3.253.0): ogni libro caricato, o riletto alla ripresa di un lavoro, si legge in un processo suo. Se supera un limite si ferma solo lui: il cliente legge `err_book_too_heavy` (`error_code: book_too_heavy`, 400), il file va in `<data_dir>/_heavy_books/<impronta>/` con `case.json` (pagine, memoria, tempo, motivo) e l'admin riceve un'email (`admin_notify_heavy_book`, attivita' `HEAVY_BOOK`). Lo stesso file e' respinto senza rileggerlo per 24 ore o fino alla versione successiva dell'app. Un lavoro in ripresa col libro respinto viene chiuso e, se pagato, rimborsato.
+
+| Variabile | Default | Significato |
+|---|---|---|
+| `ABM_BOOK_ISOLATION` | `1` | `0` torna alla lettura dentro il processo dell'app, senza limiti |
+| `ABM_BOOK_PARSE_MAX_MB` | `1200` (minimo 200) | Memoria di una lettura, swap compreso; ogni 0,1 s la controlla il padre, `RLIMIT_AS` (+1024 MB) ferma i salti improvvisi. Solo Linux |
+| `ABM_BOOK_PARSE_TIMEOUT_SEC` | `600` | Durata massima di una lettura |
+| `ABM_BOOK_MIN_AVAIL_MB` | `1500` | Con meno RAM libera un nuovo caricamento riceve `server_busy` (429); le riprese passano |
+
+Costanti in `book_guard.py`: `KEEP_S` 30 giorni e `KEEP_MAX_MB` 1000 per i casi messi da parte (purge giornaliero e a ogni nuovo caso; i 30 giorni sono dichiarati nell'informativa privacy), `BLOCK_S` 24 ore, `EMAILS_PER_HOUR` 6, `MAX_RESULT_MB` 100.
+
+Ultima rete, nella unit systemd di produzione: `MemoryMax=6500M`, `MemorySwapMax=1G`, `OOMPolicy=continue` (col default `stop` un solo processo figlio ucciso per memoria ferma tutto il servizio).
+
 Limiti introdotti con l'audit di sicurezza del 21/11/2026 (costanti, non env): verifica del codice di accesso `routes_account.VERIFY_RL_IP_*` (10/min, 40/h per rete) e `VERIFY_RL_EMAIL_*` (5/min, 10/h per email); dispositivi delle voci campionate `routes_voice_clone.CLAIM_RL_IP` (5/min, 20/h), `CLAIM_RL_VOICE` (3/min, 6/h), `CONFIRM_RL_IP` (10/min, 30/h), `CONFIRM_RL_VOICE` (10/min, 20/h). `_ip_rl_check` conta un IPv6 per la sua /64. Copertine: `cover_utils.MAX_COVER_PIXELS` (25 MP, Pillow rifiuta oltre il doppio), `ABM_COVER_MAX_SIDE` 1400 px. Valuta delle capture PayPal: `payment.CAPTURE_CURRENCY` (`EUR`).
 
 ### 3.3.1 Sicurezza applicativa (CSRF, HSTS, archivi, MIME)

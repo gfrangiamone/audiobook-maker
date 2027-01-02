@@ -858,6 +858,7 @@
  },
  "err_generic": "Quelque chose n'a pas fonctionné. Réessaie dans quelques minutes ; si cela continue, écris-nous via « Contacter le support ».",
  "err_maintenance": "Le service est en maintenance. Réessaie dans quelques minutes.",
+ "err_book_too_heavy": "Ce livre est trop lourd à traiter. Divise-le en parties plus petites et importe-les une par une. Nous avons été avertis et nous allons examiner le fichier.",
  "err_no_content": "Nous n'avons trouvé aucun texte à lire dans ce fichier. Essaie avec une autre copie ou un autre format.",
  "err_file_invalid": "Impossible d'ouvrir ce fichier : il est peut-être endommagé ou protégé. Essaie de le télécharger à nouveau ou utilise un autre format.",
  "err_already_running": "Ce livre est déjà en cours de traitement ou déjà prêt. Recharge la page pour voir où il en est.",

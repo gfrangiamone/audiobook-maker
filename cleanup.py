@@ -28,6 +28,7 @@ from pathlib import Path
 import accounts
 import archive_tolerance
 import assembly_queue
+import book_guard
 import db
 import job_liveness
 import jsonl_audit
@@ -44,6 +45,7 @@ import voice_denoise
 import voxcpm_tts
 import retry_util as _retry
 from env_utils import env_int
+from fileio import read_proc_kv as _read_proc_kv
 
 _cfg = {}
 _jobs_lock = None
@@ -1058,21 +1060,6 @@ MEM_WARN_SWAP_PCT = env_int("ABM_MEM_WARN_SWAP_PCT", 80)
 _last_mem_log = [0.0]
 
 
-def _read_proc_kv(path):
-    """Parsa un file /proc stile 'Chiave:  N kB' -> {chiave: N} (in kB)."""
-    out = {}
-    try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as fh:
-            for line in fh:
-                k, _, v = line.partition(":")
-                v = v.strip().split(" ")[0]
-                if v.isdigit():
-                    out[k.strip()] = int(v)
-    except OSError:
-        return {}
-    return out
-
-
 def _log_memory_stats(now, force=False):
     """Logga RSS del processo + memoria/swap di sistema. No-op fuori da Linux."""
     if not force and (now - _last_mem_log[0]) < MEM_LOG_INTERVAL_SEC:
@@ -1251,6 +1238,7 @@ def _load_metrics_sampler():
                 load_metrics.purge()
                 # Stessa cadenza per gli audit JSONL (costi 48 mesi, judge/leak/
                 # code tagliate 6): ogni store registrato purga con la sua retention.
+                book_guard.purge()
                 gone = jsonl_audit.purge_all()
                 if gone:
                     print("[audit-retention] rimossi: " + ", ".join(

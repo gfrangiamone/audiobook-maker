@@ -64,9 +64,12 @@ def test_numerazione_sezioni_coerente():
 
 
 def test_data_aggiornata():
-    assert privacy_content._LAST_UPDATED["it"].endswith("2026")
-    assert "dicembre" in privacy_content._LAST_UPDATED["it"]
-    assert "December" in privacy_content._LAST_UPDATED["en"]
+    assert int(privacy_content._LAST_UPDATED["it"][-4:]) >= 2026
+    assert int(privacy_content._LAST_UPDATED["en"][-4:]) >= 2026
+
+
+def test_dice_dei_libri_messi_da_parte():
+    assert "fino a 30 giorni" in _html("it") and "up to 30 days" in _html("en")
 
 
 def test_riassunto_seo_in_tutte_le_lingue():

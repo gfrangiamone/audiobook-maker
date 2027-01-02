@@ -181,6 +181,8 @@ import free_tts_quota
 import book_outro
 import fish_emergency
 import fish_free_watch
+import book_guard
+import book_parse_worker
 import fish_tts
 import free_intro
 import abuse_watch
@@ -658,6 +660,15 @@ def _on_edge_tts_degraded(snap):
 
 
 edge_health.set_notifier(_on_edge_tts_degraded)
+
+
+def _on_heavy_book(case):
+    email_service.admin_notify_heavy_book(case)
+    _log_activity(case["job_id"], case["name"], "HEAVY_BOOK", "", "", case["kind"],
+                  f"{case['reason']}: {case['peak_mb']} MB, {case['elapsed_s']} s", epoch=case["at"])
+
+
+book_guard.configure(_on_heavy_book)
 
 
 def _on_fish_free_alert(found):
@@ -1998,6 +2009,16 @@ def _sniff_input_kind(path):
     return "txt"
 
 
+def _read_book(kind, path, **about):
+    """(BookInfo, copertina) di un libro su disco. Di norma lo legge un
+    processo a parte, che si ferma se il libro chiede troppa memoria
+    (`book_guard`; `about`: nome, job e ripresa, per la scheda del caso)."""
+    if book_guard.enabled():
+        return book_guard.parse(kind, path, **about)
+    return book_parse_worker.parse(kind, path, {"epub": parse_epub, "pdf": parse_pdf,
+                                                "txt": parse_txt, "abm": parse_abm})
+
+
 def _parse_book(path):
     """Ri-parsa un file su disco nello stesso modo di /api/analyze, ritornando
     il BookInfo. Dispatch per estensione, con fallback sui magic bytes quando
@@ -2007,16 +2028,8 @@ def _parse_book(path):
     ext = os.path.splitext(path)[1].lower().lstrip(".")
     if ext not in ("epub", "pdf", "abm", "txt"):
         ext = _sniff_input_kind(path)
-    if ext == "epub":
-        return parse_epub(path)
-    if ext == "pdf":
-        if parse_pdf is None:
-            raise RuntimeError("PDF parser non disponibile (PyMuPDF mancante)")
-        return parse_pdf(path)
-    if ext == "abm":
-        info, _cover = parse_abm(path)
-        return info
-    return parse_txt(path)
+    info, _cover = _read_book(ext, path, job_id=os.path.basename(os.path.dirname(path)), resumed=True)
+    return info
 
 
 # E3 (seam recovery orfani, 2026-10-10): gate, ri-accodatura, ripiego e giro
@@ -3860,6 +3873,12 @@ def _derive_language_source(language, language_detected):
     return "detected" if language_detected else "metadata"
 
 
+def _analyze_busy():
+    return jsonify({"error": "The server is at capacity right now. "
+                             "Please try again in a few minutes.",
+                    "error_code": "server_busy"}), 429
+
+
 @app.route("/api/analyze", methods=["POST"])
 def api_analyze():
     # Rate-limit IP-based: previene spam upload / DoS.
@@ -4001,18 +4020,20 @@ def api_analyze():
     if not _analyze_slots.acquire(timeout=_ANALYZE_SLOT_WAIT_SEC):
         shutil.rmtree(work_dir, ignore_errors=True)
         load_metrics.incr("rej_busy")
-        return jsonify({"error": "The server is at capacity right now. "
-                                 "Please try again in a few minutes.",
-                        "error_code": "server_busy"}), 429
+        return _analyze_busy()
     try:
-        if is_abm:
-            info, abm_cover_info = parse_abm(str(file_path))
-        elif is_txt:
-            info = parse_txt(str(file_path))
-        elif is_pdf:
-            info = parse_pdf(str(file_path))
-        else:
-            info = parse_epub(str(file_path))
+        kind = "abm" if is_abm else ("txt" if is_txt else ("pdf" if is_pdf else "epub"))
+        info, abm_cover_info = _read_book(kind, str(file_path), name=file.filename, job_id=job_id)
+    except book_guard.GuardBusy as e:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        load_metrics.incr("rej_busy")
+        print(f"[analyze] {job_id}: {e}", flush=True)
+        return _analyze_busy()
+    except book_guard.BookTooHeavy:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        return jsonify({"error": "This book is too heavy to process. Split it into smaller parts "
+                                 "and upload them one at a time.",
+                        "error_code": "book_too_heavy"}), 400
     except Exception as e:
         # Un caricamento rifiutato non resta sul disco in attesa della pulizia.
         shutil.rmtree(work_dir, ignore_errors=True)

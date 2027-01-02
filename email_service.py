@@ -1992,6 +1992,47 @@ def admin_notify_tts_emergency(event, data):
         print(f"[email] admin_notify_tts_emergency fallita: {e}")
 
 
+_HEAVY_BOOK_REASONS = {
+    "memory": "ha superato il tetto di memoria",
+    "time": "ha superato il tempo massimo",
+    "crash": "ha mandato in crash la lettura",
+    "result": "ha prodotto troppo testo",
+}
+
+
+def admin_notify_heavy_book(case):
+    """Un libro respinto da `book_guard`: cosa chiedeva e dove ne resta la copia."""
+    if not ADMIN_EMAIL or not _smtp_available():
+        return False
+    reason = _HEAVY_BOOK_REASONS.get(case["reason"], case["reason"])
+    what = ("La ripresa di un lavoro interrotto: il lavoro e' stato chiuso e, se pagato, rimborsato."
+            if case["resumed"] else "Il caricamento: il cliente ha letto che il libro e' troppo pesante.")
+    contents = ", ".join(f"{k}: {v}" for k, v in case["contents"].items()) or "non misurato"
+    rows = "".join([
+        _layout.row("Libro", _esc_html(case["name"]), width="35%"),
+        _layout.row("File", _esc_html(f"{case['kind'].upper()}, {case['size_mb']} MB ({contents})")),
+        _layout.row("Motivo", _esc_html(reason)),
+        _layout.row("Memoria usata", f"{case['peak_mb']} MB su {case['max_mb']}"),
+        _layout.row("Tempo", f"{case['elapsed_s']} s su {case['timeout_s']}"),
+        _layout.row("Cosa si e' fermato", what),
+        _layout.row("Job", _esc_html(case["job_id"]), mono=True),
+        _layout.row("Copia e scheda sul server", _esc_html(case["folder"]), mono=True, last=True),
+    ])
+    title = f"Libro respinto: {reason}"
+    try:
+        return bool(_send_email(
+            ADMIN_EMAIL, _sanitize_header(f"[ABM-ADMIN] {title} — {case['name']}", max_len=200),
+            _layout.admin_alert(
+                title, "#d97706",
+                lead_html="La lettura si e' fermata da sola: il sito e gli altri lavori non ne hanno risentito.",
+                rows_html=rows,
+                note_html="La copia resta 30 giorni. Lo stesso file, ricaricato, viene respinto senza altre "
+                          "email per 24 ore o fino alla prossima versione di ABM.")))
+    except Exception as e:      # noqa: BLE001
+        print(f"[email] admin_notify_heavy_book fallita: {e}")
+        return False
+
+
 def admin_notify_fish_free(found):
     """Il modello gratuito dello studio risulta addebitato, o il resoconto non
     si legge (`fish_free_watch`). False se l'email non e' partita: chi chiama

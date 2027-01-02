@@ -14,7 +14,7 @@ function esc(s){const d=document.createElement('div');d.textContent=s;return d.i
 const _ERR_KEYS={
   // file e lavoro
   file_type:'err_epub',invalid_file:'err_file_invalid',parse_error:'err_file_invalid',
-  no_content:'err_no_content',pdf_no_text:'err_pdf_no_text',no_chapters:'sel_err_none',
+  no_content:'err_no_content',book_too_heavy:'err_book_too_heavy',pdf_no_text:'err_pdf_no_text',no_chapters:'sel_err_none',
   job_not_found:'err_job_not_found',forbidden:'err_job_not_found',file_gone:'dl_expired',
   already_running:'err_already_running',job_interrupted:'gen_job_restart',
   generation_failed:'err_job_failed',optimization_failed:'err_job_failed',translation_failed:'err_job_failed',

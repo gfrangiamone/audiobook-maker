@@ -828,6 +828,7 @@
  },
  "err_generic": "Da ist etwas schiefgelaufen. Versuch es in ein paar Minuten noch einmal; wenn es wieder passiert, schreib uns über „Support kontaktieren“.",
  "err_maintenance": "Der Dienst wird gerade gewartet. Versuch es in ein paar Minuten noch einmal.",
+ "err_book_too_heavy": "Dieses Buch ist zu umfangreich für die Verarbeitung. Teile es in kleinere Teile auf und lade sie einzeln hoch. Wir wurden benachrichtigt und sehen uns die Datei an.",
  "err_no_content": "In dieser Datei haben wir keinen lesbaren Text gefunden. Versuch es mit einer anderen Kopie oder einem anderen Format.",
  "err_file_invalid": "Diese Datei lässt sich nicht öffnen: Sie ist vielleicht beschädigt oder geschützt. Lade sie noch einmal herunter oder nimm ein anderes Format.",
  "err_already_running": "Dieses Buch wird schon verarbeitet oder ist bereits fertig. Lade die Seite neu, um den Stand zu sehen.",
